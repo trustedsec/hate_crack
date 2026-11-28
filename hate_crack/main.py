@@ -1852,11 +1852,23 @@ def _coverage_forget(hash_file: str) -> str:
     )
 
 
+def _coverage_reset(hash_file: str) -> str:
+    target = _coverage.target_id(hash_file)
+    if target is None:
+        return f"[!] Cannot read {hash_file}."
+    dropped = _coverage_store(hash_file).reset_coverage(target, reason="manual reset")
+    return (
+        f"Dropped {dropped} covered entr{'y' if dropped == 1 else 'ies'} for "
+        f"{os.path.basename(hash_file)}. Every rule, mask and wordlist will run "
+        "again; the log of generator runs is kept."
+    )
+
+
 def _run_coverage_command(args) -> int:
     """`hate_crack coverage status|history|forget --hashfile X`."""
     command = getattr(args, "coverage_command", None)
     if not command:
-        get_ui().error("Error: coverage needs one of: status, history, forget")
+        get_ui().error("Error: coverage needs one of: status, history, forget, reset")
         return 2
 
     hash_file = resolve_path(args.hashfile)
@@ -1880,6 +1892,19 @@ def _run_coverage_command(args) -> int:
                 get_ui().say("Left unchanged.")
                 return 0
         get_ui().say(_coverage_forget(hash_file))
+        return 0
+    if command == "reset":
+        if not args.yes:
+            get_ui().say(_coverage_report(hash_file))
+            answer = (
+                get_ui()
+                .ask("\n[?] Drop the covered entries and re-run everything? [y/N]: ")
+                .strip()
+            )
+            if answer.lower() not in ("y", "yes"):
+                get_ui().say("Left unchanged.")
+                return 0
+        get_ui().say(_coverage_reset(hash_file))
         return 0
 
     get_ui().error(f"Error: unknown coverage command: {command}")
@@ -9710,6 +9735,7 @@ def coverage_submenu():
             ("1", "Show coverage for this hash file"),
             ("2", "Show run history for this hash file"),
             ("3", "Forget all coverage for this hash file"),
+            ("4", "Reset coverage (re-run everything, keep the run log)"),
             ("99", "Back to main menu"),
         ]
         choice = interactive_menu(items, title="\nAttack Coverage:")
@@ -9729,6 +9755,18 @@ def coverage_submenu():
             )
             if answer.lower() in ("y", "yes"):
                 get_ui().say(_coverage_forget(hcatHashFile))
+            else:
+                get_ui().say("Left unchanged.")
+        elif choice == "4":
+            get_ui().say()
+            get_ui().say(_coverage_report(hcatHashFile))
+            answer = (
+                get_ui()
+                .ask("\n[?] Drop the covered entries and re-run everything? [y/N]: ")
+                .strip()
+            )
+            if answer.lower() in ("y", "yes"):
+                get_ui().say(_coverage_reset(hcatHashFile))
             else:
                 get_ui().say("Left unchanged.")
 
@@ -10354,6 +10392,10 @@ def main():
             ("status", "Show what has already been run against a hash file"),
             ("history", "List every attack run against a hash file"),
             ("forget", "Drop all coverage for a hash file so it can be re-attacked"),
+            (
+                "reset",
+                "Drop covered entries so everything re-runs, keeping the run log",
+            ),
         ):
             sub = coverage_subparsers.add_parser(name, help=blurb)
             sub.add_argument(
@@ -10361,7 +10403,7 @@ def main():
                 required=True,
                 help="Hash file whose coverage to act on (identified by content)",
             )
-            if name == "forget":
+            if name in ("forget", "reset"):
                 sub.add_argument(
                     "--yes",
                     action="store_true",
