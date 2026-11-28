@@ -17,7 +17,7 @@ working.
 
 import contextlib
 import signal
-import subprocess
+import subprocess  # nosec B404 - only signals processes hate_crack itself started
 import threading
 from typing import Any, Iterator
 
