@@ -2402,16 +2402,20 @@ def _run_hcat_cmd_uncovered(
         """Spawn and await hashcat; returns (process, was_interrupted)."""
         global hcatProcess
         interrupted = False
+        stopped = False
+        exited = False
+        proc = None
         # hashcat leaves the tty in no-echo/non-canonical mode when killed, so
         # restore it however this block exits.
         with preserve_tty():
-            # Ignored SIGINT survives exec: ctrl-C then reaches only us, and
-            # we ask hashcat to stop with SIGTERM so it saves its restore
-            # point. See hate_crack.process_control.
-            with _process_control.child_ignores_sigint():
-                hcatProcess = subprocess.Popen(cmd, **popen_kwargs)
             try:
-                hcatProcess.wait()
+                # Ignored SIGINT survives exec: ctrl-C then reaches only us,
+                # and we ask hashcat to stop with SIGTERM so it saves its
+                # restore point. See hate_crack.process_control.
+                with _process_control.child_ignores_sigint():
+                    hcatProcess = proc = subprocess.Popen(cmd, **popen_kwargs)
+                proc.wait()
+                exited = True
                 for gen in companions:
                     try:
                         gen.wait()
@@ -2419,19 +2423,28 @@ def _run_hcat_cmd_uncovered(
                         pass
             except KeyboardInterrupt:
                 interrupted = True
-                get_ui().say(
-                    "Stopping PID {0} so hashcat can save its restore point "
-                    "(ctrl-C again to kill it now)...".format(str(hcatProcess.pid))
-                )
-                _process_control.stop_process(hcatProcess)
+                if proc is not None:
+                    get_ui().say(
+                        "Stopping PID {0} so hashcat can save its restore point "
+                        "(ctrl-C again to kill it now)...".format(str(proc.pid))
+                    )
+                    _process_control.stop_process(proc)
+                stopped = True
                 for gen in companions:
                     try:
                         gen.kill()
                     except Exception:
                         pass
             finally:
+                # hashcat ignores SIGINT, so a ctrl-C that escapes the handler
+                # above (e.g. a second one while it prints) would otherwise
+                # leave it running with nobody to stop it.
+                if not (stopped or exited) and proc is not None:
+                    _process_control.stop_process(proc)
                 _notify.stop_tailer(tailer)
-        return hcatProcess, interrupted
+        if proc is None:
+            raise RuntimeError("hashcat was not started")
+        return proc, interrupted
 
     finished_process, interrupted = _run_hashcat()
 

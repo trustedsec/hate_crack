@@ -449,7 +449,10 @@ def _stop_quietly(proc) -> None:
     """
     try:
         if proc.poll() is None:
-            process_control.stop_process(proc)
+            # A shorter grace than ctrl-C gets: this runs from atexit, where a
+            # long stall would hang interpreter exit.
+            process_control.stop_process(proc, grace=5)
+            # The reap that stop_process deliberately omits after SIGKILL.
             proc.wait(timeout=5)
     except (OSError, subprocess.SubprocessError):
         pass

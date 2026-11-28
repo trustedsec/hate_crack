@@ -37,7 +37,7 @@ def store(env):
     ac.clear_target_memo()
 
 
-def _factory(events, *, exit_after_sigterm=True):
+def _factory(events, *, exit_after_sigterm=True, interrupt_first_wait=True):
     class OrderedFakePopen:
         def __init__(self, cmd, **kwargs):
             self.pid = 4242
@@ -47,7 +47,10 @@ def _factory(events, *, exit_after_sigterm=True):
         def wait(self, timeout=None):
             events.append(("wait", timeout))
             if timeout is None:
-                raise KeyboardInterrupt
+                if interrupt_first_wait:
+                    raise KeyboardInterrupt
+                self.returncode = 0
+                return 0
             if not exit_after_sigterm:
                 raise subprocess.TimeoutExpired("hashcat", timeout)
             self.returncode = 2
@@ -104,6 +107,31 @@ def test_hashcat_that_ignores_sigterm_is_killed_after_the_grace(
     events = []
     _interrupt(main_module, env, _factory(events, exit_after_sigterm=False))
     assert events[-2:] == [("wait", process_control.TERMINATE_GRACE_S), ("kill",)]
+
+
+def test_a_second_ctrl_c_in_the_handler_still_stops_hashcat(main_module, env):
+    """hashcat ignores SIGINT, so no exit from the handler may leave it running."""
+    events = []
+
+    class _ImpatientUI:
+        def say(self, *args, **kwargs):
+            raise KeyboardInterrupt
+
+    with patch.object(main_module, "get_ui", lambda: _ImpatientUI()):
+        try:
+            _interrupt(main_module, env, _factory(events))
+        except KeyboardInterrupt:
+            events.append(("propagated",))
+    assert ("terminate",) in events
+    if ("propagated",) in events:
+        assert events.index(("terminate",)) < events.index(("propagated",))
+
+
+def test_a_clean_exit_sends_no_signal(main_module, env):
+    events = []
+    _interrupt(main_module, env, _factory(events, interrupt_first_wait=False))
+    assert ("terminate",) not in events
+    assert ("kill",) not in events
 
 
 def test_an_interrupted_run_records_no_coverage(main_module, env, store):
