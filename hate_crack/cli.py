@@ -209,9 +209,11 @@ def preserve_tty(fd: int | None = None) -> Iterator[None]:
     """Restore the terminal mode on exit, whatever the child did to it.
 
     hashcat switches the tty to non-canonical, no-echo mode for its keypress
-    menu and puts it back only on a clean exit. Ctrl-C kills it with SIGKILL,
-    so the next prompt came back with Backspace and echo broken. Snapshotting
-    here and restoring in ``finally`` fixes that for every exit path.
+    menu and puts it back only on a clean exit. hate_crack now stops hashcat
+    with SIGTERM, a clean exit on v8.0.0-198+ that restores the tty itself, so
+    this remains the guard for older builds and for the SIGKILL sent after the
+    grace period. Snapshotting here and restoring in ``finally`` covers every
+    exit path.
 
     ``TCSAFLUSH`` also discards anything typed while the child owned the tty
     (its ``q``/``s``/``p`` menu keys), which would otherwise land in the next

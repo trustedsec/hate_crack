@@ -32,7 +32,10 @@ def child_ignores_sigint() -> Iterator[None]:
 
     ``signal.signal`` works only on the main thread; elsewhere this is a
     no-op and the child keeps the old behaviour. A ctrl-C pressed during the
-    spawn itself is lost, which is harmless.
+    spawn itself is lost. For a pipe attack the companion generator, spawned
+    outside this block, still dies of that SIGINT, so hashcat reads EOF and
+    exits 1 without ``interrupted`` set; generator attacks pass no coverage
+    spec, so only an advisory run-log row results.
     """
     if threading.current_thread() is not threading.main_thread():
         yield

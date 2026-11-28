@@ -931,10 +931,13 @@ hashcat wrote; those older entries may stop matching in `--show`.
 
 Ctrl-C asks hashcat to stop (SIGTERM) rather than killing it, so it writes its
 restore point and flushes `<hashfile>.out` and the potfile before it exits.
-hate_crack waits up to 10 seconds; press ctrl-C again to kill it at once.
+hate_crack waits up to 10 seconds and kills hashcat if it is still running
+then; press ctrl-C again to kill it at once.
 hashcat builds older than v8.0.0-198 have no SIGTERM handler and stop
 immediately, as before. A local brain server started by hate_crack is stopped
-the same way, so it writes its databases out.
+the same way, so it writes its databases out. Top Mask's PACK steps and Markov
+training are signalled this way only where hate_crack itself stops them (for
+example the `hcstat2gen` timeout); on ctrl-C they die of the terminal's SIGINT.
 
 #### Scripted runs
 
