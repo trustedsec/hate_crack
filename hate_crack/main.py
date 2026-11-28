@@ -1865,7 +1865,7 @@ def _coverage_reset(hash_file: str) -> str:
 
 
 def _run_coverage_command(args) -> int:
-    """`hate_crack coverage status|history|forget --hashfile X`."""
+    """`hate_crack coverage status|history|forget|reset --hashfile X`."""
     command = getattr(args, "coverage_command", None)
     if not command:
         get_ui().error("Error: coverage needs one of: status, history, forget, reset")
@@ -1962,15 +1962,22 @@ def _reset_stale_coverage(hash_file: str, hash_mode: str) -> None:
     )
     if not stale:
         return
-    recorded = ", ".join(version or "an unrecorded build" for version in stale)
+    known = sorted(version for version in stale if version)
+    if known and "" in stale:
+        phrase = (
+            f"was recorded by hashcat {', '.join(known)} and by a hashcat "
+            "build hate_crack did not record"
+        )
+    elif known:
+        phrase = f"was recorded by hashcat {', '.join(known)}"
+    else:
+        phrase = "was recorded before hate_crack tracked the hashcat build"
     dropped = store.reset_coverage(
         target,
-        reason=f"mode {hash_mode}: hashcat {fix.commit} ({fix.summary}); "
-        f"recorded by {recorded}",
+        reason=f"mode {hash_mode}: hashcat {fix.commit} ({fix.summary}); {phrase}",
     )
     get_ui().warn(
-        f"[!] Coverage for {os.path.basename(hash_file)} was recorded by "
-        f"hashcat {recorded}, before {fix.commit} fixed mode {hash_mode} "
+        f"[!] Coverage for {os.path.basename(hash_file)} {phrase}, before {fix.commit} fixed mode {hash_mode} "
         f"({fix.summary}). Dropped {dropped} covered "
         f"entr{'y' if dropped == 1 else 'ies'} so they run again."
     )
@@ -9735,7 +9742,10 @@ def coverage_submenu():
             ("1", "Show coverage for this hash file"),
             ("2", "Show run history for this hash file"),
             ("3", "Forget all coverage for this hash file"),
-            ("4", "Reset coverage (re-run everything, keep the run log)"),
+            (
+                "4",
+                "Reset coverage (re-run everything, keep the record of generator runs)",
+            ),
             ("99", "Back to main menu"),
         ]
         choice = interactive_menu(items, title="\nAttack Coverage:")
@@ -10394,7 +10404,7 @@ def main():
             ("forget", "Drop all coverage for a hash file so it can be re-attacked"),
             (
                 "reset",
-                "Drop covered entries so everything re-runs, keeping the run log",
+                "Drop covered entries so everything re-runs, keeping the record of generator runs",
             ),
         ):
             sub = coverage_subparsers.add_parser(name, help=blurb)

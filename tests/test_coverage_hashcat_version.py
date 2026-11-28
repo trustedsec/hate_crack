@@ -96,6 +96,8 @@ def test_coverage_from_before_the_fix_is_dropped_and_rerun(
     assert len(launches) == 2
     out = capsys.readouterr().out
     assert "fc7a5fc6" in out and BEFORE_TGS_FIX in out
+    assert f"was recorded by hashcat {BEFORE_TGS_FIX}, before fc7a5fc6" in out
+    assert "an unrecorded build" not in out
     target = ac.target_id(env["hashes"])
     assert store.coverage_builds(target) == {(CURRENT, "13100")}
 
@@ -108,11 +110,17 @@ def test_the_reset_happens_once(main_module, store, env):
     assert len(launches) == 2
 
 
-def test_unknown_recorded_build_is_dropped(main_module, store, env):
+def test_unknown_recorded_build_is_dropped(main_module, store, env, capsys):
     launches = []
     _run(main_module, env, "13100", "", launches)
     _run(main_module, env, "13100", CURRENT, launches)
     assert len(launches) == 2
+    out = capsys.readouterr().out
+    assert (
+        "was recorded before hate_crack tracked the hashcat build, before fc7a5fc6"
+        in out
+    )
+    assert "recorded by hashcat an unrecorded" not in out
 
 
 def test_a_mode_without_a_fix_keeps_its_coverage(main_module, store, env):

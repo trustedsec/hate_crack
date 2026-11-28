@@ -45,7 +45,9 @@ _IKE = ParserFix(
 )
 
 # hash mode -> the hashcat change after which coverage from an older build is
-# stale. See the plan's "Verified facts" table for each commit's evidence.
+# stale. Each entry's position is the `git describe` of the named hashcat
+# commit on hashcat's mainline; check one with `git describe --tags <commit>`
+# in a hashcat clone.
 PARSER_FIXES: dict[str, ParserFix] = {
     "7500": ParserFix(
         (8, 0, 0, 55),

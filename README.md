@@ -903,7 +903,7 @@ hate_crack coverage history --hashfile hashes.txt
 # Start over for this hash file only (prompts unless --yes)
 hate_crack coverage forget --hashfile hashes.txt --yes
 
-# Re-run everything against this hash file, keeping the run log (prompts unless --yes)
+# Re-run everything against this hash file, keeping the record of generator runs (prompts unless --yes)
 hate_crack coverage reset --hashfile hashes.txt --yes
 ```
 
@@ -922,7 +922,9 @@ that hash file with a build that has the fix, with a `[!]` line naming the
 hashcat change. Builds are ordered by `git describe` (`v8.0.0-255-g…`), which
 is reliable for release and master builds but not for a fork. Opening a store
 with an older hate_crack disables coverage for that hash file
-(`unknown schema version 2`).
+(`unknown schema version 2`). For IKE-PSK (5300 and 5400), dropping coverage
+makes those attacks run again but does not repair potfile entries an older
+hashcat wrote; those older entries may stop matching in `--show`.
 
 #### Scripted runs
 
