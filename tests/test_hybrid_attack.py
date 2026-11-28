@@ -224,10 +224,13 @@ class TestInterrupt:
                 self.pid = 4242
                 self.returncode = 1
 
-            def wait(self):
+            def wait(self, timeout=None):
                 raise KeyboardInterrupt
 
             def kill(self):
+                pass
+
+            def terminate(self):
                 pass
 
         with (

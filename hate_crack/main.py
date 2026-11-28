@@ -74,6 +74,7 @@ from hate_crack import pcfg_native  # noqa: E402
 from hate_crack import tokenmask  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
 from hate_crack import session_log as _session_log  # noqa: E402
+from hate_crack import process_control as _process_control  # noqa: E402
 from hate_crack import config_writer as _config_writer  # noqa: E402
 from hate_crack import llm  # noqa: E402
 from hate_crack import noninteractive as _noninteractive  # noqa: E402
@@ -2404,7 +2405,11 @@ def _run_hcat_cmd_uncovered(
         # hashcat leaves the tty in no-echo/non-canonical mode when killed, so
         # restore it however this block exits.
         with preserve_tty():
-            hcatProcess = subprocess.Popen(cmd, **popen_kwargs)
+            # Ignored SIGINT survives exec: ctrl-C then reaches only us, and
+            # we ask hashcat to stop with SIGTERM so it saves its restore
+            # point. See hate_crack.process_control.
+            with _process_control.child_ignores_sigint():
+                hcatProcess = subprocess.Popen(cmd, **popen_kwargs)
             try:
                 hcatProcess.wait()
                 for gen in companions:
@@ -2414,8 +2419,11 @@ def _run_hcat_cmd_uncovered(
                         pass
             except KeyboardInterrupt:
                 interrupted = True
-                get_ui().say("Killing PID {0}...".format(str(hcatProcess.pid)))
-                hcatProcess.kill()
+                get_ui().say(
+                    "Stopping PID {0} so hashcat can save its restore point "
+                    "(ctrl-C again to kill it now)...".format(str(hcatProcess.pid))
+                )
+                _process_control.stop_process(hcatProcess)
                 for gen in companions:
                     try:
                         gen.kill()

@@ -56,12 +56,15 @@ class FakePopen:
         self.returncode = returncode
         self._raise_interrupt = raise_interrupt
 
-    def wait(self):
+    def wait(self, timeout=None):
         if self._raise_interrupt:
             raise KeyboardInterrupt
         return self.returncode
 
     def kill(self):
+        pass
+
+    def terminate(self):
         pass
 
 
