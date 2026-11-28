@@ -37,11 +37,13 @@ _POTFILE_NAME = "hashcat.potfile"
 _XDG_MAJOR = 7
 
 _version_cache: dict[str, Optional[int]] = {}
+_version_string_cache: dict[str, str] = {}
 
 
 def reset_version_cache() -> None:
     """Drop the memoized ``hashcat --version`` lookups (used by tests)."""
     _version_cache.clear()
+    _version_string_cache.clear()
 
 
 @lru_cache(maxsize=32)
@@ -106,6 +108,36 @@ def hashcat_major_version(hcat_bin: str = "hashcat") -> Optional[int]:
 
     _version_cache[hcat_bin] = major
     return major
+
+
+def hashcat_version(hcat_bin: str = "hashcat") -> str:
+    """``hashcat --version`` as printed (``v8.0.0-255-g01bcc9677``), or ``""``.
+
+    The coverage store records this with every run so coverage from a build
+    that predates a parser fix can be recognised later. Memoized per binary,
+    like :func:`hashcat_major_version`. ``""`` means the build could not be
+    asked: a missing binary, a timeout or a non-zero exit.
+    """
+    if hcat_bin in _version_string_cache:
+        return _version_string_cache[hcat_bin]
+
+    version = ""
+    try:
+        proc = subprocess.run(  # nosec B603 - hcat_bin is the configured hashcat
+            [hcat_bin, "--version"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            check=False,
+        )
+        if proc.returncode == 0:
+            lines = proc.stdout.decode("utf-8", "replace").strip().splitlines()
+            version = lines[0].strip() if lines else ""
+    except (OSError, subprocess.SubprocessError):
+        version = ""
+
+    _version_string_cache[hcat_bin] = version
+    return version
 
 
 def legacy_data_dir() -> str:

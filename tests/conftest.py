@@ -120,6 +120,27 @@ def _no_hashcat_help_probe(request, monkeypatch):
     monkeypatch.setattr(hashcat_paths, "help_mentions", _UnsupportedProbe())
 
 
+# Modules that exercise the real ``hashcat_version`` probe themselves.
+_REAL_VERSION_PROBE_MODULES = ("test_hashcat_version_probe",)
+
+
+@pytest.fixture(autouse=True)
+def _no_hashcat_version_probe(request, monkeypatch):
+    """Keep tests from spawning ``hashcat --version`` through ``hashcat_version``.
+
+    Coverage records the hashcat build with every run, and the probe goes
+    through ``subprocess.run`` -- which, in a test that mocks
+    ``subprocess.Popen`` process-wide, would consume one of the mocked
+    processes. ``""`` means "build unknown": it is recorded as such and never
+    marks coverage stale. A test that wants a build patches it itself.
+    """
+    if request.module.__name__.rsplit(".", 1)[-1] in _REAL_VERSION_PROBE_MODULES:
+        return
+    from hate_crack import hashcat_paths
+
+    monkeypatch.setattr(hashcat_paths, "hashcat_version", lambda _bin="hashcat": "")
+
+
 @pytest.fixture(autouse=True)
 def _isolate_notify_state():
     """Reset notify module state between tests.
