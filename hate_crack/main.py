@@ -3832,7 +3832,7 @@ def hcatTopMask(hcatHashType, hcatHashFile, hcatTargetTime):
             hcatProcess.wait()
         except KeyboardInterrupt:
             get_ui().say("Killing PID {0}...".format(str(hcatProcess.pid)))
-            hcatProcess.kill()
+            _process_control.stop_process(hcatProcess)
 
     _run_statsgen()
 
@@ -3858,7 +3858,7 @@ def hcatTopMask(hcatHashType, hcatHashFile, hcatTargetTime):
             hcatProcess.wait()
         except KeyboardInterrupt:
             get_ui().say("Killing PID {0}...".format(str(hcatProcess.pid)))
-            hcatProcess.kill()
+            _process_control.stop_process(hcatProcess)
 
     _run_maskgen()
 
@@ -6785,11 +6785,11 @@ def hcatMarkovTrain(source_file, hcatHashFile):
                         return False
                 except subprocess.TimeoutExpired:
                     get_ui().warn("[!] hcstat2gen.bin timed out after 300 seconds")
-                    hcatProcess.kill()
+                    _process_control.stop_process(hcatProcess)
                     return False
                 except KeyboardInterrupt:
                     get_ui().say("Killing PID {0}...".format(str(hcatProcess.pid)))
-                    hcatProcess.kill()
+                    _process_control.stop_process(hcatProcess)
                     return False
         except Exception as e:
             get_ui().warn(f"[!] Failed to run hcstat2gen.bin: {e}")

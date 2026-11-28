@@ -1,5 +1,6 @@
 """ctrl-C stops hashcat with SIGTERM so it can save its restore point."""
 
+import inspect
 import signal
 import subprocess
 from unittest.mock import patch
@@ -7,6 +8,7 @@ from unittest.mock import patch
 import pytest
 
 from hate_crack import attack_coverage as ac
+from hate_crack import brain
 from hate_crack import process_control
 
 
@@ -133,3 +135,58 @@ def test_companions_are_still_killed(main_module, env):
         )
     assert ("companion-kill",) in events
     assert events.index(("terminate",)) < events.index(("companion-kill",))
+
+
+def test_top_mask_and_markov_training_stop_with_sigterm(main_module):
+    """The roadmap's other interrupt sites: statsgen, maskgen, hcstat2gen."""
+    top_mask = inspect.getsource(main_module.hcatTopMask)
+    markov = inspect.getsource(main_module.hcatMarkovTrain)
+    assert top_mask.count("_process_control.stop_process(hcatProcess)") == 2
+    assert "hcatProcess.kill()" not in top_mask
+    assert markov.count("_process_control.stop_process(hcatProcess)") == 2
+    assert "hcatProcess.kill()" not in markov
+
+
+class _BrainProc:
+    def __init__(self, honours_sigterm=True):
+        self.calls = []
+        self.returncode = None
+        self._honours = honours_sigterm
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.calls.append("terminate")
+        if self._honours:
+            self.returncode = -15
+
+    def wait(self, timeout=None):
+        self.calls.append("wait")
+        if self.returncode is None:
+            raise subprocess.TimeoutExpired("hashcat", timeout)
+        return self.returncode
+
+    def kill(self):
+        self.calls.append("kill")
+        self.returncode = -9
+
+
+def test_brain_server_gets_sigterm_so_it_can_dump():
+    proc = _BrainProc()
+    brain._stop_quietly(proc)
+    assert proc.calls[0] == "terminate"
+    assert "kill" not in proc.calls
+
+
+def test_brain_server_ignoring_sigterm_is_killed():
+    proc = _BrainProc(honours_sigterm=False)
+    brain._stop_quietly(proc)
+    assert proc.calls[:3] == ["terminate", "wait", "kill"]
+
+
+def test_brain_stop_skips_an_exited_server():
+    proc = _BrainProc()
+    proc.returncode = 0
+    brain._stop_quietly(proc)
+    assert proc.calls == []
