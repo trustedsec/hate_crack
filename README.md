@@ -862,15 +862,16 @@ when the rules on it have all run against a different one.
 Three deliberate limits:
 
 - **Coverage is recorded only when hashcat exhausts the keyspace** (exit 1). A
-  ctrl-C or an error records nothing, and neither does exit 0 — that means every
-  hash cracked, which hashcat reports *without* finishing the keyspace, and in
-  the degenerate "all hashes found as potfile entries" case without trying a
-  single candidate. Nor does a run in which hashcat **bypassed** a queue item —
-  pressing `b`, `--bypass-eta`/`--bypass-threshold` in `hcatTuning`, or a mask
-  too long for the kernel. hashcat still exits 1 for those, so hate_crack reads
-  the `status-after-work` lines its session log gained during the run; when that
-  log cannot be read, it falls back to the exit code alone. Under-recording only
-  costs a redundant run later.
+  ctrl-C or an error records nothing (ctrl-C asks hashcat to stop with SIGTERM,
+  so it saves its restore point first), and neither does exit 0 — that means
+  every hash cracked, which hashcat reports *without* finishing the keyspace,
+  and in the degenerate "all hashes found as potfile entries" case without
+  trying a single candidate. Nor does a run in which hashcat **bypassed** a
+  queue item — pressing `b`, `--bypass-eta`/`--bypass-threshold` in
+  `hcatTuning`, or a mask too long for the kernel. hashcat still exits 1 for
+  those, so hate_crack reads the `status-after-work` lines its session log
+  gained during the run; when that log cannot be read, it falls back to the exit
+  code alone. Under-recording only costs a redundant run later.
 - **Dynamic candidate generators are never filtered.** PRINCE, PCFG, OMEN,
   Markov brute force and the LLM modes have no fixed set to diff, so they are
   logged as having run and otherwise left alone. Chained rule files (`-r a -r b`)
@@ -925,6 +926,15 @@ with an older hate_crack disables coverage for that hash file
 (`unknown schema version 2`). For IKE-PSK (5300 and 5400), dropping coverage
 makes those attacks run again but does not repair potfile entries an older
 hashcat wrote; those older entries may stop matching in `--show`.
+
+#### Stopping an attack
+
+Ctrl-C asks hashcat to stop (SIGTERM) rather than killing it, so it writes its
+restore point and flushes `<hashfile>.out` and the potfile before it exits.
+hate_crack waits up to 10 seconds; press ctrl-C again to kill it at once.
+hashcat builds older than v8.0.0-198 have no SIGTERM handler and stop
+immediately, as before. A local brain server started by hate_crack is stopped
+the same way, so it writes its databases out.
 
 #### Scripted runs
 
