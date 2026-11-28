@@ -37,13 +37,16 @@ from typing import Iterable, Sequence
 from hate_crack.ui import get_ui
 
 STORE_SUFFIX = ".coverage.sqlite3"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Stored as integers; the names exist only at the API boundary.
 KINDS = {"history": 0, "rule": 1, "mask": 2, "wordlist": 3}
 
 # wl_id for a run with no wordlist (a mask attack). Real ids start at 1.
 NO_WORDLIST = 0
+
+# The ``attack`` label of the history row a coverage reset leaves behind.
+RESET_ATTACK = "Coverage reset"
 
 # How long a connection waits on a lock held by another process.
 _BUSY_TIMEOUT_S = 30.0
@@ -66,15 +69,19 @@ CREATE TABLE IF NOT EXISTS variants (
 );
 -- One row per hashcat invocation; also the run history. new_entries is how
 -- many covered rows this run added, which is what summary() reports per
--- attack now that covered rows carry no run id.
+-- attack now that covered rows carry no run id. hashcat_version and
+-- hash_mode (schema v2) say which build ran which mode, so coverage an older
+-- build recorded can be dropped once hashcat fixes that mode.
 CREATE TABLE IF NOT EXISTS runs (
-    id          INTEGER PRIMARY KEY,
-    target_id   INTEGER NOT NULL,
-    attack      TEXT NOT NULL,
-    kind        INTEGER NOT NULL,
-    detail      TEXT NOT NULL DEFAULT '',
-    ran_at      TEXT NOT NULL,
-    new_entries INTEGER NOT NULL DEFAULT 0
+    id              INTEGER PRIMARY KEY,
+    target_id       INTEGER NOT NULL,
+    attack          TEXT NOT NULL,
+    kind            INTEGER NOT NULL,
+    detail          TEXT NOT NULL DEFAULT '',
+    ran_at          TEXT NOT NULL,
+    new_entries     INTEGER NOT NULL DEFAULT 0,
+    hashcat_version TEXT NOT NULL DEFAULT '',
+    hash_mode       TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS runs_target ON runs (target_id, attack, kind);
 -- Which wordlists a run declared. Only has_prior_run reads this, to decide
@@ -95,6 +102,16 @@ CREATE TABLE IF NOT EXISTS covered (
     PRIMARY KEY (target_id, wl_id, variant_id, kind, entry_h)
 ) WITHOUT ROWID;
 """
+
+# v1 -> v2. Applied whenever a column is missing, not only when user_version
+# says 1: an older hate_crack re-stamps user_version = 1 on every connect.
+_RUNS_COLUMN_MIGRATIONS = (
+    (
+        "hashcat_version",
+        "ALTER TABLE runs ADD COLUMN hashcat_version TEXT NOT NULL DEFAULT ''",
+    ),
+    ("hash_mode", "ALTER TABLE runs ADD COLUMN hash_mode TEXT NOT NULL DEFAULT ''"),
+)
 
 # Membership inside one probe scope, as one static statement with one bound
 # JSON array: json_each sidesteps SQLite's parameter limit without building
@@ -287,6 +304,23 @@ class CoverageStore:
         text = str(exc).lower()
         return "no such function" in text or "no such table" in text
 
+    @staticmethod
+    def _migrate(conn: sqlite3.Connection) -> None:
+        """Add the v2 columns to a v1 ``runs`` table. Idempotent.
+
+        Two processes can migrate the same file at once; the loser's ALTER
+        fails with "duplicate column name", which means the work is done.
+        """
+        have = {row[1] for row in conn.execute("PRAGMA table_info(runs)")}
+        for column, statement in _RUNS_COLUMN_MIGRATIONS:
+            if column in have:
+                continue
+            try:
+                conn.execute(statement)
+            except sqlite3.OperationalError as exc:
+                if "duplicate column" not in str(exc).lower():
+                    raise
+
     def _fail(self, exc: sqlite3.Error, what: str) -> None:
         """One handler for every sqlite3.Error: skip on a lock, else disable.
 
@@ -317,7 +351,7 @@ class CoverageStore:
         try:
             conn = sqlite3.connect(str(self._path), timeout=_BUSY_TIMEOUT_S)
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, SCHEMA_VERSION):
+            if version not in (0, 1, SCHEMA_VERSION):
                 conn.close()
                 self._disable(f"{self._path.name} has unknown schema version {version}")
                 return None
@@ -327,9 +361,10 @@ class CoverageStore:
                 conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
             conn.executescript(_SCHEMA)
+            self._migrate(conn)
             # Writes even when nothing else would, so a read-only file is
             # caught here rather than at the end of a long hashcat run.
-            conn.execute("PRAGMA user_version = 1")
+            conn.execute("PRAGMA user_version = 2")
             conn.commit()
         except (sqlite3.Error, OSError) as exc:
             if conn is not None:
@@ -503,6 +538,8 @@ class CoverageStore:
         wordlist_ids: Sequence[int],
         rows: Iterable[tuple[int, int]],
         detail: str = "",
+        hashcat_version: str = "",
+        hash_mode: str = "",
     ) -> int:
         """Log one completed run and its coverage, atomically.
 
@@ -521,9 +558,17 @@ class CoverageStore:
                 target_id = self._intern_target(conn, target)
                 variant_id = self._intern_variant(conn, variant)
                 run_id = conn.execute(
-                    "INSERT INTO runs (target_id, attack, kind, detail, ran_at) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (target_id, attack, kind_id, detail, _now()),
+                    "INSERT INTO runs (target_id, attack, kind, detail, ran_at, "
+                    "hashcat_version, hash_mode) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        target_id,
+                        attack,
+                        kind_id,
+                        detail,
+                        _now(),
+                        hashcat_version,
+                        hash_mode,
+                    ),
                 ).lastrowid
                 conn.executemany(
                     "INSERT OR IGNORE INTO run_wordlists (run_id, wl_id) VALUES (?, ?)",
@@ -549,7 +594,13 @@ class CoverageStore:
         return added
 
     def log_run(
-        self, target: str, attack: str, kind: str = "history", detail: str = ""
+        self,
+        target: str,
+        attack: str,
+        kind: str = "history",
+        detail: str = "",
+        hashcat_version: str = "",
+        hash_mode: str = "",
     ) -> None:
         """Log a run that covers nothing filterable (a dynamic generator)."""
         self.record(
@@ -560,6 +611,8 @@ class CoverageStore:
             wordlist_ids=(),
             rows=(),
             detail=detail,
+            hashcat_version=hashcat_version,
+            hash_mode=hash_mode,
         )
 
     def has_prior_run(
@@ -676,6 +729,68 @@ class CoverageStore:
                     (target_id,),
                 )
                 conn.execute("DELETE FROM runs WHERE target_id = ?", (target_id,))
+        except sqlite3.Error as exc:
+            self._fail(exc, "")
+            return 0
+        return max(deleted, 0)
+
+    def coverage_builds(self, target: str) -> set[tuple[str, str]]:
+        """Distinct ``(hashcat_version, hash_mode)`` of runs that recorded coverage.
+
+        History-kind rows (generators) are left out: they cover nothing, so
+        they cannot make coverage stale. Any failure answers "none".
+        """
+        conn = self._connect()
+        if conn is None:
+            return set()
+        try:
+            target_id = self._existing_target_id(conn, target)
+            if target_id is None:
+                return set()
+            rows = conn.execute(
+                "SELECT DISTINCT hashcat_version, hash_mode FROM runs "
+                "WHERE target_id = ? AND kind != ?",
+                (target_id, KINDS["history"]),
+            ).fetchall()
+        except sqlite3.Error:
+            return set()
+        return {(row[0], row[1]) for row in rows}
+
+    def reset_coverage(self, target: str, reason: str) -> int:
+        """Drop one target's coverage but keep its generator history.
+
+        Deletes the covered rows and the runs that recorded them (kind !=
+        history) -- leaving those runs would make a stale-build check fire
+        again on every later run -- and logs one ``RESET_ATTACK`` row with
+        ``reason`` so the history says what happened. Returns covered rows
+        deleted.
+        """
+        conn = self._connect()
+        if conn is None:
+            return 0
+        try:
+            target_id = self._existing_target_id(conn, target)
+            if target_id is None:
+                return 0
+            history = KINDS["history"]
+            with conn:
+                deleted = conn.execute(
+                    "DELETE FROM covered WHERE target_id = ?", (target_id,)
+                ).rowcount
+                conn.execute(
+                    "DELETE FROM run_wordlists WHERE run_id IN "
+                    "(SELECT id FROM runs WHERE target_id = ? AND kind != ?)",
+                    (target_id, history),
+                )
+                conn.execute(
+                    "DELETE FROM runs WHERE target_id = ? AND kind != ?",
+                    (target_id, history),
+                )
+                conn.execute(
+                    "INSERT INTO runs (target_id, attack, kind, detail, ran_at) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (target_id, RESET_ATTACK, history, reason, _now()),
+                )
         except sqlite3.Error as exc:
             self._fail(exc, "")
             return 0
