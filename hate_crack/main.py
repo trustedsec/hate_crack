@@ -82,6 +82,7 @@ from hate_crack import corpus_stats as _corpus_stats  # noqa: E402
 from hate_crack import plaintext as _plaintext  # noqa: E402
 from hate_crack import rulegen as _rulegen  # noqa: E402
 from hate_crack import attack_coverage as _coverage  # noqa: E402
+from hate_crack import coverage_staleness as _coverage_staleness  # noqa: E402
 from hate_crack import brain as _brain  # noqa: E402
 from hate_crack import ui as _ui  # noqa: E402
 from hate_crack.menu import interactive_menu  # noqa: E402
@@ -1905,6 +1906,51 @@ class _NoAttackModeOperand:
 _NO_ATTACK_MODE = _NoAttackModeOperand()
 
 
+def _cmd_hash_mode(cmd) -> str:
+    """The ``-m`` / ``--hash-type`` operand as written, or ``""`` when absent."""
+    args = [str(arg) for arg in cmd]
+    for index, arg in enumerate(args):
+        if arg in ("-m", "--hash-type"):
+            return args[index + 1] if index + 1 < len(args) else ""
+        if arg.startswith("--hash-type="):
+            return arg.split("=", 1)[1]
+    return ""
+
+
+def _reset_stale_coverage(hash_file: str, hash_mode: str) -> None:
+    """Drop coverage an older hashcat recorded for a mode it has since fixed.
+
+    Only modes in ``coverage_staleness.PARSER_FIXES`` are checked, so every
+    other run costs nothing here. See that module for the policy.
+    """
+    fix = _coverage_staleness.PARSER_FIXES.get(hash_mode)
+    if fix is None:
+        return
+    target = _coverage.target_id(hash_file)
+    if target is None:
+        return
+    store = _coverage_store(hash_file)
+    stale = _coverage_staleness.stale_versions(
+        store.coverage_builds(target),
+        hash_mode,
+        _hashcat_paths.hashcat_version(hcatBin),
+    )
+    if not stale:
+        return
+    recorded = ", ".join(version or "an unrecorded build" for version in stale)
+    dropped = store.reset_coverage(
+        target,
+        reason=f"mode {hash_mode}: hashcat {fix.commit} ({fix.summary}); "
+        f"recorded by {recorded}",
+    )
+    get_ui().warn(
+        f"[!] Coverage for {os.path.basename(hash_file)} was recorded by "
+        f"hashcat {recorded}, before {fix.commit} fixed mode {hash_mode} "
+        f"({fix.summary}). Dropped {dropped} covered "
+        f"entr{'y' if dropped == 1 else 'ies'} so they run again."
+    )
+
+
 def _cmd_attack_mode(cmd) -> int | _NoAttackModeOperand | None:
     """The ``-a`` operand's value.
 
@@ -2171,7 +2217,10 @@ def _run_hcat_cmd(
 
     global _hcat_launch_count, _coverage_skip_count
 
+    hash_mode = _cmd_hash_mode(cmd)
+
     if coverage is not None and _coverage_enabled:
+        _reset_stale_coverage(coverage.hash_file, hash_mode)
         applied = _apply_coverage(cmd, coverage, attack_name, coverage_decision)
         if applied is None:
             _coverage_skip_count += 1
@@ -2225,6 +2274,8 @@ def _run_hcat_cmd(
             attack=attack_name,
             wordlist_ids=plan.wordlist_ids,
             rows=plan.record_rows,
+            hashcat_version=_hashcat_paths.hashcat_version(hcatBin),
+            hash_mode=hash_mode,
         )
     elif completed and _coverage_enabled and attack_name and hash_file:
         # Attacks that carry no spec are never filtered, but the issue asks for
@@ -2233,7 +2284,12 @@ def _run_hcat_cmd(
         # no fixed keyspace to diff. One row, no keys.
         target = _coverage.target_id(hash_file)
         if target:
-            _coverage_store(hash_file).log_run(target, attack=attack_name)
+            _coverage_store(hash_file).log_run(
+                target,
+                attack=attack_name,
+                hashcat_version=_hashcat_paths.hashcat_version(hcatBin),
+                hash_mode=hash_mode,
+            )
 
 
 def _run_hcat_cmd_uncovered(
