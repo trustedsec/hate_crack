@@ -890,7 +890,7 @@ Set `coverage_enabled` to `false` in `config.json` to turn this off, or pass
 #### Inspecting and resetting coverage
 
 Main-menu option **85 — Attack Coverage** shows what has been run against the
-loaded hash file, its run history, and can clear it. The same three actions are
+loaded hash file, its run history, and can reset or clear it. The same four actions are
 scriptable:
 
 ```bash
@@ -902,12 +902,27 @@ hate_crack coverage history --hashfile hashes.txt
 
 # Start over for this hash file only (prompts unless --yes)
 hate_crack coverage forget --hashfile hashes.txt --yes
+
+# Re-run everything against this hash file, keeping the run log (prompts unless --yes)
+hate_crack coverage reset --hashfile hashes.txt --yes
 ```
 
 The hash file is identified by content, so these work regardless of where it has
-been moved since. `forget` affects only that one target — the store lives in
-`~/.hate_crack/coverage/attack_coverage.sqlite3`, and deleting the file resets
-coverage for *every* target.
+been moved since. `forget` and `reset` affect only that one target. The store is
+`<hashfile>.coverage.sqlite3` beside the hash file; deleting it resets coverage for
+every target that file has held.
+
+**Coverage from an older hashcat is dropped automatically for some modes.**
+Every run records the hashcat build (`hashcat --version`) and hash mode. For
+modes a later hashcat fixed — Kerberos 7500, 13100, 18200, 19600, 19700,
+35300, 35400, 38500 and 39400; 7-Zip 11600; 17240 and 23800; 2300; IKE-PSK
+5300 and 5400 — coverage recorded by an older build, or by a hate_crack
+version that did not record the build, is dropped the first time you attack
+that hash file with a build that has the fix, with a `[!]` line naming the
+hashcat change. Builds are ordered by `git describe` (`v8.0.0-255-g…`), which
+is reliable for release and master builds but not for a fork. Opening a store
+with an older hate_crack disables coverage for that hash file
+(`unknown schema version 2`).
 
 #### Scripted runs
 
