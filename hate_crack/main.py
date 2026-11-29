@@ -3495,14 +3495,17 @@ LONG_BRUTE_FORCE_LEN = 10
 
 
 def _confirm_long_brute_force(
-    attack_name: str, max_len, force_long: bool = False
+    attack_name: str,
+    max_len,
+    force_long: bool = False,
+    force_flag: str | None = "--force-long",
 ) -> bool:
     """May a ``?a`` brute force up to ``max_len`` start?
 
     Always below ``LONG_BRUTE_FORCE_LEN`` or with ``force_long``. Otherwise ask
-    (default No), or, in a non-interactive run, refuse and name
-    ``--force-long``. A length that is not a number is left for hashcat to
-    reject.
+    (default No; a closed stdin counts as No), or, in a non-interactive run,
+    refuse and name ``force_flag`` when the attack has one. A length that is
+    not a number is left for hashcat to reject.
     """
     try:
         length = int(max_len)
@@ -3510,32 +3513,41 @@ def _confirm_long_brute_force(
         return True
     if length < LONG_BRUTE_FORCE_LEN or force_long:
         return True
-    # log10 keeps this finite for any length; 95**length is never built.
-    exponent = length * math.log10(95)
-    power = int(exponent)
-    mantissa = 10 ** (exponent - power)
-    if round(mantissa, 1) >= 10:
-        mantissa /= 10
-        power += 1
-    size = f"95^{length} (about {mantissa:.1f}e{power})"
-    if non_interactive:
-        get_ui().error(
-            f"[!] {attack_name} up to length {length} tries {size} candidates at "
-            "its longest length, which takes years even on fast hashes. "
-            "Refusing; pass --force-long to run it anyway."
-        )
-        return False
-    answer = (
-        get_ui()
-        .ask(
-            f"\n[!] {attack_name} up to length {length} tries {size} candidates "
-            "at its longest length, which takes years even on fast hashes. "
-            "Run it anyway? [y/N]: "
-        )
-        .strip()
-        .lower()
+    if length > 1000:
+        # log10 of the size would overflow a float near 309 digits; a length
+        # this large needs no estimate to be refused.
+        size = f"95^{length}"
+    else:
+        exponent = length * math.log10(95)
+        power = int(exponent)
+        mantissa = 10 ** (exponent - power)
+        if round(mantissa, 1) >= 10:
+            mantissa /= 10
+            power += 1
+        size = f"95^{length} (about {mantissa:.1f}e{power})"
+    explanation = (
+        f"[!] {attack_name} up to length {length} tries {size} candidates "
+        "at its longest length, which takes years even on fast hashes."
     )
-    return answer in ("y", "yes")
+    if non_interactive:
+        hint = (
+            f"pass {force_flag} to run it anyway."
+            if force_flag
+            else "it is refused in a non-interactive run."
+        )
+        get_ui().error(f"{explanation} Refusing; {hint}")
+        return False
+    # The explanation is printed apart from the prompt: readline measures the
+    # whole prompt string, and a long one breaks line editing.
+    get_ui().warn(f"\n{explanation}")
+    try:
+        answer = get_ui().ask("Run it anyway? [y/N]: ").strip().lower()
+    except EOFError:
+        answer = ""
+    if answer in ("y", "yes"):
+        return True
+    get_ui().say(f"[*] {attack_name} cancelled.")
+    return False
 
 
 # Brute Force Attack
@@ -6980,7 +6992,9 @@ def hcatMarkovBruteForce(
     hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen, force_long: bool = False
 ) -> bool:
     global hcatProcess
-    if not _confirm_long_brute_force("Markov Brute Force", hcatMaxLen, force_long):
+    if not _confirm_long_brute_force(
+        "Markov Brute Force", hcatMaxLen, force_long, force_flag=None
+    ):
         return False
     hcstat2_path = f"{hcatHashFile}.hcstat2"
     cmd = [

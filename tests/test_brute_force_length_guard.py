@@ -27,7 +27,11 @@ def _run(
     non_interactive=False,
     answer=None,
     force_long=False,
+    eof=False,
 ):
+    def _closed_stdin(*a):
+        raise EOFError
+
     proc = MagicMock()
     proc.pid = 1
     proc.wait.return_value = None
@@ -42,7 +46,9 @@ def _run(
         patch("hate_crack.main.subprocess.Popen", return_value=proc) as popen,
         patch(
             "builtins.input",
-            _never_prompt if answer is None else (lambda *a: answer),
+            _closed_stdin
+            if eof
+            else (_never_prompt if answer is None else (lambda *a: answer)),
         ),
     ):
         result = getattr(main_module, fn_name)(
@@ -185,3 +191,47 @@ def test_cli_force_long_reaches_the_attack(main_module, monkeypatch, tmp_path):
     )
     assert code == 0
     assert seen == [{"force_long": True}]
+
+
+@pytest.mark.parametrize(
+    "fn, name",
+    [("hcatBruteForce", "Brute Force"), ("hcatMarkovBruteForce", "Markov Brute Force")],
+)
+def test_an_interactive_refusal_says_so(main_module, tmp_path, capsys, fn, name):
+    _run(main_module, tmp_path, fn, 12, answer="n")
+    assert f"[*] {name} cancelled." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("fn", ["hcatBruteForce", "hcatMarkovBruteForce"])
+def test_a_closed_stdin_fails_closed(main_module, tmp_path, capsys, fn):
+    assert _run(main_module, tmp_path, fn, 12, eof=True) == (False, 0)
+    assert "cancelled" in capsys.readouterr().out
+
+
+def test_the_prompt_is_short_and_the_explanation_is_separate(
+    main_module, tmp_path, capsys
+):
+    prompts = []
+    with patch("builtins.input", lambda p="": prompts.append(p) or "n"):
+        with patch.object(main_module, "non_interactive", False):
+            assert main_module._confirm_long_brute_force("Brute Force", 12) is False
+    assert prompts == ["Run it anyway? [y/N]: "]
+    assert "95^12" in capsys.readouterr().out
+
+
+def test_markov_refusal_does_not_name_a_flag_it_lacks(main_module, tmp_path, capsys):
+    result = _run(
+        main_module, tmp_path, "hcatMarkovBruteForce", 12, non_interactive=True
+    )
+    assert result == (False, 0)
+    out = capsys.readouterr().out
+    assert "--force-long" not in out
+    assert "non-interactive" in out
+
+
+def test_an_absurd_length_refuses_without_overflow(main_module, tmp_path, capsys):
+    result = _run(
+        main_module, tmp_path, "hcatBruteForce", 10**400, non_interactive=True
+    )
+    assert result == (False, 0)
+    assert "--force-long" in capsys.readouterr().out
