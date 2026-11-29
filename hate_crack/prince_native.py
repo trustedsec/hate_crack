@@ -97,25 +97,21 @@ def case_permute(
     words have been loaded. The same words are counted here, so a list longer
     than the cap is cut at the same source word (hashcat's feed would count
     the expanded entries instead, which is why ``build_settings`` turns its
-    own cap off). Duplicates are dropped, first occurrence kept, as pp's
-    ``--dupe-check`` default and the feed both do; the seen-set holds one
-    bytes object per distinct entry, which is acceptable at the cap's scale.
+    own cap off). Duplicates are left in: the feed drops them per length
+    bucket in first-seen order (it reports "N duplicates dropped") and, with
+    ``wl-max=0``, they cost no cap budget, so deduping here would only add a
+    multi-gigabyte in-memory set for a rockyou-sized list.
     """
-    seen: set[bytes] = set()
     loaded = 0
     for raw in lines:
         word = raw.rstrip(b"\r\n")
         if not word or len(word) > max_len:
             continue
-        variants = [word]
+        yield word
         first = word[:1]
         for variant in (first.upper(), first.lower()):
             if variant != first:
-                variants.append(variant + word[1:])
-        for entry in variants:
-            if entry not in seen:
-                seen.add(entry)
-                yield entry
+                yield variant + word[1:]
         loaded += 1
         if limit > 0 and loaded >= limit:
             return

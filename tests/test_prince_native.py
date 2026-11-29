@@ -117,17 +117,25 @@ def test_case_permute_default_limit_is_pp_default():
     assert pn.PP_WL_MAX == 10_000_000
 
 
-def test_case_permute_drops_duplicates_keeping_first_occurrence():
+def test_case_permute_leaves_duplicates_for_the_feed():
+    """hashcat's feed drops duplicates at no cap cost (wl-max=0); the
+    expansion does not, and a repeated variant still counts one source word."""
     out = list(pn.case_permute([b"pass\n", b"Pass\n", b"pass\n"]))
-    assert out == [b"pass", b"Pass"]
+    assert out == [b"pass", b"Pass", b"Pass", b"pass", b"pass", b"Pass"]
+    assert list(pn.case_permute([b"pass\n", b"Pass\n", b"zz\n"], limit=2)) == [
+        b"pass",
+        b"Pass",
+        b"Pass",
+        b"pass",
+    ]
 
 
-def test_write_case_permuted_honours_limit_and_dedupes(tmp_path):
+def test_write_case_permuted_honours_limit(tmp_path):
     src = tmp_path / "base.txt"
     src.write_bytes(b"pass\nPass\naa\nbb\n")
     dst = tmp_path / "cp.txt"
-    assert pn.write_case_permuted(str(src), str(dst), limit=3) == 4
-    assert dst.read_bytes() == b"pass\nPass\naa\nAa\n"
+    assert pn.write_case_permuted(str(src), str(dst), limit=3) == 6
+    assert dst.read_bytes() == b"pass\nPass\nPass\npass\naa\nAa\n"
 
 
 def test_write_case_permuted_temp_name_is_per_process(tmp_path, monkeypatch):
