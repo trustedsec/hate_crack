@@ -368,6 +368,11 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
         choices=("auto", "native", "legacy"),
     ),
     ConfigKey("PCFG_NATIVE_RULESET", "pcfgNativeRuleset", "str", "default-passwords"),
+    # hashcat -l for the native PCFG engine. Counts hashcat's base words
+    # (keyspace units), not candidates: one unit expands to many guesses on
+    # the device, so -l 1000 tried ~181k candidates on the default ruleset.
+    # 0 means no cap.
+    ConfigKey("PCFG_NATIVE_LIMIT", "pcfgNativeLimit", "int", 0),
     ConfigKey(
         "HCAT_SMART_MASK_MIN_CLUSTER_SIZE", "hcatSmartMaskMinClusterSize", "int", 3
     ),

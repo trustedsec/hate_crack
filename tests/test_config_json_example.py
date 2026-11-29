@@ -49,6 +49,7 @@ EXPECTED_KEYS = {
     "pcfgEngine",
     "princeEngine",
     "pcfgNativeRuleset",
+    "pcfgNativeLimit",
     "pcfgMaxCandidates",
     "pcfgMode",
     "pcfgSkipBrute",

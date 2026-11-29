@@ -1199,6 +1199,7 @@ pcfgMode = config_parser.get("pcfgMode", "true_prob_order")
 pcfgEngine = config_parser.get("pcfgEngine", "auto")
 princeEngine = config_parser.get("princeEngine", "auto")
 pcfgNativeRuleset = config_parser.get("pcfgNativeRuleset", "default-passwords")
+pcfgNativeLimit = int(config_parser.get("pcfgNativeLimit", 0))
 pcfgSkipBrute = config_parser.get("pcfgSkipBrute", False)
 pcfgAllLower = config_parser.get("pcfgAllLower", False)
 pcfgPrinceLingMaxCandidates = int(
@@ -7319,7 +7320,13 @@ def pcfg_engine():
 
 
 def hcatPCFGNative(
-    hcatHashType, hcatHashFile, rulesets=None, *, attack_name="PCFG", **settings
+    hcatHashType,
+    hcatHashFile,
+    rulesets=None,
+    *,
+    attack_name="PCFG",
+    limit=None,
+    **settings,
 ):
     """Attack mode 4: hashcat's built-in PCFG engine.
 
@@ -7327,7 +7334,9 @@ def hcatPCFGNative(
     ``key=value`` options of :func:`pcfg_native.build_settings`. ``attack_name``
     is the label the notification consent and history row use. No ``-O``: the
     engine refuses it on modes with only a pure kernel. No ``coverage=``: PCFG
-    is a dynamic generator and is never filtered.
+    is a dynamic generator and is never filtered. ``limit`` is hashcat's ``-l``
+    in base words (keyspace units, not candidates); ``None`` uses
+    ``pcfgNativeLimit`` and ``0`` means no cap.
 
     Returns ``True`` when hashcat was launched and ``False`` when the run was
     refused (the build has no ``-a 4``, or a setting is invalid); the refusal
@@ -7347,6 +7356,11 @@ def hcatPCFGNative(
     except ValueError as exc:
         get_ui().error(f"[!] {exc}")
         return False
+    if limit is None:
+        limit = pcfgNativeLimit
+    if limit < 0:
+        get_ui().error("[!] The PCFG limit must be zero (no limit) or greater.")
+        return False
     cmd = [
         hcatBin,
         "-m",
@@ -7361,6 +7375,8 @@ def hcatPCFGNative(
     ]
     cmd.extend(shlex.split(hcatTuning))
     _append_potfile_arg(cmd)
+    if limit:
+        cmd.extend(["-l", str(limit)])
     # An empty default adds no positional; hashcat then uses its own ruleset.
     cmd.extend(rulesets or ([pcfgNativeRuleset] if pcfgNativeRuleset else []))
     cmd.extend(setting_args)
