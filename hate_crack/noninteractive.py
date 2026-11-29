@@ -186,7 +186,10 @@ def _run_dict(ctx: Any, args: Any) -> int:
 
 
 def _run_brute(ctx: Any, args: Any) -> int:
-    ctx.hcatBruteForce(*_target(ctx), args.min_len, args.max_len)
+    # force_long is passed only when set, so the plain call keeps its shape.
+    kwargs = {"force_long": True} if getattr(args, "force_long", False) else {}
+    if ctx.hcatBruteForce(*_target(ctx), args.min_len, args.max_len, **kwargs) is False:
+        return 1
     return 0
 
 
@@ -609,6 +612,15 @@ def _brute_args(p) -> None:
     )
     p.add_argument(
         "--max", type=int, default=7, dest="max_len", help="Maximum length (default 7)"
+    )
+    p.add_argument(
+        "--force-long",
+        action="store_true",
+        dest="force_long",
+        help=(
+            "Allow --max 10 or more. ?a at length 10 is past 2^64 candidates; "
+            "hashcat now accepts it, so it is refused without this flag."
+        ),
     )
 
 

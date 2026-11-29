@@ -1,8 +1,12 @@
 """?a brute force to length 10+ no longer fails fast in hashcat; guard it."""
 
+import sys
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from hate_crack import noninteractive as ni
 
 
 @pytest.fixture
@@ -109,3 +113,75 @@ def test_the_size_text_is_pinned_for_length_12(main_module, tmp_path, capsys):
     _run(main_module, tmp_path, "hcatBruteForce", 12, non_interactive=True)
     out = capsys.readouterr().out
     assert "95^12 (about 5.4e23)" in out
+
+
+def _brute_ctx(tmp_path, result):
+    calls = []
+
+    def hcatBruteForce(*a, **k):
+        calls.append((a, k))
+        return result
+
+    return calls, SimpleNamespace(
+        hcatHashType="1000",
+        hcatHashFile=str(tmp_path / "hashes.txt"),
+        hcatBruteForce=hcatBruteForce,
+    )
+
+
+def test_runner_passes_force_long_only_when_set(tmp_path):
+    calls, ctx = _brute_ctx(tmp_path, True)
+    args = SimpleNamespace(command="brute", min_len=1, max_len=12, force_long=True)
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert calls[0][1] == {"force_long": True}
+
+    calls, ctx = _brute_ctx(tmp_path, True)
+    args = SimpleNamespace(command="brute", min_len=1, max_len=6, force_long=False)
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert calls[0][1] == {}
+
+
+def test_runner_exits_1_when_the_guard_refuses(tmp_path):
+    _, ctx = _brute_ctx(tmp_path, False)
+    args = SimpleNamespace(command="brute", min_len=1, max_len=12, force_long=False)
+    assert ni.run_noninteractive(ctx, args) == 1
+
+
+def _run_main(main_module, monkeypatch, argv):
+    monkeypatch.setattr(sys, "argv", ["hate_crack.py"] + argv)
+    monkeypatch.setattr(main_module, "_run_hashcat_show", lambda *a, **k: None)
+    with pytest.raises(SystemExit) as excinfo:
+        main_module.main()
+    return excinfo.value.code
+
+
+def test_cli_refuses_a_long_brute_force_without_the_flag(
+    main_module, monkeypatch, tmp_path
+):
+    hf = tmp_path / "hashes.txt"
+    hf.write_text("aad3b435b51404eeaad3b435b51404ee\n")
+    monkeypatch.setattr(
+        main_module.subprocess,
+        "Popen",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("hashcat launched")),
+    )
+    assert (
+        _run_main(main_module, monkeypatch, ["brute", str(hf), "1000", "--max", "12"])
+        == 1
+    )
+
+
+def test_cli_force_long_reaches_the_attack(main_module, monkeypatch, tmp_path):
+    hf = tmp_path / "hashes.txt"
+    hf.write_text("aad3b435b51404eeaad3b435b51404ee\n")
+    seen = []
+    monkeypatch.setattr(
+        main_module, "hcatBruteForce", lambda *a, **k: seen.append(k) or True
+    )
+    code = _run_main(
+        main_module,
+        monkeypatch,
+        ["brute", str(hf), "1000", "--max", "12", "--force-long"],
+    )
+    assert code == 0
+    assert seen == [{"force_long": True}]
