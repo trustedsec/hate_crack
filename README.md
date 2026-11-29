@@ -384,7 +384,7 @@ Most users can use defaults without customization:
 - `hcatWordlists`: `./wordlists` (relative to repo root or HOME/.hate_crack)
 - `hcatOptimizedWordlists`: `./optimized_wordlists` (directory used by Quick Crack; falls back to `hcatWordlists` if not found)
 - `rules_directory`: `./hashcat/rules` (includes submodule rules)
-- `hcatTuning`: `` (empty string - no default tuning flags). At startup hate_crack asks the installed hashcat whether it accepts each `--long` option here (`hashcat <option> --version`) and drops, with a `[!]` warning, any it refuses — for example `--spin-damp`, which hashcat removed — so one stale option cannot make every attack fail. Short options such as `-w 3` are passed through unchecked.
+- `hcatTuning`: `` (empty string - no default tuning flags). At startup hate_crack asks the installed hashcat whether it accepts the options in `hcatTuning`. If it refuses them, hate_crack narrows the refusal down per `--long` option and drops the refused ones with a `[!]` warning (for example `--spin-damp`, which hashcat removed), so one stale option cannot make every attack fail. If only a short option such as `-w 3` is at fault, it warns without dropping anything, and if hashcat cannot be run the tuning is left untouched.
 
 **Example config.json customizations:**
 ```json
