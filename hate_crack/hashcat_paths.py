@@ -26,7 +26,7 @@ import re
 import shutil
 import subprocess
 from functools import lru_cache
-from typing import NamedTuple, Optional
+from typing import NamedTuple, Optional, Sequence
 
 # The config value that means "ask the installed hashcat where its data lives".
 AUTO = "auto"
@@ -138,6 +138,36 @@ def hashcat_version(hcat_bin: str = "hashcat") -> str:
 
     _version_string_cache[hcat_bin] = version
     return version
+
+
+def probe_options(hcat_bin: str, tokens: Sequence[str]) -> tuple[bool, str]:
+    """Does this hashcat accept ``tokens`` on its command line?
+
+    Runs ``hashcat <tokens> --version``. hashcat parses every option, and its
+    value, before it acts on ``--version`` (7.x and 8.x alike), so exit 0 means
+    the options are accepted and a refusal carries hashcat's own reason on
+    stderr. Unlike :func:`help_mentions` this also covers options hashcat
+    accepts but leaves out of ``--help`` (``--workload-profile``) and catches a
+    malformed value. Returns ``(accepted, reason)``; not cached, because it
+    runs once at startup.
+    """
+    try:
+        proc = subprocess.run(  # nosec B603 - hcat_bin is the configured hashcat
+            [hcat_bin, *tokens, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc) or type(exc).__name__
+    if proc.returncode == 0:
+        return True, ""
+    for stream in (proc.stderr, proc.stdout):
+        for line in (stream or "").splitlines():
+            if line.strip():
+                return False, line.strip()
+    return False, f"exit {proc.returncode}"
 
 
 def legacy_data_dir() -> str:
