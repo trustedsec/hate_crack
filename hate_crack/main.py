@@ -7088,7 +7088,7 @@ def _prince_case_permuted_base(prince_base):
     """Path to *prince_base* expanded the way ``pp64.bin --case-permute`` would.
 
     Cached in hcatOptimizedWordlists and keyed on the base list's identity, so
-    a later ``--restore`` of the session still finds its wordlist. Returns
+    a later run, or a restore of the session, still finds its wordlist. Returns
     None, after saying why, when the cache cannot be built.
     """
     cache_dir = (
@@ -7107,6 +7107,9 @@ def _prince_case_permuted_base(prince_base):
         os.makedirs(cache_dir, exist_ok=True)
         with _wordlist_path(prince_base) as resolved_base:
             prince_native.write_case_permuted(resolved_base, cache_path)
+    except KeyboardInterrupt:
+        get_ui().say("\n[*] Cancelled building the PRINCE base list.")
+        return None
     except OSError as exc:
         get_ui().error(f"[!] Could not build {cache_path}: {exc}")
         return None
@@ -7166,12 +7169,11 @@ def hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE"):
     )
     if not prince_base or not os.path.isfile(prince_base):
         get_ui().say(f"Prince base list not found: {prince_base}")
-        return
+        return False
     if prince_engine() == "native":
-        _hcatPrinceNative(
+        return _hcatPrinceNative(
             hcatHashType, hcatHashFile, prince_base, prince_rule, attack_name
         )
-        return
     prince_cmd = [
         os.path.join(hate_path, "princeprocessor", hcatPrinceBin),
         "--case-permute",
@@ -7211,6 +7213,7 @@ def hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE"):
         )
         if prince_proc.stdout:
             prince_proc.stdout.close()
+    return True
 
 
 def _resolve_pcfg_ruleset_dir(pcfg_root, ruleset_name):
@@ -7474,7 +7477,7 @@ def hcatPrinceLing(hcatHashType, hcatHashFile):
     original_base = hcatPrinceBaseList
     hcatPrinceBaseList = [cache_path]
     try:
-        hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE-LING")
+        return hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE-LING")
     finally:
         hcatPrinceBaseList = original_base
 

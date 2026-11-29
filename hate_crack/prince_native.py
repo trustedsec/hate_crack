@@ -19,6 +19,14 @@ _MODE10_PATTERN = r"^\s*10 \| PRINCE\b"
 # (feed_prince.so's own option help). princeprocessor's pipe went to 16.
 ELEM_CNT_MAX = 8
 
+# princeprocessor's defaults, counted in source words (pp.c's ``wl_cnt``).
+PP_WL_MAX = 10_000_000
+PP_PW_MAX = 16
+
+# Bump when the expansion's content rules change, so a cache built by earlier
+# code is not reused.
+_CACHE_VERSION = "v2"
+
 
 def supports_prince(hcat_bin: str) -> bool:
     """True when *hcat_bin* lists attack mode 10 (PRINCE) in ``--help``.
@@ -56,7 +64,13 @@ def build_settings(
         raise ValueError("pw-min must be at least 1")
     if pw_min is not None and pw_max is not None and pw_min > pw_max:
         raise ValueError("pw-min must not exceed pw-max")
-    settings = [f"elem-cnt-min={elem_cnt_min}", f"elem-cnt-max={elem_cnt_max}"]
+    # wl-max=0: the cap is applied to source words by case_permute, and the
+    # feed's own default would count entries of the already-expanded file.
+    settings = [
+        f"elem-cnt-min={elem_cnt_min}",
+        f"elem-cnt-max={elem_cnt_max}",
+        "wl-max=0",
+    ]
     if pw_min is not None:
         settings.append(f"pw-min={pw_min}")
     if pw_max is not None:
@@ -64,39 +78,61 @@ def build_settings(
     return settings
 
 
-def case_permute(lines: Iterable[bytes]) -> Iterator[bytes]:
-    """princeprocessor's ``--case-permute``, as a wordlist expansion.
+def case_permute(
+    lines: Iterable[bytes],
+    limit: int = PP_WL_MAX,
+    max_len: int = PP_PW_MAX,
+) -> Iterator[bytes]:
+    """princeprocessor's ``--case-permute`` and wordlist cap, as an expansion.
 
     pp adds each word, then the word with its first byte upper-cased and
     lower-cased when those differ (``pp.c``, the ``case_permute`` block). It
     does that while loading the wordlist, before any chaining, so expanding
     the list up front and handing it to ``-a 10`` yields the same candidate
     set. ``bytes.upper()`` touches ASCII only, matching ``toupper`` in the C
-    locale. Line terminators are dropped and blank lines skipped.
+    locale.
+
+    The loader's ``wl_cnt`` counts source words: it skips blank lines and
+    words longer than ``pw-max`` before counting, and stops once *limit*
+    words have been loaded. The same words are counted here, so a list longer
+    than the cap is cut at the same source word (hashcat's feed would count
+    the expanded entries instead, which is why ``build_settings`` turns its
+    own cap off). Duplicates are dropped, first occurrence kept, as pp's
+    ``--dupe-check`` default and the feed both do; the seen-set holds one
+    bytes object per distinct entry, which is acceptable at the cap's scale.
     """
+    seen: set[bytes] = set()
+    loaded = 0
     for raw in lines:
         word = raw.rstrip(b"\r\n")
-        if not word:
+        if not word or len(word) > max_len:
             continue
-        yield word
+        variants = [word]
         first = word[:1]
         for variant in (first.upper(), first.lower()):
             if variant != first:
-                yield variant + word[1:]
+                variants.append(variant + word[1:])
+        for entry in variants:
+            if entry not in seen:
+                seen.add(entry)
+                yield entry
+        loaded += 1
+        if limit > 0 and loaded >= limit:
+            return
 
 
-def write_case_permuted(src_path: str, dst_path: str) -> int:
+def write_case_permuted(src_path: str, dst_path: str, limit: int = PP_WL_MAX) -> int:
     """Write the case-permuted expansion of *src_path* to *dst_path*.
 
-    Written to ``dst_path + ".tmp"`` and renamed into place, so an
-    interrupted build never leaves a truncated cache behind. Returns the
-    number of lines written.
+    Written to a per-process temp name and renamed into place, so neither an
+    interrupted build nor two concurrent builds can leave a truncated or
+    interleaved cache behind. Returns the number of lines written.
     """
-    tmp_path = dst_path + ".tmp"
+    tmp_path = f"{dst_path}.{os.getpid()}.tmp"
     count = 0
     try:
         with open(src_path, "rb") as src, open(tmp_path, "wb") as dst:
-            for word in case_permute(src):
+            for word in case_permute(src, limit=limit):
                 dst.write(word + b"\n")
                 count += 1
         os.replace(tmp_path, dst_path)
@@ -114,13 +150,15 @@ def case_permuted_path(base_path: str, cache_dir: str) -> str | None:
 
     Keyed on realpath, size and mtime_ns, the identity the coverage store
     uses for wordlists, so an edited base list gets a new file and the old one
-    stays valid for any ``--restore`` that still points at it.
+    stays valid for any session that still points at it.
     """
     try:
         stat = os.stat(base_path)
     except OSError:
         return None
-    identity = f"{os.path.realpath(base_path)}\0{stat.st_size}\0{stat.st_mtime_ns}"
+    identity = f"{_CACHE_VERSION}\0{os.path.realpath(base_path)}\0{stat.st_size}\0{stat.st_mtime_ns}"
     key = hashlib.blake2b(identity.encode(), digest_size=8).hexdigest()
     stem = os.path.splitext(os.path.basename(base_path))[0]
-    return os.path.join(cache_dir, f"prince_casepermute_{stem}_{key}.txt")
+    return os.path.join(
+        cache_dir, f"prince_casepermute_{_CACHE_VERSION}_{stem}_{key}.txt"
+    )

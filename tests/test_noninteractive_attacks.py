@@ -1574,3 +1574,23 @@ def test_tokenmask_no_warning_for_inline_charset(tmp_path, monkeypatch, capsys):
     )
     assert ni.run_noninteractive(ctx, args) == 0
     assert "No tokenset named" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("command", "func"), [("prince", "hcatPrince"), ("princeling", "hcatPrinceLing")]
+)
+def test_prince_commands_exit_1_when_the_attack_is_refused(tmp_path, command, func):
+    ctx = _spy_ctx(tmp_path)
+    setattr(ctx, func, lambda *a, **k: False)
+    args = _parse([command, ctx.hcatHashFile, "1000"])
+    assert ni.run_noninteractive(ctx, args) == 1
+
+
+@pytest.mark.parametrize(
+    ("command", "func"), [("prince", "hcatPrince"), ("princeling", "hcatPrinceLing")]
+)
+def test_prince_commands_exit_0_when_the_attack_ran(tmp_path, command, func):
+    ctx = _spy_ctx(tmp_path)
+    setattr(ctx, func, lambda *a, **k: True)
+    args = _parse([command, ctx.hcatHashFile, "1000"])
+    assert ni.run_noninteractive(ctx, args) == 0

@@ -243,6 +243,21 @@ def _run_bare(func_name: str) -> Callable[[Any, Any], int]:
     return _run
 
 
+def _run_prince(func_name: str) -> Callable[[Any, Any], int]:
+    """Runner for the PRINCE attacks: exit 1 when the attack was refused.
+
+    hcatPrince returns False when the base list is missing or a pinned native
+    engine is unsupported; a scripted caller must not read that as success.
+    """
+
+    def _run(ctx: Any, args: Any) -> int:
+        if getattr(ctx, func_name)(*_target(ctx)) is False:
+            return 1
+        return 0
+
+    return _run
+
+
 def _run_smartmask(ctx: Any, args: Any) -> int:
     if args.keyspace_limit is not None and args.keyspace_limit < 0:
         get_ui().error("Error: --keyspace-limit must be zero (no limit) or greater")
@@ -1074,12 +1089,12 @@ ATTACK_SPECS: tuple[AttackSpec, ...] = (
         None,
         _run_bare("hcatPathwellBruteForce"),
     ),
-    AttackSpec("prince", "PRINCE attack", None, _run_bare("hcatPrince")),
+    AttackSpec("prince", "PRINCE attack", None, _run_prince("hcatPrince")),
     AttackSpec("pcfg", "PCFG attack", _add_pcfg_arguments, _run_pcfg),
     AttackSpec(
         "pcfghints", "PCFG hints attack", _add_pcfghints_arguments, _run_pcfghints
     ),
-    AttackSpec("princeling", "PRINCE-LING attack", None, _run_bare("hcatPrinceLing")),
+    AttackSpec("princeling", "PRINCE-LING attack", None, _run_prince("hcatPrinceLing")),
     AttackSpec(
         "smartmask",
         "Smart mask attack (masks derived from cracked plaintext patterns)",

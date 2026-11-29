@@ -62,6 +62,7 @@ def _run(main_module, tmp_path, base, **kwargs):
         ("auto", False, "legacy"),
         ("legacy", True, "legacy"),
         ("native", False, "native"),
+        ("native", True, "native"),
     ],
 )
 def test_prince_engine(main_module, engine, supported, expected):
@@ -83,8 +84,8 @@ def test_native_command_shape(main_module, tmp_path, base):
     assert cmd[cmd.index("--session") + 1] == "hashes_PRINCE_native"
     assert "-O" not in cmd
     assert "--stdin-count" not in " ".join(cmd)
-    assert cmd[-2:] == ["elem-cnt-min=1", "elem-cnt-max=8"]
-    wordlist = cmd[-3]
+    assert cmd[-3:] == ["elem-cnt-min=1", "elem-cnt-max=8", "wl-max=0"]
+    wordlist = cmd[-4]
     assert Path(wordlist).read_bytes() == b"pass\nPass\n123\n"
     assert run.call_args.kwargs["attack_name"] == "PRINCE"
     assert run.call_args.kwargs["hash_file"] == hash_file
@@ -101,11 +102,11 @@ def test_native_strips_O_from_tuning(main_module, tmp_path, base):
 
 def test_native_reuses_the_cached_expansion(main_module, tmp_path, base):
     run1, _, _ = _run(main_module, tmp_path, base)
-    first = run1.call_args.args[0][-3]
+    first = run1.call_args.args[0][-4]
     with patch("hate_crack.main.prince_native.write_case_permuted") as write:
         run2, _, _ = _run(main_module, tmp_path, base)
     write.assert_not_called()
-    assert run2.call_args.args[0][-3] == first
+    assert run2.call_args.args[0][-4] == first
 
 
 def test_prince_ling_label_keeps_its_own_session(main_module, tmp_path, base):
@@ -148,3 +149,64 @@ def test_prince_engine_config_key():
     assert row.default == "auto"
     assert row.choices == ("auto", "native", "legacy")
     assert row.home == "json"
+
+
+def test_expansion_interrupt_returns_to_the_menu(main_module, tmp_path, base):
+    with (
+        patch(
+            "hate_crack.main.prince_native.write_case_permuted",
+            side_effect=KeyboardInterrupt,
+        ),
+        patch("hate_crack.main.get_ui") as get_ui,
+    ):
+        run, popen, _ = _run(main_module, tmp_path, base)
+    run.assert_not_called()
+    popen.assert_not_called()
+    assert get_ui.return_value.say.called or get_ui.return_value.warn.called
+    cache = tmp_path / "cache"
+    assert not cache.exists() or not list(cache.glob("prince_casepermute_*"))
+
+
+def _return_value(main_module, tmp_path, base, **kwargs):
+    hash_file = str(tmp_path / "hashes.txt")
+    Path(hash_file).write_text("dummy\n")
+    stack = _patches(main_module, tmp_path, base, **kwargs)
+    for p in stack:
+        p.start()
+    try:
+        with (
+            patch("hate_crack.main._run_hcat_cmd"),
+            patch("hate_crack.main.subprocess.Popen"),
+            patch("hate_crack.main.get_ui"),
+        ):
+            return main_module.hcatPrince("1000", hash_file)
+    finally:
+        for p in reversed(stack):
+            p.stop()
+
+
+def test_hcat_prince_returns_true_after_a_native_run(main_module, tmp_path, base):
+    assert _return_value(main_module, tmp_path, base) is True
+
+
+def test_hcat_prince_returns_false_on_native_refusal(main_module, tmp_path, base):
+    result = _return_value(
+        main_module, tmp_path, base, engine="native", supported=False
+    )
+    assert result is False
+
+
+def test_hcat_prince_returns_false_when_base_list_missing(main_module, tmp_path, base):
+    base.unlink()
+    assert _return_value(main_module, tmp_path, base) is False
+
+
+def test_hcat_prince_returns_true_after_a_legacy_run(main_module, tmp_path, base):
+    prince_dir = tmp_path / "princeprocessor"
+    prince_dir.mkdir()
+    (prince_dir / "pp64.bin").touch()
+    with (
+        patch.object(main_module, "hate_path", str(tmp_path)),
+        patch.object(main_module, "hcatPrinceBin", "pp64.bin"),
+    ):
+        assert _return_value(main_module, tmp_path, base, engine="legacy") is True
