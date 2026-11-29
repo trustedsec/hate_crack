@@ -1458,7 +1458,11 @@ https://blog.korelogic.com/blog/2014/04/04/pathwell_topologies
 #### PRINCE Attack
 https://hashcat.net/events/p14-trondheim/prince-attack.pdf
 
-Runs a PRINCE attack using wordlists/rockyou.txt
+Runs a PRINCE attack over `hcatPrinceBaseList` (default `rockyou.txt`) with `prince_optimized.rule`.
+
+When the hashcat build has attack mode 10 (checked by probing `hashcat --help`), hate_crack runs hashcat's built-in PRINCE engine: no `pp64.bin` pipe, a real keyspace and progress bar, and hashcat's own `--restore`, `--skip`/`--limit` and brain all work. princeprocessor's `--case-permute` is reproduced by expanding the base list once (the first letter of each word in both cases) into `hcatOptimizedWordlists/prince_casepermute_<name>_<key>.txt`; the file is reused until the base list changes, and it produces the same candidates as the pipe. Native runs pass no `-O` (the engine refuses it), cap chains at 8 elements (the pipe allowed 16; with the default 16-character maximum only chains of one- and two-character words are affected), and use the hashcat session label `<attack> native`.
+
+Set `princeEngine` in `config.json` to `legacy` to force the princeprocessor pipe, or `native` to require the built-in engine. The default, `auto`, uses the pipe on any hashcat without mode 10. PRINCE-LING (option 21) follows the same setting.
 
 #### YOLO Combinator Attack
 Runs a continuous combinator attack using random wordlists from the configured wordlists directory for the left and right sides.

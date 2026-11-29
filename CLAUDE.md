@@ -648,6 +648,7 @@ small single-purpose ones:
 | `api.py` | 3.0k | all external-service integrations (see below) |
 | `attacks.py` | 1.8k | menu handler wrappers |
 | `llm.py` | 702 | Ollama / Atomic-Agents attacks — see LLM/Rosetta below |
+| `prince_native.py` | ~120 | helpers for hashcat's `-a 10` PRINCE: probe, settings, princeprocessor `--case-permute` as a list expansion |
 | `rulegen.py` | 619 | rule-file generation |
 | `config_writer.py` | 618 | writes `.env` / `config.json` from prompts |
 | `config_loader.py` | 467 | the one config loader (see Config System) |
