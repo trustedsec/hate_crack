@@ -768,6 +768,7 @@ The PCFG Attack (option 20) uses hashcat's built-in attack mode 4 when the hashc
 {
   "pcfgEngine": "auto",
   "pcfgNativeRuleset": "default-passwords",
+  "pcfgNativeLimit": 0,
   "pcfgRuleset": "Default",
   "pcfgMaxCandidates": 50000000,
   "pcfgPrinceLingMaxCandidates": 10000000,
@@ -779,6 +780,7 @@ The PCFG Attack (option 20) uses hashcat's built-in attack mode 4 when the hashc
 
 - **`pcfgEngine`** — Which engine menu 20 uses: `auto` (default: native `-a 4` when the hashcat build has it, otherwise the `pcfg_guesser.py` pipe), `native` or `legacy` (always the pipe).
 - **`pcfgNativeRuleset`** — Ruleset for the native engine (default: `default-passwords`): a hashcat ruleset name, a ruleset directory, or a `.tar.xz`. Rulesets are looked up in `~/.local/share/hashcat/pcfg/` or the shared hashcat install directory; hashcat ships `default-passwords` and `hints`.
+- **`pcfgNativeLimit`** — Native engine only. Passes hashcat's `-l` to every PCFG and PCFG Hints run (default: `0`, no cap). It counts hashcat's base words, not candidates: each base word expands to many guesses on the device, so `-l 1000` tried about 181,000 candidates with the `default-passwords` ruleset. Use it to bound a run's length; `pcfgMaxCandidates` is the pipe's equivalent and is ignored by the native engine.
 - **`pcfgRuleset`** — Pipe only (and PRINCE-LING). Name of the trained grammar to use (default: `Default`), resolved to `pcfg_cracker/Rules/<name>/`. Train your own with pcfg_cracker's `trainer.py` and set this to the ruleset name.
 - **`pcfgMaxCandidates`** — Maximum candidates `pcfg_guesser.py` emits for the PCFG attack (default: `50000000`).
 - **`pcfgPrinceLingMaxCandidates`** — Maximum base words `prince_ling.py` writes into the cached PRINCE base wordlist (default: `10000000`).
