@@ -339,6 +339,75 @@ def disable_optimized_kernel():
     hcatTuning = _strip_optimized_flags(hcatTuning)
 
 
+def _tuning_option_groups(tokens: list[str]) -> list[list[str]]:
+    """Split ``hcatTuning`` tokens so each ``--long`` option travels with its value.
+
+    ``--opt value`` becomes one group when the next token does not start with
+    ``-``; ``--opt=value``, bare flags and short options (with or without a
+    value) are single-token groups and keep their order.
+    """
+    groups: list[list[str]] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if (
+            token.startswith("--")
+            and "=" not in token
+            and index + 1 < len(tokens)
+            and not tokens[index + 1].startswith("-")
+        ):
+            groups.append([token, tokens[index + 1]])
+            index += 2
+        else:
+            groups.append([token])
+            index += 1
+    return groups
+
+
+def _drop_unsupported_tuning_flags(tuning: str, hcat_bin: str) -> str:
+    """``tuning`` without the ``--long`` options this hashcat refuses.
+
+    One refused option makes hashcat exit 254 before trying a candidate, so a
+    flag hashcat removed (``--spin-damp``, gone since 056ccc42) would fail
+    every attack. Asks hashcat once about the whole string; only when that
+    fails does it ask about each ``--long`` group. Short options are never
+    dropped. If hashcat cannot be run at all, nothing changes.
+    """
+    tokens = shlex.split(tuning or "")
+    if not any(token.startswith("--") for token in tokens):
+        return tuning
+    runnable, _ = _hashcat_paths.probe_options(hcat_bin, ())
+    if not runnable:
+        return tuning
+    accepted, _ = _hashcat_paths.probe_options(hcat_bin, tokens)
+    if accepted:
+        return tuning
+
+    kept: list[str] = []
+    dropped = False
+    for group in _tuning_option_groups(tokens):
+        if group[0].startswith("--"):
+            ok, reason = _hashcat_paths.probe_options(hcat_bin, group)
+            if not ok:
+                dropped = True
+                get_ui().warn(
+                    f"[!] hcatTuning: this hashcat refuses {' '.join(group)} "
+                    f"({reason}). Dropping it for this run; remove it from "
+                    "hcatTuning in config.json."
+                )
+                continue
+        kept.extend(group)
+    if not dropped:
+        return tuning
+    return " ".join(shlex.quote(token) for token in kept)
+
+
+def check_tuning_flags():
+    """Drop ``--long`` options in ``hcatTuning`` that this hashcat refuses."""
+    global hcatTuning
+    hcatTuning = _drop_unsupported_tuning_flags(hcatTuning, hcatBin)
+
+
 class FlagOverrides(NamedTuple):
     """The per-run effective value of every schema-backed preference flag."""
 
@@ -10621,6 +10690,8 @@ def main():
     if flags.optimized_kernel_disabled:
         disable_optimized_kernel()
         get_ui().say("[*] Optimized kernels (-O) disabled for this run")
+    if not SKIP_INIT:
+        check_tuning_flags()
     hcatPotfilePath = flags.potfile_path
 
     setup_logging(logger, hate_path, debug_mode)
