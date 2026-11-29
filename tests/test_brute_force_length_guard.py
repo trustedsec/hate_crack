@@ -93,3 +93,18 @@ def test_string_lengths_from_the_orchestrator_are_understood(main_module, tmp_pa
 def test_the_threshold_is_where_the_keyspace_passes_64_bits(main_module):
     n = main_module.LONG_BRUTE_FORCE_LEN
     assert 95**n > 2**64 >= 95 ** (n - 1)
+
+
+def test_a_huge_length_refuses_without_overflow(main_module, tmp_path, capsys):
+    result = _run(main_module, tmp_path, "hcatBruteForce", 200, non_interactive=True)
+    assert result == (False, 0)
+    assert "--force-long" in capsys.readouterr().out
+
+
+def test_a_huge_length_asks_without_overflow(main_module, tmp_path):
+    assert _run(main_module, tmp_path, "hcatBruteForce", 200, answer="n") == (False, 0)
+
+
+def test_the_size_text_is_pinned_for_length_12(main_module, tmp_path, capsys):
+    _run(main_module, tmp_path, "hcatBruteForce", 12, non_interactive=True)
+    assert "95^12" in capsys.readouterr().out

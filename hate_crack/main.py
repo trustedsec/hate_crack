@@ -11,6 +11,7 @@ import os
 import json
 import shutil
 import logging
+import math
 import binascii
 import glob
 import random
@@ -3509,7 +3510,14 @@ def _confirm_long_brute_force(
         return True
     if length < LONG_BRUTE_FORCE_LEN or force_long:
         return True
-    size = f"95^{length} (about {float(95**length):.1e})"
+    # log10 keeps this finite for any length; 95**length is never built.
+    exponent = length * math.log10(95)
+    power = int(exponent)
+    mantissa = 10 ** (exponent - power)
+    if round(mantissa, 1) >= 10:
+        mantissa /= 10
+        power += 1
+    size = f"95^{length} (about {mantissa:.1f}e{power})"
     if non_interactive:
         get_ui().error(
             f"[!] {attack_name} up to length {length} tries {size} candidates at "
