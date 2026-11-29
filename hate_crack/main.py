@@ -373,13 +373,20 @@ def _drop_unsupported_tuning_flags(tuning: str, hcat_bin: str) -> str:
     fails does it ask about each ``--long`` group. Short options are never
     dropped. If hashcat cannot be run at all, nothing changes.
     """
-    tokens = shlex.split(tuning or "")
+    try:
+        tokens = shlex.split(tuning or "")
+    except ValueError as exc:
+        get_ui().warn(
+            f"[!] hcatTuning cannot be parsed ({exc}); leaving it unchanged. "
+            "Fix hcatTuning in config.json."
+        )
+        return tuning
     if not any(token.startswith("--") for token in tokens):
         return tuning
     runnable, _ = _hashcat_paths.probe_options(hcat_bin, ())
     if not runnable:
         return tuning
-    accepted, _ = _hashcat_paths.probe_options(hcat_bin, tokens)
+    accepted, whole_reason = _hashcat_paths.probe_options(hcat_bin, tokens)
     if accepted:
         return tuning
 
@@ -392,12 +399,17 @@ def _drop_unsupported_tuning_flags(tuning: str, hcat_bin: str) -> str:
                 dropped = True
                 get_ui().warn(
                     f"[!] hcatTuning: this hashcat refuses {' '.join(group)} "
-                    f"({reason}). Dropping it for this run; remove it from "
+                    f"({reason.rstrip('.')}). Dropping it for this run; remove it from "
                     "hcatTuning in config.json."
                 )
                 continue
         kept.extend(group)
     if not dropped:
+        get_ui().warn(
+            "[!] hcatTuning: this hashcat refuses the value "
+            f"({whole_reason.rstrip('.')}), but no --long option is at fault. "
+            "Attacks will fail until you fix hcatTuning in config.json."
+        )
         return tuning
     return " ".join(shlex.quote(token) for token in kept)
 

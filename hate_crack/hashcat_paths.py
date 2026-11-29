@@ -21,12 +21,13 @@ its existing meaning: pass no ``--potfile-path`` at all.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import os
 import re
 import shutil
 import subprocess
 from functools import lru_cache
-from typing import NamedTuple, Optional, Sequence
+from typing import NamedTuple, Optional
 
 # The config value that means "ask the installed hashcat where its data lives".
 AUTO = "auto"
@@ -150,12 +151,18 @@ def probe_options(hcat_bin: str, tokens: Sequence[str]) -> tuple[bool, str]:
     accepts but leaves out of ``--help`` (``--workload-profile``) and catches a
     malformed value. Returns ``(accepted, reason)``; not cached, because it
     runs once at startup.
+
+    Options such as ``--stdout`` or ``--show`` are refused with "cannot be
+    combined with --version". hashcat runs its mutual-exclusion checks before
+    it acts on ``--version``, so that refusal proves the option was parsed and
+    is reported as accepted.
     """
     try:
         proc = subprocess.run(  # nosec B603 - hcat_bin is the configured hashcat
             [hcat_bin, *tokens, "--version"],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=15,
             check=False,
         )
@@ -166,6 +173,8 @@ def probe_options(hcat_bin: str, tokens: Sequence[str]) -> tuple[bool, str]:
     for stream in (proc.stderr, proc.stdout):
         for line in (stream or "").splitlines():
             if line.strip():
+                if "cannot be combined with --version" in line:
+                    return True, ""
                 return False, line.strip()
     return False, f"exit {proc.returncode}"
 

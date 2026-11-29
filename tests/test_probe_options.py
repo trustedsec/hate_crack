@@ -37,3 +37,21 @@ def test_missing_binary_is_not_accepted():
     accepted, reason = hashcat_paths.probe_options("/nonexistent/hashcat-xyz", [])
     assert accepted is False
     assert reason
+
+
+def test_refusal_caused_only_by_version_proves_the_option_was_parsed(monkeypatch):
+    msg = "--stdout cannot be combined with --version.\n"
+    monkeypatch.setattr(hashcat_paths.subprocess, "run", _fake_run([], 254, msg))
+    assert hashcat_paths.probe_options("hc", ["--stdout"]) == (True, "")
+
+
+def test_non_utf8_output_is_decoded_leniently(monkeypatch):
+    seen = {}
+
+    def run(cmd, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(cmd, 254, stdout="", stderr="bad")
+
+    monkeypatch.setattr(hashcat_paths.subprocess, "run", run)
+    hashcat_paths.probe_options("hc", ["--x"])
+    assert seen["errors"] == "replace"

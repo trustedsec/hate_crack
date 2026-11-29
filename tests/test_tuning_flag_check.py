@@ -1,6 +1,7 @@
 """Startup check that drops hcatTuning options the installed hashcat refuses."""
 
 import inspect
+import subprocess
 
 import pytest
 
@@ -98,7 +99,7 @@ def test_an_unrunnable_hashcat_changes_nothing(main_module, monkeypatch, capsys)
     assert "[!]" not in capsys.readouterr().out
 
 
-def test_a_short_option_failure_alone_drops_nothing(main_module, monkeypatch):
+def test_a_short_option_failure_alone_drops_nothing(main_module, monkeypatch, capsys):
     """If the whole string fails but every --long group passes, keep it all."""
 
     def probe(hcat_bin, tokens):
@@ -106,12 +107,56 @@ def test_a_short_option_failure_alone_drops_nothing(main_module, monkeypatch):
         if tokens == ():
             return True, ""
         if "-w" in tokens:
-            return False, "-w takes a number"
+            return False, "-w takes a number."
         return True, ""
 
     monkeypatch.setattr(hashcat_paths, "probe_options", probe)
     tuning = "--force -w x"
     assert main_module._drop_unsupported_tuning_flags(tuning, "hc") == tuning
+    out = capsys.readouterr().out
+    assert "[!]" in out
+    assert "-w takes a number" in out
+    assert "takes a number.)" not in out
+    assert "will fail" in out
+    assert "config.json" in out
+
+
+def test_an_unbalanced_quote_leaves_the_tuning_alone(main_module, monkeypatch):
+    probe = _probe()
+    monkeypatch.setattr(hashcat_paths, "probe_options", probe)
+    tuning = "--status-timer 'oops"
+    assert main_module._drop_unsupported_tuning_flags(tuning, "hc") == tuning
+    assert probe.calls == []
+
+
+def test_the_drop_warning_has_no_doubled_period(main_module, monkeypatch, capsys):
+    monkeypatch.setattr(
+        hashcat_paths, "probe_options", _probe(rejected={"--spin-damp"})
+    )
+    main_module._drop_unsupported_tuning_flags("--spin-damp=10", "hc")
+    assert ".)" not in capsys.readouterr().out
+
+
+def test_an_option_refused_only_because_of_version_is_kept(
+    main_module, monkeypatch, capsys
+):
+    """hashcat rejects --stdout next to --version; that is not a stale option."""
+
+    def run(cmd, **kwargs):
+        if "--spin-damp=10" in cmd:
+            err = "--spin-damp is not an option, or is short for more than one.\n"
+        elif "--stdout" in cmd:
+            err = "--stdout cannot be combined with --version.\n"
+        else:
+            return subprocess.CompletedProcess(cmd, 0, stdout="v", stderr="")
+        return subprocess.CompletedProcess(cmd, 254, stdout="", stderr=err)
+
+    monkeypatch.setattr(hashcat_paths.subprocess, "run", run)
+    result = main_module._drop_unsupported_tuning_flags(
+        "--stdout --spin-damp=10 -w 3", "hc"
+    )
+    assert result == "--stdout -w 3"
+    assert "--stdout" not in capsys.readouterr().out
 
 
 def test_check_tuning_flags_rebinds_the_global(main_module, monkeypatch):
