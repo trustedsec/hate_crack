@@ -3487,10 +3487,57 @@ def _run_hashcat_show(hash_type, hash_file, output_path, force_overwrite=False):
     return True
 
 
+# ``?a`` at length 10 is 95**10 (about 6e19) candidates, past 2**64. hashcat
+# used to refuse that with a keyspace overflow; since 1dc64653 (v8.0.0-194) it
+# counts in 128 bits and starts a run that cannot finish.
+LONG_BRUTE_FORCE_LEN = 10
+
+
+def _confirm_long_brute_force(
+    attack_name: str, max_len, force_long: bool = False
+) -> bool:
+    """May a ``?a`` brute force up to ``max_len`` start?
+
+    Always below ``LONG_BRUTE_FORCE_LEN`` or with ``force_long``. Otherwise ask
+    (default No), or, in a non-interactive run, refuse and name
+    ``--force-long``. A length that is not a number is left for hashcat to
+    reject.
+    """
+    try:
+        length = int(max_len)
+    except (TypeError, ValueError):
+        return True
+    if length < LONG_BRUTE_FORCE_LEN or force_long:
+        return True
+    size = f"95^{length} (about {float(95**length):.1e})"
+    if non_interactive:
+        get_ui().error(
+            f"[!] {attack_name} up to length {length} tries {size} candidates at "
+            "its longest length, which takes years even on fast hashes. "
+            "Refusing; pass --force-long to run it anyway."
+        )
+        return False
+    answer = (
+        get_ui()
+        .ask(
+            f"\n[!] {attack_name} up to length {length} tries {size} candidates "
+            "at its longest length, which takes years even on fast hashes. "
+            "Run it anyway? [y/N]: "
+        )
+        .strip()
+        .lower()
+    )
+    return answer in ("y", "yes")
+
+
 # Brute Force Attack
-def hcatBruteForce(hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen):
+def hcatBruteForce(
+    hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen, force_long: bool = False
+) -> bool:
     global hcatBruteCount
     global hcatProcess
+    if not _confirm_long_brute_force("Brute Force", hcatMaxLen, force_long):
+        return False
     cmd = [
         hcatBin,
         "-m",
@@ -3514,6 +3561,7 @@ def hcatBruteForce(hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen):
     _run_hcat_cmd(cmd, attack_name="Brute Force", hash_file=hcatHashFile)
 
     hcatBruteCount = lineCount(hcatHashFile + ".out")
+    return True
 
 
 # Dictionary Attack
@@ -6920,8 +6968,12 @@ def hcatMarkovTrain(source_file, hcatHashFile):
     return True
 
 
-def hcatMarkovBruteForce(hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen):
+def hcatMarkovBruteForce(
+    hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen, force_long: bool = False
+) -> bool:
     global hcatProcess
+    if not _confirm_long_brute_force("Markov Brute Force", hcatMaxLen, force_long):
+        return False
     hcstat2_path = f"{hcatHashFile}.hcstat2"
     cmd = [
         hcatBin,
@@ -6946,6 +6998,7 @@ def hcatMarkovBruteForce(hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen):
     cmd.extend(shlex.split(hcatTuning))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Markov Brute Force", hash_file=hcatHashFile)
+    return True
 
 
 # Combipow Passphrase Attack
