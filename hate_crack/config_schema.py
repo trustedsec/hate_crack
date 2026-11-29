@@ -357,6 +357,16 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
         "auto",
         choices=("auto", "native", "legacy"),
     ),
+    # Which PRINCE engine menu 9 uses: hashcat's attack mode 10 when the build
+    # has it (auto), always that (native), or the princeprocessor pipe
+    # (legacy). Mirrors pcfgEngine.
+    ConfigKey(
+        "PRINCE_ENGINE",
+        "princeEngine",
+        "str",
+        "auto",
+        choices=("auto", "native", "legacy"),
+    ),
     ConfigKey("PCFG_NATIVE_RULESET", "pcfgNativeRuleset", "str", "default-passwords"),
     ConfigKey(
         "HCAT_SMART_MASK_MIN_CLUSTER_SIZE", "hcatSmartMaskMinClusterSize", "int", 3

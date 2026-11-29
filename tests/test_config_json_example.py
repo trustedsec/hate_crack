@@ -47,6 +47,7 @@ EXPECTED_KEYS = {
     "omenMaxCandidates",
     "pcfgRuleset",
     "pcfgEngine",
+    "princeEngine",
     "pcfgNativeRuleset",
     "pcfgMaxCandidates",
     "pcfgMode",

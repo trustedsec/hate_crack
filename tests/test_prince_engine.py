@@ -137,3 +137,14 @@ def test_native_engine_on_unsupported_build_refuses(main_module, tmp_path, base)
     run.assert_not_called()
     popen.assert_not_called()
     assert "attack mode 10" in get_ui.return_value.error.call_args.args[0]
+
+
+def test_prince_engine_config_key():
+    from hate_crack.config_schema import CONFIG_SCHEMA
+
+    row = next(entry for entry in CONFIG_SCHEMA if entry.legacy == "princeEngine")
+    assert row.env == "PRINCE_ENGINE"
+    assert row.type == "str"
+    assert row.default == "auto"
+    assert row.choices == ("auto", "native", "legacy")
+    assert row.home == "json"
