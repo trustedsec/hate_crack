@@ -211,6 +211,9 @@ hate_crack dict hashes.txt 1000
 # Brute force lengths 1-8
 hate_crack brute hashes.txt 1000 --min 1 --max 8
 
+# Length 10 or more needs --force-long (it would take years on any hardware)
+hate_crack brute hashes.txt 1000 --min 1 --max 10 --force-long
+
 # Top-mask attack targeting ~4 hours
 hate_crack topmask hashes.txt 1000 --target-time 4
 ```
@@ -1384,7 +1387,7 @@ Runs several attack methods provided by Martin Bos (formerly known as pure_hate)
     - Runs a dictionary attack using `rockyou.txt` with chained `combinator.rule` and `InsidePro-PasswordsPro.rule` rules
 
 #### Brute Force Attack
-Brute forces all characters with the choice of a minimum and maximum password length.
+Brute forces all characters with the choice of a minimum and maximum password length. A maximum length of 10 or more asks for confirmation first: `?a` at length 10 is past 2^64 candidates, which hashcat used to refuse and now (since v8.0.0-194) starts. A scripted `brute` run refuses it with exit 1 unless `--force-long` is passed.
 
 #### Top Mask Attack
 Uses StatsGen and MaskGen from PACK (https://thesprawl.org/projects/pack/) to perform a top mask attack using passwords already cracked for the current session.
@@ -1558,6 +1561,7 @@ Generates password candidates using Markov chain statistical models. Similar to 
   - Can use cracked passwords from current session (`.out` file) as training data
   - Or select any wordlist from configured directory or custom path
 * Interactive menu: choose minimum and maximum password length
+* A maximum length of 10 or more asks for confirmation first, as Brute Force does
 * Uses `--increment` flag to test lengths in sequence
 * Markov table persists with hash file (filename.out.hcstat2) for fast subsequent runs
 * Faster than OMEN for general-purpose brute forcing
