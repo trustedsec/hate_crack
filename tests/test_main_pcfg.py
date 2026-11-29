@@ -692,7 +692,20 @@ class TestHcatPCFGNative:
             result = main_module.hcatPCFGNative("0", hash_file, limit=-1)
         assert result is False
         run.assert_not_called()
-        assert "limit" in get_ui.return_value.error.call_args.args[0]
+        msg = get_ui.return_value.error.call_args.args[0]
+        assert "pcfgNativeLimit" in msg
+        assert "-1" in msg
+
+    def test_configured_limit_is_announced(self, main_module, tmp_path):
+        with patch("hate_crack.main.get_ui") as get_ui:
+            self._run_with_limit(main_module, tmp_path, 5000)
+        msgs = [c.args[0] for c in get_ui.return_value.say.call_args_list]
+        assert any("5000" in m and "pcfgNativeLimit" in m for m in msgs)
+
+    def test_no_limit_is_not_announced(self, main_module, tmp_path):
+        with patch("hate_crack.main.get_ui") as get_ui:
+            self._run_with_limit(main_module, tmp_path, 0)
+        get_ui.return_value.say.assert_not_called()
 
     def test_hints_inherit_the_configured_limit(self, main_module, tmp_path):
         hash_file = str(tmp_path / "hashes.txt")

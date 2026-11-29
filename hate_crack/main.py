@@ -7359,7 +7359,9 @@ def hcatPCFGNative(
     if limit is None:
         limit = pcfgNativeLimit
     if limit < 0:
-        get_ui().error("[!] The PCFG limit must be zero (no limit) or greater.")
+        get_ui().error(
+            f"[!] pcfgNativeLimit must be zero (no limit) or greater; got {limit}."
+        )
         return False
     cmd = [
         hcatBin,
@@ -7377,6 +7379,9 @@ def hcatPCFGNative(
     _append_potfile_arg(cmd)
     if limit:
         cmd.extend(["-l", str(limit)])
+        get_ui().say(
+            f"[*] PCFG: capping the run at {limit} base words (pcfgNativeLimit)."
+        )
     # An empty default adds no positional; hashcat then uses its own ruleset.
     cmd.extend(rulesets or ([pcfgNativeRuleset] if pcfgNativeRuleset else []))
     cmd.extend(setting_args)
