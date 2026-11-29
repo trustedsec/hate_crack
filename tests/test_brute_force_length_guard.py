@@ -107,4 +107,5 @@ def test_a_huge_length_asks_without_overflow(main_module, tmp_path):
 
 def test_the_size_text_is_pinned_for_length_12(main_module, tmp_path, capsys):
     _run(main_module, tmp_path, "hcatBruteForce", 12, non_interactive=True)
-    assert "95^12" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "95^12 (about 5.4e23)" in out
