@@ -72,6 +72,7 @@ from hate_crack.menu_registry import menu_items, menu_options  # noqa: E402
 from hate_crack import config_loader as _config_loader  # noqa: E402
 from hate_crack import config_schema as _config_schema  # noqa: E402
 from hate_crack import pcfg_native  # noqa: E402
+from hate_crack import prince_native  # noqa: E402
 from hate_crack import tokenmask  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
 from hate_crack import session_log as _session_log  # noqa: E402
@@ -1196,6 +1197,7 @@ pcfgRuleset = config_parser.get("pcfgRuleset", "Default")
 pcfgMaxCandidates = int(config_parser.get("pcfgMaxCandidates", 50000000))
 pcfgMode = config_parser.get("pcfgMode", "true_prob_order")
 pcfgEngine = config_parser.get("pcfgEngine", "auto")
+princeEngine = config_parser.get("princeEngine", "auto")
 pcfgNativeRuleset = config_parser.get("pcfgNativeRuleset", "default-passwords")
 pcfgSkipBrute = config_parser.get("pcfgSkipBrute", False)
 pcfgAllLower = config_parser.get("pcfgAllLower", False)
@@ -7069,6 +7071,89 @@ def hcatCombipow(hcatHashType, hcatHashFile, wordlist, use_space_sep=True):
             generator_proc.stdout.close()
 
 
+def prince_engine():
+    """Which PRINCE implementation menu 9 should use: ``native`` or ``legacy``.
+
+    ``auto`` falls back to the princeprocessor pipe silently: that pipe is
+    exactly what every build without attack mode 10 ran before.
+    """
+    if princeEngine == "legacy":
+        return "legacy"
+    if princeEngine == "native":
+        return "native"
+    return "native" if prince_native.supports_prince(hcatBin) else "legacy"
+
+
+def _prince_case_permuted_base(prince_base):
+    """Path to *prince_base* expanded the way ``pp64.bin --case-permute`` would.
+
+    Cached in hcatOptimizedWordlists and keyed on the base list's identity, so
+    a later ``--restore`` of the session still finds its wordlist. Returns
+    None, after saying why, when the cache cannot be built.
+    """
+    cache_dir = (
+        hcatOptimizedWordlists
+        if isinstance(hcatOptimizedWordlists, str)
+        else str(hcatOptimizedWordlists)
+    )
+    cache_path = prince_native.case_permuted_path(prince_base, cache_dir)
+    if cache_path is None:
+        get_ui().error(f"[!] Cannot read the PRINCE base list: {prince_base}")
+        return None
+    if os.path.isfile(cache_path):
+        return cache_path
+    get_ui().say(f"[*] Building the case-permuted PRINCE base list -> {cache_path}")
+    try:
+        os.makedirs(cache_dir, exist_ok=True)
+        with _wordlist_path(prince_base) as resolved_base:
+            prince_native.write_case_permuted(resolved_base, cache_path)
+    except OSError as exc:
+        get_ui().error(f"[!] Could not build {cache_path}: {exc}")
+        return None
+    return cache_path
+
+
+def _hcatPrinceNative(
+    hcatHashType, hcatHashFile, prince_base, prince_rule, attack_name
+):
+    """Attack mode 10: hashcat's built-in PRINCE over the case-permuted list.
+
+    No ``-O`` (the device engine refuses it, and a ``-O`` in hcatTuning is
+    stripped here for the same reason), no stdin pipe, no ``coverage=``:
+    PRINCE is a dynamic generator. Returns False when the run was refused.
+    """
+    if not prince_native.supports_prince(hcatBin):
+        get_ui().error(
+            f"[!] {hcatBin} does not support attack mode 10 (PRINCE). "
+            'Set "princeEngine" to "auto" or "legacy" to use princeprocessor.'
+        )
+        return False
+    base = _prince_case_permuted_base(prince_base)
+    if base is None:
+        return False
+    cmd = [
+        hcatBin,
+        "-m",
+        hcatHashType,
+        hcatHashFile,
+        "-a",
+        "10",
+        "--session",
+        generate_session_id(hcatHashFile, f"{attack_name} native"),
+        "-o",
+        f"{hcatHashFile}.out",
+        "-r",
+        prince_rule,
+    ]
+    cmd.extend(shlex.split(_strip_optimized_flags(hcatTuning)))
+    _append_potfile_arg(cmd)
+    cmd = _add_debug_mode_for_rules(cmd)
+    cmd.append(base)
+    cmd.extend(prince_native.build_settings())
+    _run_hcat_cmd(cmd, attack_name=attack_name, hash_file=hcatHashFile)
+    return True
+
+
 # PRINCE Attack
 def hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE"):
     global hcatProcess
@@ -7081,6 +7166,11 @@ def hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE"):
     )
     if not prince_base or not os.path.isfile(prince_base):
         get_ui().say(f"Prince base list not found: {prince_base}")
+        return
+    if prince_engine() == "native":
+        _hcatPrinceNative(
+            hcatHashType, hcatHashFile, prince_base, prince_rule, attack_name
+        )
         return
     prince_cmd = [
         os.path.join(hate_path, "princeprocessor", hcatPrinceBin),
