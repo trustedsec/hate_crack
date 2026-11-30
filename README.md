@@ -819,6 +819,14 @@ controlled by the attack they delegate to, not by their own name: PRINCE-LING
 follows `hcatPrince`, while Spoonman, Rosetta, and the LLM pattern-rule modes
 follow `hcatQuickDictionary`.
 
+### Bypassing slow mask-queue items (`bypass_eta_seconds`)
+
+`bypass_eta_seconds` in `config.json`, default `0` (off). When set above 0, attacks that hand hashcat a queue of masks pass `--bypass-eta=<n>`, so hashcat skips any queue item it estimates will take longer than that many seconds and moves on to the next. That covers Brute Force, Markov Brute Force, Top Mask, Rosetta Mask, Smart Mask's widened pass, Corporate Masks, Pathwell and Bandrel, plus ad-hoc masks run with `--increment` or from a mask file. A single ad-hoc mask, Token Mask, and LM-to-NT never bypass: each is one queue item, so a bypass would skip the whole attack (LM-to-NT also has to enumerate both LM halves completely).
+
+**Hybrid is the exception to watch.** Each Hybrid pass is a single mask, so a pass whose estimate is above the value is skipped entirely rather than shortened, and `--bypass-eta` takes precedence over the pass's `--runtime` share of `hcatHybridMaxRuntime`. Set the value at or above the time you expect a pass to need, or Hybrid can skip every pass. Each skipped pass prints a `[!] hashcat bypassed part of Hybrid` warning; the end-of-attack budget summary counts only passes the budget never reached, not bypassed ones.
+
+A run in which anything was bypassed is never recorded as covered (see coverage tracking below), so the skipped masks are offered again next time. The setting needs a hashcat build with `--bypass-eta`; on one without it, the setting is ignored with a one-time warning. An `--bypass-eta` you put in `hcatTuning` takes precedence, but `hcatTuning` applies to every hashcat run, including LM-to-NT, so prefer this setting.
+
 ### Attack coverage tracking (`coverage_enabled`)
 
 Across a long engagement the same hash file gets attacked in many sessions with
@@ -1439,17 +1447,7 @@ https://hashcat.net/wiki/doku.php?id=hybrid_attack
     rather than skipped quietly. Set it to `0` for no limit, which runs every
     pass to exhaustion.
 
-  - `bypass_eta_seconds` in `config.json`, default `0` (off). When set, every
-    attack that hands hashcat a queue of masks — Brute Force, Markov Brute
-    Force, Top Mask, Rosetta Mask, Smart Mask's widened pass, Corporate Masks,
-    Pathwell, Bandrel, Hybrid passes, and ad-hoc or token masks run with
-    `--increment` or from a mask file — passes `--bypass-eta=<n>`, so hashcat
-    skips any queue item it estimates will take longer than that many seconds
-    and moves on. A run in which anything was bypassed is never recorded as
-    covered, so the skipped masks are offered again next time. An
-    `--bypass-eta` you put in `hcatTuning` takes precedence. LM-to-NT never
-    bypasses. hashcat builds without the flag ignore the setting with a
-    one-time warning.
+  - `bypass_eta_seconds` also applies to each Hybrid pass, and can skip a pass outright — see [Bypassing slow mask-queue items](#bypassing-slow-mask-queue-items-bypass_eta_seconds).
 
   Within each group the order is by mask length across every wordlist rather
   than all lengths of one wordlist and then the next, so a budget that runs out
