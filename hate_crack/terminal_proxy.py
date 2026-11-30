@@ -34,6 +34,8 @@ def open_pty(size_fd: int | None = None) -> tuple[int, int]:
 
     *size_fd* defaults to stdout. hashcat lays out its status for the
     terminal width; a size that cannot be read leaves the pty's default.
+    The size is copied once; a later terminal resize is not passed on (no
+    SIGWINCH forwarding).
     """
     master, slave = pty.openpty()
     with contextlib.suppress(AttributeError, OSError, ValueError):
@@ -81,8 +83,12 @@ class KeyForwarder:
             if not data:
                 return
             try:
-                os.write(self._master, data)
-            except OSError:
+                _, writable, _ = select.select([], [self._master], [], 0.1)
+                if writable:
+                    os.write(self._master, data)
+                # else: hashcat is not reading its keys; dropping them is
+                # better than blocking stop() and the next prompt.
+            except (OSError, ValueError):
                 return
 
     def stop(self) -> None:

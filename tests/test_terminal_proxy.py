@@ -9,6 +9,7 @@ import subprocess
 import sys
 import termios
 import time
+import tty
 
 from hate_crack import terminal_proxy as tp
 
@@ -87,3 +88,29 @@ def test_forwarded_key_reaches_a_child_on_the_pty_and_mode_is_restored():
     assert termios.tcgetattr(osl)[3] & modes == before[3] & modes
     os.close(om)
     os.close(osl)
+
+
+def test_forwarder_stop_returns_when_hashcat_never_reads_keys():
+    om, osl = pty.openpty()
+    master, slave = tp.open_pty(size_fd=osl)
+    tty.setraw(slave)  # nobody reads it; raw keeps the queue from discarding
+    fwd = tp.KeyForwarder(master, in_fd=osl)
+    try:
+        fwd.start()
+        end = time.monotonic() + 3
+        while time.monotonic() < end:
+            _, writable, _ = select.select([], [om], [], 0.05)
+            if not writable:
+                break
+            os.write(om, b"x" * 1024)
+        time.sleep(0.5)
+        started = time.monotonic()
+        fwd.stop()
+        assert time.monotonic() - started < 2
+        assert not fwd._thread.is_alive()
+    finally:
+        for fd in (om, osl, master, slave):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
