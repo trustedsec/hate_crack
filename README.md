@@ -851,7 +851,10 @@ keypress menu anyway, and the hint says ctrl-C instead. A stopped attack is
 never recorded as covered. The Pushover job-done notification gains hashcat's
 next-hour outlook and projected ceiling when it had them. hashcat builds
 without `--status-json` are never watched; builds without the projection
-fields are watched but never trigger a stop.
+fields are watched but never trigger a stop. An `--status-timer` you set in
+`hcatTuning` is kept. For attacks fed by a generator, hashcat's output reaches
+your terminal through a pipe while watched, so it is not laid out as for a
+terminal.
 
 ### Attack coverage tracking (`coverage_enabled`)
 
