@@ -648,6 +648,8 @@ small single-purpose ones:
 | `api.py` | 3.0k | all external-service integrations (see below) |
 | `attacks.py` | 1.8k | menu handler wrappers |
 | `llm.py` | 702 | Ollama / Atomic-Agents attacks — see LLM/Rosetta below |
+| `status_watch.py` | ~180 | hashcat `--status-json` tick parsing, stdout pump, plateau rule (`plateau_stop`) |
+| `terminal_proxy.py` | ~110 | runs hashcat on an owned pty with the operator's keys forwarded, so a watched run keeps its keypress menu |
 | `eta_probe.py` | ~80 | hashcat's own runtime estimate for a command (`--progress-only --status-json`) |
 | `prince_native.py` | ~120 | helpers for hashcat's `-a 10` PRINCE: probe, settings, princeprocessor `--case-permute` as a list expansion |
 | `rulegen.py` | 619 | rule-file generation |

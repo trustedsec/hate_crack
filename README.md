@@ -827,6 +827,32 @@ follow `hcatQuickDictionary`.
 
 A run in which anything was bypassed is never recorded as covered (see coverage tracking below), so the skipped masks are offered again next time. The setting needs a hashcat build with `--bypass-eta`; on one without it, the setting is ignored with a one-time warning. An `--bypass-eta` you put in `hcatTuning` takes precedence, but `hcatTuning` applies to every hashcat run, including LM-to-NT, so prefer this setting.
 
+### Plateau stop (`plateau_stop`)
+
+Recent hashcat builds project, while an attack runs, how many hashes it will
+recover in the next hour and how many it would recover if it ran forever
+(`Recovered.Limit`). Set `plateau_stop` in `config.json` to use that:
+
+- `off` (default) — hashcat's output is left exactly as it is.
+- `notify` — hate_crack runs hashcat with `--status --status-json
+  --status-timer=30`, passes all its other output through, prints one status
+  line per tick, and when the attack has recovered as many hashes as hashcat
+  projected for it, prints a hint to press `q` and move on.
+- `stop` — as `notify`, but hate_crack stops hashcat itself at that point,
+  gracefully (SIGTERM: hashcat writes its restore point first), and the next
+  attack starts.
+
+To read those ticks without losing hashcat's keys, hate_crack runs hashcat on
+a pseudo-terminal of its own and forwards your keystrokes to it, so `s`, `p`,
+`c`, `q` and the rest work as usual; hashcat's status block (`s`) appears as
+the one-line summary. When hashcat reads candidates from a generator (PRINCE,
+PCFG and the like) or hate_crack is not attached to a terminal, hashcat has no
+keypress menu anyway, and the hint says ctrl-C instead. A stopped attack is
+never recorded as covered. The Pushover job-done notification gains hashcat's
+next-hour outlook and projected ceiling when it had them. hashcat builds
+without `--status-json` are never watched; builds without the projection
+fields are watched but never trigger a stop.
+
 ### Attack coverage tracking (`coverage_enabled`)
 
 Across a long engagement the same hash file gets attacked in many sessions with
