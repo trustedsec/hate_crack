@@ -240,9 +240,9 @@ hate_crack hybrid      hashes.txt 1000     # configured wordlists
 Each also accepts the settings its menu entry prompts for:
 
 ```bash
-# Fingerprint, tuned: escalate to 24-character fragments and cap the keyspace
+# Fingerprint, tuned: escalate to 24-character fragments, cap the keyspace, and skip any step hashcat estimates over 15 minutes
 hate_crack fingerprint hashes.txt 1000 --max-expander-len 24 \
-    --run-hybrid-on-expanded --keyspace-limit 50000000000
+    --run-hybrid-on-expanded --keyspace-limit 50000000000 --max-runtime 900
 
 # Skip the fragment/wordlist combination step entirely
 hate_crack fingerprint hashes.txt 1000 --no-dictionary-wordlist
@@ -1407,6 +1407,11 @@ Presents the user a choice of target cracking time to spend (default 4 hours).
 https://hashcat.net/wiki/doku.php?id=fingerprint_attack
 
 Runs a fingerprint attack using passwords already cracked for the current session. Expander substring length escalates automatically (7, 14, 21, ... up to the chosen ceiling), and an optional wordlist can be combined against the expanded fragments in addition to self-combination. Set `hcatFingerprintWordlist` in `config.json` to a default wordlist path so the prompt offers it instead of asking for a path every time; leave it as `""` to always ask (or skip).
+
+Two guardrails decide whether a combination step runs; neither ever prompts, because Fingerprint runs unattended:
+
+* **Candidates** — `--keyspace-limit` / the menu prompt (default 50,000,000,000). A step whose `left × right` candidate count is larger is skipped.
+* **Time** — `hcatFingerprintMaxRuntime` in `config.json` or `--max-runtime` on the `fingerprint` subcommand, in seconds (default `0`, off). hate_crack runs the step's exact hashcat command with `--progress-only --status-json` first and skips it when hashcat's `estimated_runtime` is over the budget. A dictionary step runs both orders (expanded fragments + wordlist, then wordlist + expanded fragments) on one estimate, so it can take about twice that. That accounts for the hash mode's real speed on your hardware, which a candidate count cannot. Each check costs one hashcat start-up, a few seconds. On a hashcat build that cannot estimate, the step runs and only the candidate guard applies.
 
 #### Smart Mask Attack
 Looks for literal "skeleton" patterns shared by 3+ already-cracked passwords for the current session -- e.g. a fixed stem like `CrawlingHorse` followed by a run of digits, or `ChangeMe2day` followed by digits and symbols drawn from a consistent charset. Every qualifying pattern runs against the full remaining hash list, so other accounts sharing a stem get swept up even though brute-forcing the stem itself was never tried.
