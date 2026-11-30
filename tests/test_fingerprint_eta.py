@@ -106,11 +106,95 @@ def test_combine_cmd_matches_what_runs(main_module, tmp_path):
     assert built[built.index("-a") + 6 : built.index("-a") + 8] == ["l", "r"]
 
 
-def test_hcatFingerprint_runtime_limit_defaults_to_config(main_module):
-    import inspect
+def test_negative_limit_is_off_and_warns_once(main_module, eta_supported):
+    with (
+        patch.object(main_module, "_fingerprint_runtime_warned", False),
+        patch("hate_crack.main.eta_probe.estimate_runtime") as est,
+        patch("hate_crack.main.get_ui") as get_ui,
+    ):
+        assert main_module._fingerprint_runtime_guard(CMD, "step", -1) is True
+        assert main_module._fingerprint_runtime_guard(CMD, "step", -1) is True
+    est.assert_not_called()
+    assert get_ui.return_value.warn.call_count == 1
+    message = get_ui.return_value.warn.call_args.args[0]
+    assert "hcatFingerprintMaxRuntime" in message and "-1" in message
 
-    sig = inspect.signature(main_module.hcatFingerprint)
-    assert sig.parameters["runtime_limit"].default is None
+
+def test_interrupted_probe_skips_the_step(main_module, eta_supported):
+    with (
+        patch(
+            "hate_crack.main.eta_probe.estimate_runtime",
+            side_effect=KeyboardInterrupt,
+        ),
+        patch("hate_crack.main.get_ui") as get_ui,
+    ):
+        assert main_module._fingerprint_runtime_guard(CMD, "step", 3600) is False
+    message = get_ui.return_value.warn.call_args.args[0]
+    assert "step" in message and "interrupted" in message
+
+
+def test_probe_uses_the_fingerprint_timeout(main_module, eta_supported):
+    with patch("hate_crack.main.eta_probe.estimate_runtime", return_value=1.0) as est:
+        main_module._fingerprint_runtime_guard(list(CMD), "step", 3600)
+    assert est.call_args.kwargs["timeout"] == main_module._FINGERPRINT_PROBE_TIMEOUT
+
+
+def _drive_fingerprint(main_module, tmp_path, **kwargs):
+    """Run hcatFingerprint one pass, with everything that touches hashcat patched."""
+    hashfile = tmp_path / "hashes.txt"
+    (tmp_path / "hashes.txt.out").write_text("deadbeef:placeholder\n")
+    counts = iter([1, 1])
+    with (
+        patch.object(main_module, "lineCount", lambda _p: next(counts, 1)),
+        patch.object(main_module, "_fingerprint_expand_new"),
+        patch.object(main_module, "hcatHybrid"),
+        patch.object(main_module, "hcatWordlists", str(tmp_path)),
+        patch.object(main_module, "hcatFingerprintWordlist", []),
+    ):
+        main_module.hcatFingerprint("1000", str(hashfile), max_expander_len=7, **kwargs)
+
+
+def test_hcatFingerprint_runtime_limit_defaults_to_config(main_module, tmp_path):
+    with (
+        patch.object(main_module, "hcatFingerprintMaxRuntime", 1234),
+        patch.object(main_module, "_fingerprint_combine") as combine,
+    ):
+        _drive_fingerprint(main_module, tmp_path)
+    assert combine.call_args.kwargs["runtime_limit"] == 1234
+
+
+def test_hcatFingerprint_explicit_zero_runtime_limit_is_forwarded(
+    main_module, tmp_path
+):
+    with (
+        patch.object(main_module, "hcatFingerprintMaxRuntime", 1234),
+        patch.object(main_module, "_fingerprint_combine") as combine,
+    ):
+        _drive_fingerprint(main_module, tmp_path, runtime_limit=0)
+    assert combine.call_args.kwargs["runtime_limit"] == 0
+
+
+@pytest.mark.parametrize("runtime_ok", [False, True])
+def test_dictionary_branch_respects_the_runtime_guard(
+    main_module, tmp_path, runtime_ok
+):
+    dict_path = tmp_path / "words.txt"
+    dict_path.write_text("winter\n")
+    with (
+        patch.object(main_module, "_fingerprint_combine"),
+        patch.object(main_module, "_fingerprint_keyspace_guard", return_value=True),
+        patch.object(
+            main_module, "_fingerprint_runtime_guard", return_value=runtime_ok
+        ),
+        patch.object(main_module, "_fingerprint_combine_cmd", return_value=["built"]),
+        patch.object(main_module, "_fingerprint_run_combine") as run,
+    ):
+        _drive_fingerprint(main_module, tmp_path, dictionary_wordlist=str(dict_path))
+    if not runtime_ok:
+        run.assert_not_called()
+    else:
+        assert run.call_count == 2
+        assert run.call_args_list[0].kwargs["cmd"] == ["built"]
 
 
 def test_config_key():

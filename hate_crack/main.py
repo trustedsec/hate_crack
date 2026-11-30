@@ -1236,6 +1236,7 @@ hcatSmartMaskMinClusterSize = int(config_parser.get("hcatSmartMaskMinClusterSize
 hcatHybridMaxRuntime = int(config_parser.get("hcatHybridMaxRuntime", 3600))
 bypass_eta_seconds = int(config_parser.get("bypass_eta_seconds", 0))
 hcatFingerprintMaxRuntime = int(config_parser.get("hcatFingerprintMaxRuntime", 0))
+_fingerprint_runtime_warned = False
 _bypass_eta_warned = False
 
 try:
@@ -4216,6 +4217,9 @@ def hcatRosettaMask(hcatHashType, hcatHashFile, description):
 
 
 _FINGERPRINT_KEYSPACE_LIMIT = 50_000_000_000
+# A probe that cannot answer in two minutes (e.g. hashcat counting a large
+# wordlist for the first time) falls back to running the step.
+_FINGERPRINT_PROBE_TIMEOUT = 120
 
 
 def _fingerprint_expander_chain(max_expander_len):
@@ -4356,17 +4360,33 @@ def _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right, cmd=None):
 def _fingerprint_runtime_guard(cmd, label, runtime_limit):
     """Return True if hashcat's own estimate for *cmd* fits *runtime_limit*.
 
-    Runs after the candidate guard. 0/falsy means no time budget (no probe,
-    no cost). When the build cannot estimate (no --progress-only/--status-
+    Runs after the candidate guard. None, 0 or a negative value means no time
+    budget (a negative one warns once); there is no probe and no cost. A
+    Ctrl-C during the probe skips the step rather than quitting. When the build cannot estimate (no --progress-only/--status-
     json, or no ``estimated_runtime`` in its answer) the step runs, exactly
     as it did before this guard existed. Like the candidate guard, it never
     prompts: Fingerprint runs unattended.
     """
-    if not runtime_limit:
+    global _fingerprint_runtime_warned
+    if runtime_limit is None or runtime_limit <= 0:
+        if (
+            runtime_limit is not None
+            and runtime_limit < 0
+            and not _fingerprint_runtime_warned
+        ):
+            get_ui().warn(
+                "[!] hcatFingerprintMaxRuntime must be zero (no limit) or "
+                f"greater; got {runtime_limit}. Ignoring it."
+            )
+            _fingerprint_runtime_warned = True
         return True
     if not eta_probe.supports_eta(hcatBin):
         return True
-    estimate = eta_probe.estimate_runtime(cmd)
+    try:
+        estimate = eta_probe.estimate_runtime(cmd, timeout=_FINGERPRINT_PROBE_TIMEOUT)
+    except KeyboardInterrupt:
+        get_ui().warn(f"[!] {label}: runtime probe interrupted; skipping this step.")
+        return False
     if estimate is None:
         get_ui().say(
             f"[*] {label}: hashcat gave no runtime estimate; "
@@ -4481,17 +4501,18 @@ def hcatFingerprint(
                 dict_label = (
                     f"Fingerprint dictionary-combination (length {expander_len})"
                 )
+                dict_cmd = _fingerprint_combine_cmd(
+                    hcatHashType, hcatHashFile, expanded_path, resolved_dict
+                )
                 if _fingerprint_keyspace_guard(
                     expanded_path, resolved_dict, dict_label, keyspace_limit
-                ) and _fingerprint_runtime_guard(
-                    _fingerprint_combine_cmd(
-                        hcatHashType, hcatHashFile, expanded_path, resolved_dict
-                    ),
-                    dict_label,
-                    runtime_limit,
-                ):
+                ) and _fingerprint_runtime_guard(dict_cmd, dict_label, runtime_limit):
                     _fingerprint_run_combine(
-                        hcatHashType, hcatHashFile, expanded_path, resolved_dict
+                        hcatHashType,
+                        hcatHashFile,
+                        expanded_path,
+                        resolved_dict,
+                        cmd=dict_cmd,
                     )
                     _fingerprint_run_combine(
                         hcatHashType, hcatHashFile, resolved_dict, expanded_path
