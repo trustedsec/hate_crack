@@ -1,10 +1,12 @@
 """--bypass-eta for attacks that queue masks (roadmap item 8)."""
 
+import inspect
 from unittest.mock import patch
 
 import pytest
 
-from hate_crack import hashcat_paths
+from hate_crack import attack_coverage as ac
+from hate_crack import hashcat_paths, session_log
 
 
 @pytest.fixture
@@ -58,3 +60,174 @@ def test_config_key():
         0,
         "json",
     )
+
+
+# Every function that hands hashcat a queue of masks. hcatLMtoNT is absent on
+# purpose: its LM halves must be enumerated completely.
+_BYPASS_ETA_SITES = (
+    "hcatBruteForce",
+    "hcatMarkovBruteForce",
+    "hcatTopMask",
+    "hcatRosettaMask",
+    "hcatSmartMask",
+    "hcatCorporateMasks",
+    "hcatPathwellBruteForce",
+    "hcatAdHocMask",
+    "hcatTokenMask",
+    "hcatBandrel",
+    "_run_hybrid_pass",
+)
+
+
+@pytest.mark.parametrize("name", _BYPASS_ETA_SITES)
+def test_every_queued_mask_site_asks_for_bypass_eta(main_module, name):
+    assert "_bypass_eta_args(" in inspect.getsource(getattr(main_module, name))
+
+
+def test_lm_to_nt_never_bypasses(main_module):
+    assert "_bypass_eta_args(" not in inspect.getsource(main_module.hcatLMtoNT)
+
+
+def _captured_cmd(main_module, call):
+    with (
+        patch("hate_crack.main._run_hcat_cmd") as run,
+        patch.object(main_module, "hcatBin", "hashcat"),
+        patch.object(main_module, "hcatTuning", "-w 3"),
+        patch.object(main_module, "hcatPotfilePath", ""),
+        patch.object(main_module, "bypass_eta_seconds", 600),
+        patch.object(main_module, "lineCount", return_value=0),
+    ):
+        call()
+    return run.call_args.args[0]
+
+
+def test_brute_force_gets_the_flag(main_module, supported, tmp_path):
+    cmd = _captured_cmd(
+        main_module,
+        lambda: main_module.hcatBruteForce("0", str(tmp_path / "h.txt"), 1, 8),
+    )
+    assert "--bypass-eta=600" in cmd
+    assert cmd.index("-w") < cmd.index("--bypass-eta=600")
+
+
+def test_adhoc_single_mask_does_not_bypass(main_module, supported, tmp_path):
+    cmd = _captured_cmd(
+        main_module,
+        lambda: main_module.hcatAdHocMask("0", str(tmp_path / "h.txt"), "?d?d?d"),
+    )
+    assert "--bypass-eta=600" not in cmd
+
+
+def test_adhoc_increment_bypasses(main_module, supported, tmp_path):
+    cmd = _captured_cmd(
+        main_module,
+        lambda: main_module.hcatAdHocMask(
+            "0", str(tmp_path / "h.txt"), "?d?d?d", increment=True
+        ),
+    )
+    assert "--bypass-eta=600" in cmd
+
+
+def test_adhoc_hcmask_file_bypasses(main_module, supported, tmp_path):
+    masks = tmp_path / "m.hcmask"
+    masks.write_text("?d?d\n")
+    cmd = _captured_cmd(
+        main_module,
+        lambda: main_module.hcatAdHocMask("0", str(tmp_path / "h.txt"), str(masks)),
+    )
+    assert "--bypass-eta=600" in cmd
+
+
+def test_hybrid_pass_gets_the_flag(main_module, supported, tmp_path):
+    wl = tmp_path / "w.txt"
+    wl.write_text("a\n")
+    cmd = _captured_cmd(
+        main_module,
+        lambda: main_module._run_hybrid_pass(
+            "0", str(tmp_path / "h.txt"), str(wl), "6", "?d?d"
+        ),
+    )
+    assert "--bypass-eta=600" in cmd
+
+
+# --- interplay with bypass-aware coverage ----------------------------------
+
+EXHAUSTED = "TOP.1\tSUB.1\tstatus-after-work\t5\n"
+BYPASSED = "TOP.1\tSUB.2\tstatus-after-work\t9\n"
+
+
+class _FakePopen:
+    def __init__(self, returncode):
+        self.pid = 4242
+        self.returncode = returncode
+
+    def wait(self):
+        return self.returncode
+
+    def kill(self):
+        pass
+
+
+@pytest.fixture
+def corp_env(tmp_path):
+    hashes = tmp_path / "target.txt"
+    hashes.write_text("aad3b435b51404eeaad3b435b51404ee\n")
+    masks = tmp_path / "Corporate_Masks"
+    masks.mkdir()
+    (masks / "corp_8.hcmask").write_text("?d?d\n?a?a?a?a?a?a?a?a\n")
+    log = tmp_path / "sessions" / "target.log"
+    log.parent.mkdir()
+    ac.reset_store()
+    ac.clear_target_memo()
+    yield {"hashes": str(hashes), "masks": masks, "log": log}
+    ac.reset_store()
+    ac.clear_target_memo()
+
+
+def _run_corporate(main_module, corp_env, writes):
+    seen = []
+
+    def fake_popen(cmd, **kwargs):
+        seen.append(list(cmd))
+        with open(corp_env["log"], "a") as fh:
+            fh.write(writes)
+        return _FakePopen(1)  # bypassed queues still exit 1 (verified)
+
+    with (
+        patch.object(main_module.subprocess, "Popen", fake_popen),
+        patch.object(main_module, "_coverage_enabled", True),
+        patch.object(main_module, "_brain_enabled", False),  # no brain probe
+        patch.object(main_module, "non_interactive", False),
+        patch.object(main_module, "hcatBin", "hashcat"),
+        patch.object(main_module, "hcatTuning", ""),
+        patch.object(main_module, "hcatPotfilePath", ""),
+        patch.object(main_module, "bypass_eta_seconds", 600),
+        patch.object(main_module, "_corporate_masks_dir", str(corp_env["masks"])),
+        patch.object(
+            session_log,
+            "candidate_log_paths",
+            lambda session, hcat_bin: [str(corp_env["log"])],
+        ),
+        patch("builtins.input", lambda *a: "y"),
+    ):
+        main_module.hcatCorporateMasks("1000", corp_env["hashes"], 8, 8)
+    spec = ac.CoverageSpec(
+        hash_file=corp_env["hashes"],
+        mask_files=(str(corp_env["masks"] / "corp_8.hcmask"),),
+    )
+    return seen, spec
+
+
+def test_bypassed_corporate_mask_queue_is_not_recorded(
+    main_module, supported, corp_env
+):
+    seen, spec = _run_corporate(main_module, corp_env, EXHAUSTED + BYPASSED)
+    assert any("--bypass-eta=600" in cmd for cmd in seen)
+    assert ac.plan_run(spec).skip is False
+
+
+def test_exhausted_corporate_mask_queue_is_still_recorded(
+    main_module, supported, corp_env
+):
+    _, spec = _run_corporate(main_module, corp_env, EXHAUSTED + EXHAUSTED)
+    assert ac.plan_run(spec).skip is True

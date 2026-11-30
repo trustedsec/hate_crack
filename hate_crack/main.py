@@ -3608,6 +3608,7 @@ def hcatBruteForce(
     if _should_use_optimized_kernel("hcatBruteForce"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Brute Force", hash_file=hcatHashFile)
 
@@ -4071,6 +4072,7 @@ def hcatTopMask(hcatHashType, hcatHashFile, hcatTargetTime):
     if _should_use_optimized_kernel("hcatTopMask"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(
         cmd,
@@ -4206,6 +4208,7 @@ def hcatRosettaMask(hcatHashType, hcatHashFile, description):
     if _should_use_optimized_kernel("hcatRosettaMask"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Rosetta Mask", hash_file=hcatHashFile)
 
@@ -5310,6 +5313,7 @@ def hcatSmartMask(
             if _should_use_optimized_kernel("hcatSmartMask"):
                 _insert_optimized_flag(cmd)
             cmd.extend(shlex.split(hcatTuning))
+            cmd.extend(_bypass_eta_args(cmd))
             _append_potfile_arg(cmd)
             get_ui().say(
                 f"[*] Smart Mask: -a 3 over {len(residual_lines)} pattern(s) "
@@ -5626,6 +5630,7 @@ def _run_hybrid_pass(
     if _should_use_optimized_kernel("hcatHybrid"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(
         cmd,
@@ -5852,6 +5857,7 @@ def hcatBandrel(hcatHashType, hcatHashFile, company_name=None):
         if _should_use_optimized_kernel("hcatBandrel"):
             _insert_optimized_flag(cmd)
         cmd.extend(shlex.split(hcatTuning))
+        cmd.extend(_bypass_eta_args(cmd))
         _append_potfile_arg(cmd)
         _run_hcat_cmd(cmd, attack_name="Bandrel", hash_file=hcatHashFile)
     get_ui().say(
@@ -5889,6 +5895,7 @@ def hcatBandrel(hcatHashType, hcatHashFile, company_name=None):
         if _should_use_optimized_kernel("hcatBandrel"):
             _insert_optimized_flag(cmd)
         cmd.extend(shlex.split(hcatTuning))
+        cmd.extend(_bypass_eta_args(cmd))
         _append_potfile_arg(cmd)
         _run_hcat_cmd(cmd, attack_name="Bandrel", hash_file=hcatHashFile)
 
@@ -6721,6 +6728,7 @@ def hcatPathwellBruteForce(hcatHashType, hcatHashFile):
     if _should_use_optimized_kernel("hcatPathwellBruteForce"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Pathwell Brute Force", hash_file=hcatHashFile)
 
@@ -6784,6 +6792,7 @@ def hcatCorporateMasks(
             if _should_use_optimized_kernel("hcatCorporateMasks"):
                 _insert_optimized_flag(cmd)
             cmd.extend(shlex.split(hcatTuning))
+            cmd.extend(_bypass_eta_args(cmd))
             _append_potfile_arg(cmd)
             _run_hcat_cmd(
                 cmd,
@@ -6835,6 +6844,10 @@ def hcatAdHocMask(
     if _should_use_optimized_kernel("hcatAdHocMask"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    # One literal mask is one queue item: bypassing it would skip the very
+    # attack the operator typed. Only a range or a mask file is a queue.
+    if increment or os.path.isfile(mask):
+        cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(
         cmd,
@@ -6903,6 +6916,8 @@ def hcatTokenMask(
             cmd.append(f"--increment-max={increment_max}")
     cmd.append(mask)
     cmd.extend(shlex.split(hcatTuning))
+    if increment:
+        cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Token Mask", hash_file=hcatHashFile)
     return True
@@ -7049,6 +7064,7 @@ def hcatMarkovBruteForce(
     if _should_use_optimized_kernel("hcatMarkovBruteForce"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Markov Brute Force", hash_file=hcatHashFile)
     return True
