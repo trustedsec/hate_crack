@@ -525,3 +525,18 @@ def test_popen_failure_in_proxy_mode_leaves_no_open_fds(
     for fd in fds:
         with pytest.raises(OSError):
             os.fstat(fd)
+
+
+def test_proxy_stderr_capture_wins_over_the_pty(
+    main_module, status_json_supported, tmp_path
+):
+    hash_file = str(tmp_path / "h.txt")
+    _, seen, _, _, _, _ = _run_proxied(
+        main_module,
+        NO_PLATEAU,
+        "notify",
+        hash_file,
+        cmd=["hashcat", "-m", "0", hash_file, "x.hcmask", "--brain-client"],
+    )
+    kw = seen["kwargs"]
+    assert kw["stderr"] != kw["stdout"]
