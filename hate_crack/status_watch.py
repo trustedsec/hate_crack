@@ -17,7 +17,6 @@ No UI and no hate_crack globals: ``pump`` hands text and ticks to callbacks.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import BinaryIO
@@ -26,7 +25,7 @@ from hate_crack import hashcat_paths
 
 STATUS_TIMER_SECONDS = 30
 
-_TICK_START = re.compile(r'\{\s*"session"\s*:')
+_RUNNING = 3  # hashcat ST_0003 / "Running"
 
 
 def supports_status_json(hcat_bin: str) -> bool:
@@ -63,29 +62,34 @@ def parse_line(line: str) -> tuple[str, StatusTick | None]:
     A line without a parseable tick comes back whole with ``None``, so the
     caller can pass it through untouched.
     """
-    match = _TICK_START.search(line)
-    if match is None:
-        return line, None
-    try:
-        data = json.loads(line[match.start() :])
-    except ValueError:
-        return line, None
-    if not isinstance(data, dict):
-        return line, None
-    recovered = _pair(data.get("recovered_hashes"))
-    if recovered is None:
-        return line, None
-    progress = _pair(data.get("progress")) or (0, 0)
-    tick = StatusTick(
-        recovered=recovered[0],
-        total=recovered[1],
-        est_hour=_count(data.get("recovered_est_hour")),
-        limit=_count(data.get("recovered_limit")),
-        progress_done=progress[0],
-        progress_total=progress[1],
-        status=_count(data.get("status")),
-    )
-    return line[: match.start()], tick
+    decoder = json.JSONDecoder()
+    start = line.find("{")
+    while start != -1:
+        try:
+            data, end = decoder.raw_decode(line, start)
+        except ValueError:
+            data = None
+        recovered = (
+            _pair(data.get("recovered_hashes")) if isinstance(data, dict) else None
+        )
+        if recovered is not None:
+            progress = _pair(data.get("progress")) or (0, 0)
+            tick = StatusTick(
+                recovered=recovered[0],
+                total=recovered[1],
+                est_hour=_count(data.get("recovered_est_hour")),
+                limit=_count(data.get("recovered_limit")),
+                progress_done=progress[0],
+                progress_total=progress[1],
+                status=_count(data.get("status")),
+            )
+            text = line[:start]
+            tail = line[end:]
+            if tail.strip():
+                text += tail
+            return text, tick
+        start = line.find("{", start + 1)
+    return line, None
 
 
 def format_tick(tick: StatusTick) -> str:
@@ -122,7 +126,7 @@ class PlateauWatcher:
         self.last = tick
         if tick.limit > 0:
             self.ceiling = tick.limit
-        if self.fired or not self.ceiling:
+        if self.fired or not self.ceiling or tick.status != _RUNNING:
             return False
         if tick.recovered >= self.ceiling:
             self.fired = True

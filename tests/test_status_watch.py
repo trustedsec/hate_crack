@@ -162,3 +162,23 @@ def test_pump_treats_a_read_error_as_eof():
     texts = []
     sw.pump(Eio(), texts.append, lambda t: None)
     assert texts == ["done\n"]
+
+
+def test_parse_line_does_not_depend_on_key_order():
+    line = '{ "status": 3, "recovered_hashes": [2, 4], "session": "s" }\n'
+    text, tick = sw.parse_line(line)
+    assert text == "" and tick is not None and tick.recovered == 2
+
+
+def test_parse_line_keeps_text_after_a_tick():
+    text, tick = sw.parse_line(tick_json(1) + " tail\n")
+    assert tick is not None and text.strip() == "tail"
+
+
+def test_plateau_fires_only_while_running():
+    exhausted = tick_json(8, limit=8).replace('"status": 3', '"status": 5')
+    _, done = sw.parse_line(exhausted)
+    watcher = sw.PlateauWatcher()
+    assert watcher.feed(done) is False
+    _, running = sw.parse_line(tick_json(8, limit=8))
+    assert watcher.feed(running) is True
