@@ -183,6 +183,10 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
     ),
     ConfigKey("HCAT_HYBRIDLIST", "hcatHybridlist", "csv_list", ["rockyou.txt"]),
     ConfigKey("HCAT_FINGERPRINT_WORDLIST", "hcatFingerprintWordlist", "csv_list", []),
+    # Seconds a single Fingerprint combination step may take, by hashcat's own
+    # --progress-only estimate. 0 (default) means no time budget; the
+    # candidate-count guardrail still applies either way.
+    ConfigKey("HCAT_FINGERPRINT_MAX_RUNTIME", "hcatFingerprintMaxRuntime", "int", 0),
     ConfigKey(
         "HCAT_MIDDLE_COMBINATOR_MASKS",
         "hcatMiddleCombinatorMasks",

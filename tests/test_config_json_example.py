@@ -35,6 +35,7 @@ EXPECTED_KEYS = {
     "hcatCombinationWordlist",
     "hcatHybridlist",
     "hcatFingerprintWordlist",
+    "hcatFingerprintMaxRuntime",
     "hcatMiddleCombinatorMasks",
     "hcatMiddleBaseList",
     "hcatThoroughCombinatorMasks",

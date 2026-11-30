@@ -212,6 +212,8 @@ def _run_fingerprint(ctx: Any, args: Any) -> int:
         raise _BadInput("--max-expander-len must be between 7 and 36")
     if args.keyspace_limit is not None and args.keyspace_limit < 0:
         raise _BadInput("--keyspace-limit must be zero (no limit) or greater")
+    if args.max_runtime is not None and args.max_runtime < 0:
+        raise _BadInput("--max-runtime must be zero (no limit) or greater")
 
     if args.no_dictionary_wordlist:
         # "" means skip, which is distinct from None ("fall back to config").
@@ -229,6 +231,7 @@ def _run_fingerprint(ctx: Any, args: Any) -> int:
         run_hybrid_on_expanded=args.run_hybrid_on_expanded,
         dictionary_wordlist=dictionary_wordlist,
         keyspace_limit=args.keyspace_limit,
+        runtime_limit=args.max_runtime,
     )
     return 0
 
@@ -681,6 +684,16 @@ def _fingerprint_args(p) -> None:
         "than falling back to the configured wordlist.",
     )
     _add_keyspace_limit(p, "combination step")
+    p.add_argument(
+        "--max-runtime",
+        type=int,
+        default=None,
+        dest="max_runtime",
+        help="Skip a combination step hashcat estimates will take longer than "
+        "this many seconds (0 for no limit; omit to use "
+        "hcatFingerprintMaxRuntime). Needs a hashcat with --progress-only "
+        "estimates; otherwise only --keyspace-limit applies.",
+    )
 
 
 def _smartmask_args(p) -> None:

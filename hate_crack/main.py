@@ -76,6 +76,7 @@ from hate_crack import prince_native  # noqa: E402
 from hate_crack import tokenmask  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
 from hate_crack import session_log as _session_log  # noqa: E402
+from hate_crack import eta_probe  # noqa: E402
 from hate_crack import process_control as _process_control  # noqa: E402
 from hate_crack import config_writer as _config_writer  # noqa: E402
 from hate_crack import llm  # noqa: E402
@@ -1234,6 +1235,7 @@ pcfgPrinceLingMaxCandidates = int(
 hcatSmartMaskMinClusterSize = int(config_parser.get("hcatSmartMaskMinClusterSize", 3))
 hcatHybridMaxRuntime = int(config_parser.get("hcatHybridMaxRuntime", 3600))
 bypass_eta_seconds = int(config_parser.get("bypass_eta_seconds", 0))
+hcatFingerprintMaxRuntime = int(config_parser.get("hcatFingerprintMaxRuntime", 0))
 _bypass_eta_warned = False
 
 try:
@@ -4312,11 +4314,12 @@ def _fingerprint_expand_new(expander_len, hcatHashFile, new_plaintexts):
             f.write(fragment + "\n")
 
 
-def _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right):
-    """Run a -a1 combination of left+right (no guardrail check — caller's job).
+def _fingerprint_combine_cmd(hcatHashType, hcatHashFile, left, right):
+    """The exact -a1 command Fingerprint runs for left+right.
 
     Every side gets a cheap -j/-k capitalize rule for free Capitalized
-    coverage of the raw fragments/dictionary words.
+    coverage of the raw fragments/dictionary words. Built separately so the
+    runtime guard can ask hashcat about the very command that would run.
     """
     cmd = [
         hcatBin,
@@ -4340,14 +4343,56 @@ def _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
     _append_potfile_arg(cmd)
+    return cmd
+
+
+def _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right, cmd=None):
+    """Run a -a1 combination of left+right (no guardrail check — caller's job)."""
+    if cmd is None:
+        cmd = _fingerprint_combine_cmd(hcatHashType, hcatHashFile, left, right)
     _run_hcat_cmd(cmd, attack_name="Fingerprint", hash_file=hcatHashFile)
 
 
-def _fingerprint_combine(hcatHashType, hcatHashFile, left, right, *, label, limit):
-    """Run a -a1 combination of left+right, gated by the keyspace guardrail."""
+def _fingerprint_runtime_guard(cmd, label, runtime_limit):
+    """Return True if hashcat's own estimate for *cmd* fits *runtime_limit*.
+
+    Runs after the candidate guard. 0/falsy means no time budget (no probe,
+    no cost). When the build cannot estimate (no --progress-only/--status-
+    json, or no ``estimated_runtime`` in its answer) the step runs, exactly
+    as it did before this guard existed. Like the candidate guard, it never
+    prompts: Fingerprint runs unattended.
+    """
+    if not runtime_limit:
+        return True
+    if not eta_probe.supports_eta(hcatBin):
+        return True
+    estimate = eta_probe.estimate_runtime(cmd)
+    if estimate is None:
+        get_ui().say(
+            f"[*] {label}: hashcat gave no runtime estimate; "
+            "using the candidate guard only."
+        )
+        return True
+    if estimate > runtime_limit:
+        get_ui().warn(
+            f"[!] {label}: hashcat estimates {estimate:,.0f}s, over the "
+            f"{runtime_limit:,}s budget. Skipping."
+        )
+        return False
+    get_ui().say(f"[*] {label}: hashcat estimates {estimate:,.0f}s.")
+    return True
+
+
+def _fingerprint_combine(
+    hcatHashType, hcatHashFile, left, right, *, label, limit, runtime_limit=0
+):
+    """Run a -a1 combination of left+right, gated by both guardrails."""
     if not _fingerprint_keyspace_guard(left, right, label, limit):
         return
-    _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right)
+    cmd = _fingerprint_combine_cmd(hcatHashType, hcatHashFile, left, right)
+    if not _fingerprint_runtime_guard(cmd, label, runtime_limit):
+        return
+    _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right, cmd=cmd)
 
 
 # Fingerprint Attack
@@ -4358,6 +4403,7 @@ def hcatFingerprint(
     run_hybrid_on_expanded: bool = False,
     dictionary_wordlist: str | None = None,
     keyspace_limit: int | None = None,
+    runtime_limit: int | None = None,
 ):
     global hcatFingerprintCount
 
@@ -4370,6 +4416,8 @@ def hcatFingerprint(
 
     if keyspace_limit is None:
         keyspace_limit = _FINGERPRINT_KEYSPACE_LIMIT
+    if runtime_limit is None:
+        runtime_limit = hcatFingerprintMaxRuntime
 
     # No explicit choice from the caller falls back to the configured
     # default (if any); an explicit "" (declined at the prompt) does not,
@@ -4424,6 +4472,7 @@ def hcatFingerprint(
                 expanded_path,
                 label=f"Fingerprint self-combination (length {expander_len})",
                 limit=keyspace_limit,
+                runtime_limit=runtime_limit,
             )
             if resolved_dict:
                 # Both orders share the same candidate count (len(a)*len(b)
@@ -4434,6 +4483,12 @@ def hcatFingerprint(
                 )
                 if _fingerprint_keyspace_guard(
                     expanded_path, resolved_dict, dict_label, keyspace_limit
+                ) and _fingerprint_runtime_guard(
+                    _fingerprint_combine_cmd(
+                        hcatHashType, hcatHashFile, expanded_path, resolved_dict
+                    ),
+                    dict_label,
+                    runtime_limit,
                 ):
                     _fingerprint_run_combine(
                         hcatHashType, hcatHashFile, expanded_path, resolved_dict

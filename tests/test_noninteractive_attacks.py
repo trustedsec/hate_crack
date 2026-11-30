@@ -1594,3 +1594,24 @@ def test_prince_commands_exit_0_when_the_attack_ran(tmp_path, command, func):
     setattr(ctx, func, lambda *a, **k: True)
     args = _parse([command, ctx.hcatHashFile, "1000"])
     assert ni.run_noninteractive(ctx, args) == 0
+
+
+def test_fingerprint_max_runtime_passes_through(tmp_path):
+    ctx = _spy_ctx(tmp_path)
+    args = _parse(["fingerprint", ctx.hcatHashFile, "1000", "--max-runtime", "900"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][2]["runtime_limit"] == 900
+
+
+def test_fingerprint_max_runtime_defaults_to_none(tmp_path):
+    ctx = _spy_ctx(tmp_path)
+    args = _parse(["fingerprint", ctx.hcatHashFile, "1000"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][2]["runtime_limit"] is None
+
+
+def test_fingerprint_rejects_negative_max_runtime(tmp_path):
+    ctx = _spy_ctx(tmp_path)
+    args = _parse(["fingerprint", ctx.hcatHashFile, "1000", "--max-runtime", "-1"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []

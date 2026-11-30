@@ -107,10 +107,10 @@ def test_env_homed_key_set_is_pinned():
     assert {entry.env for entry in ENV_KEYS} == EXPECTED_ENV_HOMED
 
 
-def test_key_counts_are_eighteen_and_fifty_eight():
+def test_key_counts_are_eighteen_and_fifty_nine():
     assert len(ENV_KEYS) == 18
-    assert len(JSON_KEYS) == 58
-    assert len(CONFIG_SCHEMA) == 76
+    assert len(JSON_KEYS) == 59
+    assert len(CONFIG_SCHEMA) == 77
 
 
 def test_every_key_has_exactly_one_home():
@@ -164,7 +164,7 @@ def test_type_counts_match_config_json_example_value_types():
 
     # bool, int, float map straight across.
     assert schema_type_counts.get("bool", 0) == json_type_counts.get("bool", 0) == 12
-    assert schema_type_counts.get("int", 0) == json_type_counts.get("int", 0) == 14
+    assert schema_type_counts.get("int", 0) == json_type_counts.get("int", 0) == 15
     assert schema_type_counts.get("float", 0) == json_type_counts.get("float", 0) == 1
     # list splits into csv_list/charset; the two must sum to the JSON list count.
     list_derived = schema_type_counts.get("csv_list", 0) + schema_type_counts.get(

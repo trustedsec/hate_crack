@@ -280,7 +280,7 @@ def test_hcatFingerprint_reruns_combination_to_convergence_before_hybrid(
 
     events = []
 
-    def fake_run_combine(hcatHashType, hcatHashFile, left, right):
+    def fake_run_combine(hcatHashType, hcatHashFile, left, right, cmd=None):
         events.append("combine")
         # The first two combination passes "crack" a brand-new plaintext,
         # forcing the inner convergence loop around for another lap; the
