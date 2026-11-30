@@ -301,3 +301,43 @@ def test_s_notice_only_when_features_imply_host_generation(
     text = " ".join(ui.said)
     assert "Brain enabled" in text
     assert ("-S" in text) is expect_s
+
+
+# PRINCE (-a 10) has a keyspace hashcat cannot compute up front, so it cannot
+# reserve brain positions for it: with --brain-client-features 2 hashcat exits
+# 254, "The keyspace is unknown and can pass 2^64 positions, which a brain
+# cannot reserve. Use --brain-client-features 1." (verified on v8.0.0-255;
+# features 1 and 3 run, and known keyspaces past 2^64 -- long -a 3 masks --
+# run with 2).
+
+
+def test_prince_on_a_fast_mode_runs_without_brain(fast8, monkeypatch):
+    main, hash_file = fast8
+    monkeypatch.setattr(main, "hcatHashType", "1000")
+    cmd = main._maybe_add_brain(["hashcat", "-m", "1000", "-a", "10"], hash_file, None)
+    assert "-z" not in cmd
+
+
+def test_prince_on_a_slow_mode_configured_for_2_uses_1(fast8, monkeypatch):
+    main, hash_file = fast8
+    monkeypatch.setitem(main.config_parser, "brain_client_features", 2)
+    monkeypatch.setattr(main, "hcatHashType", "3200")
+    cmd = main._maybe_add_brain(["hashcat", "-m", "3200", "-a", "10"], hash_file, None)
+    assert _features(cmd) == "1"
+
+
+def test_prince_on_a_slow_mode_keeps_features_3(fast8, monkeypatch):
+    main, hash_file = fast8
+    monkeypatch.setattr(main, "hcatHashType", "3200")
+    cmd = main._maybe_add_brain(["hashcat", "-m", "3200", "-a", "10"], hash_file, None)
+    assert _features(cmd) == "3"
+
+
+@pytest.mark.parametrize("attack", ["0", "1", "3", "4"])
+def test_known_keyspace_attacks_keep_features_2(fast8, monkeypatch, attack):
+    main, hash_file = fast8
+    monkeypatch.setattr(main, "hcatHashType", "1000")
+    cmd = main._maybe_add_brain(
+        ["hashcat", "-m", "1000", "-a", attack], hash_file, None
+    )
+    assert _features(cmd) == "2"

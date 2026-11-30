@@ -1012,6 +1012,14 @@ fast mode is left alone, unless its mode number is listed in `brain_modes_force`
 listed in `brain_modes_exclude` never engages brain regardless of hashcat's
 own verdict — exclude always wins.
 
+Native PRINCE (`-a 10`) is the one exception to features 2: hashcat cannot
+compute its keyspace up front, so it cannot reserve attack positions and
+refuses to start ("The keyspace is unknown and can pass 2^64 positions").
+hate_crack therefore runs PRINCE without brain on a fast mode, and with
+`--brain-client-features=1` instead of 2 on a slow mode; features 1 makes
+hashcat generate candidates on the host (`-S`), which matters little when the
+hash is the bottleneck.
+
 **Brain is not the same thing as attack coverage, and the two are
 complementary rather than redundant.** Coverage (above) de-duplicates at the
 level of whole rules, mask lines and wordlists — it decides what to launch in

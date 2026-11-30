@@ -2034,6 +2034,13 @@ def _run_coverage_command(args) -> int:
 
 _BRAIN_REFUSED_ATTACK_MODES = frozenset({6, 7})
 
+# Attack modes whose keyspace hashcat cannot compute up front (PRINCE, -a 10).
+# hashcat cannot reserve brain positions for them: with
+# --brain-client-features 2 it exits 254, "The keyspace is unknown and can
+# pass 2^64 positions, which a brain cannot reserve. Use
+# --brain-client-features 1." (verified on v8.0.0-255). Features 1 and 3 run.
+_BRAIN_UNKNOWN_KEYSPACE_ATTACK_MODES = frozenset({10})
+
 
 class _NoAttackModeOperand:
     """Sentinel: the command has no ``-a`` at all.
@@ -2204,6 +2211,19 @@ def _maybe_add_brain(cmd, hash_file, stdin):
         fast = True
     else:
         return cmd
+
+    if attack_mode in _BRAIN_UNKNOWN_KEYSPACE_ATTACK_MODES and features in (
+        2,
+        2.0,
+        "2",
+    ):
+        # Features 1 is what hashcat suggests, but it means host generation
+        # (-S) and a server entry per candidate: fine on a slow hash, where
+        # the hash is the bottleneck, but a slowdown and unbounded server RAM
+        # on a fast one, so a fast hash runs PRINCE without brain instead.
+        if fast:
+            return cmd
+        features = 1
 
     session = _brain.session_id(hash_file)
     if session is None:
