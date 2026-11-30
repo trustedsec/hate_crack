@@ -321,7 +321,7 @@ def test_config_key():
 # --- pty proxy transport ----------------------------------------------------
 
 
-def _run_proxied(main_module, data, mode, hash_file, *, stops=False):
+def _run_proxied(main_module, data, mode, hash_file, *, stops=False, cmd=None):
     """Run with the pty proxy: the fake hashcat writes *data* to its pty."""
     seen = {}
     proc = StreamingProc(b"", stops=stops)
@@ -373,7 +373,9 @@ def _run_proxied(main_module, data, mode, hash_file, *, stops=False):
     ):
         notify.is_suppressed.return_value = True
         completed = main_module._run_hcat_cmd_uncovered(
-            ["hashcat", "-m", "0", hash_file, "x.hcmask"], "Brute Force", hash_file
+            cmd or ["hashcat", "-m", "0", hash_file, "x.hcmask"],
+            "Brute Force",
+            hash_file,
         )
     return completed, seen, proc, forwarder, get_ui, out.getvalue()
 
@@ -435,3 +437,91 @@ def test_generator_stdin_uses_the_pipe_even_in_a_terminal(
         )
     assert seen["kwargs"]["stdout"] is subprocess.PIPE
     assert seen["kwargs"]["stdin"] is subprocess.PIPE
+
+
+def test_stop_does_not_block_the_reader(main_module, monkeypatch):
+    """_on_plateau must return while stop_process is still waiting."""
+    release = threading.Event()
+    called = threading.Event()
+
+    def slow_stop(proc, *a, **k):
+        called.set()
+        release.wait(5)
+
+    monkeypatch.setattr(main_module._process_control, "stop_process", slow_stop)
+    watcher = MagicMock(last=None, ceiling=8)
+    with (
+        patch.object(main_module, "plateau_stop", "stop"),
+        patch("hate_crack.main.get_ui"),
+    ):
+        started = time.monotonic()
+        main_module._on_plateau(object(), watcher, "Brute Force", True)
+        elapsed = time.monotonic() - started
+    try:
+        assert elapsed < 1.0
+        assert called.wait(2)
+    finally:
+        release.set()
+
+
+def test_reader_keeps_draining_when_rendering_fails(
+    main_module, status_json_supported, tmp_path
+):
+    data = tick(3) + "after\n"
+    proc = StreamingProc(data.encode(), stops=False)
+    hash_file = str(tmp_path / "h.txt")
+    with (
+        patch.object(main_module.subprocess, "Popen", lambda argv, **kw: proc),
+        patch.object(main_module, "plateau_stop", "notify"),
+        patch.object(main_module, "hcatBin", "hashcat"),
+        patch.object(main_module, "lineCount", return_value=0),
+        patch.object(
+            main_module._terminal_proxy, "proxy_available", return_value=False
+        ),
+        patch("hate_crack.main._notify") as notify,
+        patch("hate_crack.main.get_ui") as get_ui,
+        patch("hate_crack.main.sys.stdout", new_callable=io.StringIO),
+    ):
+        notify.is_suppressed.return_value = True
+        get_ui.return_value.say.side_effect = RuntimeError("render failed")
+        completed = main_module._run_hcat_cmd_uncovered(
+            ["hashcat", "-m", "0", hash_file, "x.hcmask"], "Brute Force", hash_file
+        )
+    assert completed is True
+    assert proc.stdout.read() == b""
+
+
+def test_popen_failure_in_proxy_mode_leaves_no_open_fds(
+    main_module, status_json_supported, tmp_path
+):
+    fds = []
+    real_open_pty = main_module._terminal_proxy.open_pty
+
+    def recording_open_pty(*a, **k):
+        pair = real_open_pty(*a, **k)
+        fds.extend(pair)
+        return pair
+
+    def failing_popen(argv, **kwargs):
+        raise OSError("exec failed")
+
+    hash_file = str(tmp_path / "h.txt")
+    with (
+        patch.object(main_module.subprocess, "Popen", failing_popen),
+        patch.object(main_module, "plateau_stop", "notify"),
+        patch.object(main_module, "hcatBin", "hashcat"),
+        patch.object(main_module, "lineCount", return_value=0),
+        patch.object(main_module._terminal_proxy, "proxy_available", return_value=True),
+        patch.object(main_module._terminal_proxy, "open_pty", recording_open_pty),
+        patch("hate_crack.main._notify") as notify,
+        patch("hate_crack.main.get_ui"),
+    ):
+        notify.is_suppressed.return_value = True
+        with pytest.raises(OSError):
+            main_module._run_hcat_cmd_uncovered(
+                ["hashcat", "-m", "0", hash_file, "x.hcmask"], "Brute Force", hash_file
+            )
+    assert len(fds) == 2
+    for fd in fds:
+        with pytest.raises(OSError):
+            os.fstat(fd)

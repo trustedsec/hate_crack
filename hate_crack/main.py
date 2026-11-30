@@ -2493,7 +2493,12 @@ def _on_plateau(proc, watcher, attack_name, keys):
             '[!] Stopping it (plateau_stop is "stop"); it will not be recorded '
             "as covered."
         )
-        _process_control.stop_process(proc)
+        # Never on this (the reader) thread: stop_process waits for hashcat to
+        # exit, and hashcat's shutdown output needs the reader draining its
+        # pty meanwhile, or it blocks and is SIGKILLed without a restore point.
+        threading.Thread(
+            target=_process_control.stop_process, args=(proc,), daemon=True
+        ).start()
     else:
         key = "q" if keys else "ctrl-C"
         get_ui().warn(
@@ -2518,9 +2523,18 @@ def _start_status_reader(stream, proc, watcher, attack_name, keys):
         if watcher.feed(tick):
             _on_plateau(proc, watcher, attack_name, keys)
 
-    thread = threading.Thread(
-        target=_status_watch.pump, args=(stream, on_text, on_tick), daemon=True
-    )
+    def run():
+        try:
+            _status_watch.pump(stream, on_text, on_tick)
+        except Exception:
+            # Keep hashcat writable even if rendering failed: stop parsing,
+            # keep draining to EOF.
+            with contextlib.suppress(Exception):
+                read = getattr(stream, "read1", stream.read)
+                while read(4096):
+                    pass
+
+    thread = threading.Thread(target=run, daemon=True)
     thread.start()
     return thread
 
@@ -2672,14 +2686,18 @@ def _run_hcat_cmd_uncovered(
                     forwarder.stop()
                 if reader is not None:
                     reader.join(timeout=5)
-                if stream is not None and proxy_fds is not None:
-                    with contextlib.suppress(OSError):
-                        stream.close()
-                elif proxy_fds is not None and proc is None:
-                    # Popen failed: nothing took ownership of the pty.
-                    for fd in proxy_fds:
+                if proxy_fds is not None:
+                    if stream is not None:
+                        # The stream owns the master; the slave was closed
+                        # right after Popen.
                         with contextlib.suppress(OSError):
-                            os.close(fd)
+                            stream.close()
+                    else:
+                        # Popen failed, or an interrupt landed before the
+                        # handoff: close whatever is still open.
+                        for fd in proxy_fds:
+                            with contextlib.suppress(OSError):
+                                os.close(fd)
         if proc is None:
             raise RuntimeError("hashcat was not started")
         return proc, interrupted
