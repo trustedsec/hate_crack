@@ -74,6 +74,7 @@ EXPECTED_KEYS = {
     "restore_potfile_on_start",
     "rule_debug_mode_enabled",
     "coverage_enabled",
+    "plateau_stop",
     "brain_enabled",
     "brain_host",
     "brain_port",

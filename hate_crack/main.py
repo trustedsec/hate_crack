@@ -20,6 +20,7 @@ import readline
 import signal
 import subprocess
 import shlex
+import threading
 import time
 import argparse
 import contextlib
@@ -78,6 +79,8 @@ from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
 from hate_crack import session_log as _session_log  # noqa: E402
 from hate_crack import eta_probe  # noqa: E402
 from hate_crack import process_control as _process_control  # noqa: E402
+from hate_crack import status_watch as _status_watch  # noqa: E402
+from hate_crack import terminal_proxy as _terminal_proxy  # noqa: E402
 from hate_crack import config_writer as _config_writer  # noqa: E402
 from hate_crack import llm  # noqa: E402
 from hate_crack import noninteractive as _noninteractive  # noqa: E402
@@ -1237,6 +1240,7 @@ hcatHybridMaxRuntime = int(config_parser.get("hcatHybridMaxRuntime", 3600))
 bypass_eta_seconds = int(config_parser.get("bypass_eta_seconds", 0))
 hcatFingerprintMaxRuntime = int(config_parser.get("hcatFingerprintMaxRuntime", 0))
 _fingerprint_runtime_warned = False
+plateau_stop = config_parser.get("plateau_stop", "off")
 _bypass_eta_warned = False
 
 try:
@@ -2441,6 +2445,86 @@ def _run_hcat_cmd(
             )
 
 
+# Commands that print something other than an attack's status, or never run
+# one, are never watched.
+_UNWATCHED_FLAGS = frozenset(
+    {"--stdout", "--show", "--left", "--keyspace", "--progress-only"}
+)
+
+
+def _status_watch_for(cmd, hash_file):
+    """Return (cmd, watcher): cmd with status-JSON flags when watching.
+
+    Watching is opt-in (plateau_stop), probe-gated (--status-json) and only
+    for an attack against a hash file. Idempotent: a cmd that already has
+    the flags (an operator's hcatTuning, or a fallback re-run) keeps them.
+    """
+    if plateau_stop not in ("notify", "stop") or not hash_file:
+        return cmd, None
+    if any(arg in _UNWATCHED_FLAGS for arg in cmd):
+        return cmd, None
+    if not _status_watch.supports_status_json(hcatBin):
+        return cmd, None
+    cmd = list(cmd)
+    if "--status" not in cmd:
+        cmd.append("--status")
+    if "--status-json" not in cmd:
+        cmd.append("--status-json")
+    if not any(arg.startswith("--status-timer") for arg in cmd):
+        cmd.append(f"--status-timer={_status_watch.STATUS_TIMER_SECONDS}")
+    return cmd, _status_watch.PlateauWatcher()
+
+
+def _on_plateau(proc, watcher, attack_name, keys):
+    """React once to an attack reaching its projected recovery ceiling.
+
+    *keys* is True when hashcat's keypress menu works (the pty proxy), so
+    the hint can name ``q``; otherwise only ctrl-C stops it.
+    """
+    tick = watcher.last
+    label = attack_name or "this attack"
+    reached = f"{tick.recovered}/{tick.total}" if tick else str(watcher.ceiling)
+    get_ui().warn(
+        f"[!] {label}: {reached} recovered, the most hashcat projects this "
+        "attack will ever find."
+    )
+    if plateau_stop == "stop":
+        get_ui().warn(
+            '[!] Stopping it (plateau_stop is "stop"); it will not be recorded '
+            "as covered."
+        )
+        _process_control.stop_process(proc)
+    else:
+        key = "q" if keys else "ctrl-C"
+        get_ui().warn(
+            f"[!] Press {key} to stop it and move on; it will not be recorded "
+            "as covered."
+        )
+
+
+def _start_status_reader(stream, proc, watcher, attack_name, keys):
+    """Pump hashcat's output *stream* on a daemon thread.
+
+    hashcat's own bytes go to sys.stdout unchanged (that is where they went
+    before); each status tick becomes one get_ui() line.
+    """
+
+    def on_text(text):
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+    def on_tick(tick):
+        get_ui().say(_status_watch.format_tick(tick))
+        if watcher.feed(tick):
+            _on_plateau(proc, watcher, attack_name, keys)
+
+    thread = threading.Thread(
+        target=_status_watch.pump, args=(stream, on_text, on_tick), daemon=True
+    )
+    thread.start()
+    return thread
+
+
 def _run_hcat_cmd_uncovered(
     cmd,
     attack_name: str = "",
@@ -2487,6 +2571,7 @@ def _run_hcat_cmd_uncovered(
     global hcatProcess, _debug_mode_level, _brain_enabled
 
     companions = list(companion_procs) if companion_procs else []
+    cmd, watcher = _status_watch_for(cmd, hash_file)
 
     # Resolve the output file path used for the tailer and cracked-count
     # readback.  Most hashcat calls write to ``{hash_file}.out``; a few
@@ -2514,6 +2599,19 @@ def _run_hcat_cmd_uncovered(
     if stderr_capture is not None:
         popen_kwargs["stderr"] = stderr_capture
 
+    # Watching needs hashcat's stdout. In an interactive terminal (and with
+    # no generator on stdin) hashcat runs on a pty hate_crack owns, so its
+    # keypress menu keeps working; otherwise stdout is simply piped.
+    proxy_fds = None
+    if watcher is not None:
+        if stdin is None and _terminal_proxy.proxy_available():
+            proxy_fds = _terminal_proxy.open_pty()
+            popen_kwargs["stdin"] = proxy_fds[1]
+            popen_kwargs["stdout"] = proxy_fds[1]
+            popen_kwargs.setdefault("stderr", proxy_fds[1])
+        else:
+            popen_kwargs["stdout"] = subprocess.PIPE
+
     def _run_hashcat() -> "tuple[subprocess.Popen[Any], bool]":
         """Spawn and await hashcat; returns (process, was_interrupted)."""
         global hcatProcess
@@ -2521,6 +2619,7 @@ def _run_hcat_cmd_uncovered(
         stopped = False
         exited = False
         proc = None
+        reader = forwarder = stream = None
         # hashcat leaves the tty in no-echo/non-canonical mode when killed, so
         # restore it however this block exits.
         with preserve_tty():
@@ -2530,6 +2629,17 @@ def _run_hcat_cmd_uncovered(
                 # restore point. See hate_crack.process_control.
                 with _process_control.child_ignores_sigint():
                     hcatProcess = proc = subprocess.Popen(cmd, **popen_kwargs)
+                if watcher is not None:
+                    if proxy_fds is not None:
+                        os.close(proxy_fds[1])
+                        stream = os.fdopen(proxy_fds[0], "rb", buffering=0)
+                        forwarder = _terminal_proxy.KeyForwarder(proxy_fds[0])
+                        forwarder.start()
+                    else:
+                        stream = proc.stdout
+                    reader = _start_status_reader(
+                        stream, proc, watcher, attack_name, keys=proxy_fds is not None
+                    )
                 proc.wait()
                 exited = True
                 for gen in companions:
@@ -2558,6 +2668,18 @@ def _run_hcat_cmd_uncovered(
                 if not (stopped or exited) and proc is not None:
                     _process_control.stop_process(proc)
                 _notify.stop_tailer(tailer)
+                if forwarder is not None:
+                    forwarder.stop()
+                if reader is not None:
+                    reader.join(timeout=5)
+                if stream is not None and proxy_fds is not None:
+                    with contextlib.suppress(OSError):
+                        stream.close()
+                elif proxy_fds is not None and proc is None:
+                    # Popen failed: nothing took ownership of the pty.
+                    for fd in proxy_fds:
+                        with contextlib.suppress(OSError):
+                            os.close(fd)
         if proc is None:
             raise RuntimeError("hashcat was not started")
         return proc, interrupted
@@ -2657,7 +2779,11 @@ def _run_hcat_cmd_uncovered(
         and _notify.get_settings().enabled
     ):
         cracked = lineCount(resolved_out)
-        _notify.notify_job_done(attack_name, cracked, hash_file or resolved_out)
+        outlook = watcher.outlook() if watcher is not None else None
+        extra = {"outlook": outlook} if outlook else {}
+        _notify.notify_job_done(
+            attack_name, cracked, hash_file or resolved_out, **extra
+        )
 
     if interrupted and reraise_interrupt:
         raise KeyboardInterrupt

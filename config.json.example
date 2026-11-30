@@ -58,6 +58,7 @@
   "restore_potfile_on_start": false,
   "rule_debug_mode_enabled": true,
   "coverage_enabled": true,
+  "plateau_stop": "off",
   "brain_enabled": true,
   "brain_host": "",
   "brain_port": 6863,
