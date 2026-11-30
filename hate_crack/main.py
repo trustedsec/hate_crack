@@ -564,6 +564,32 @@ def _insert_optimized_flag(cmd):
         cmd.append("-O")
 
 
+def _bypass_eta_args(cmd):
+    """``["--bypass-eta=N"]`` for a command that queues masks, or ``[]``.
+
+    Empty when ``bypass_eta_seconds`` is 0, when *cmd* already carries a
+    ``--bypass-eta`` (an operator's own value in hcatTuning wins), or when the
+    build has no such flag -- the last case warns once per run, since the
+    operator asked for something this hashcat cannot do. Coverage needs no
+    help here: _run_hcat_cmd already refuses to record a run whose session
+    log shows a bypassed queue item.
+    """
+    global _bypass_eta_warned
+    if bypass_eta_seconds <= 0:
+        return []
+    if any(arg == "--bypass-eta" or arg.startswith("--bypass-eta=") for arg in cmd):
+        return []
+    if not _hashcat_paths.help_mentions(hcatBin, r"--bypass-eta\b"):
+        if not _bypass_eta_warned:
+            get_ui().warn(
+                f"[!] bypass_eta_seconds is set, but {hcatBin} has no "
+                "--bypass-eta; mask queues run without it."
+            )
+            _bypass_eta_warned = True
+        return []
+    return [f"--bypass-eta={bypass_eta_seconds}"]
+
+
 _DOUBLE_INTERRUPT_WINDOW = 2.0
 _last_interrupt_time: float = 0.0
 
@@ -1207,6 +1233,8 @@ pcfgPrinceLingMaxCandidates = int(
 )
 hcatSmartMaskMinClusterSize = int(config_parser.get("hcatSmartMaskMinClusterSize", 3))
 hcatHybridMaxRuntime = int(config_parser.get("hcatHybridMaxRuntime", 3600))
+bypass_eta_seconds = int(config_parser.get("bypass_eta_seconds", 0))
+_bypass_eta_warned = False
 
 try:
     _cfg_optimized = config_parser["optimizedKernelAttacks"]

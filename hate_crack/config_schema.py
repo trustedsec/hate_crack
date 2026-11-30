@@ -386,6 +386,11 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
     # amount either way. 0 means no limit -- every pass runs to exhaustion,
     # which is a deliberate choice to make rather than a default to inherit.
     ConfigKey("HCAT_HYBRID_MAX_RUNTIME", "hcatHybridMaxRuntime", "int", 3600),
+    # hashcat --bypass-eta for attacks that queue masks (.hcmask files and
+    # --increment ranges): a queue item hashcat estimates will run longer than
+    # this many seconds is skipped. 0 (default) leaves the queue alone. A run
+    # with a bypassed item is never recorded as covered (session_log.py).
+    ConfigKey("BYPASS_ETA_SECONDS", "bypass_eta_seconds", "int", 0),
     ConfigKey("CHECK_FOR_UPDATES", "check_for_updates", "bool", True),
     ConfigKey(
         "OPTIMIZED_KERNEL_ATTACKS",

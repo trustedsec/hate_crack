@@ -57,6 +57,7 @@ EXPECTED_KEYS = {
     "pcfgPrinceLingMaxCandidates",
     "hcatSmartMaskMinClusterSize",
     "hcatHybridMaxRuntime",
+    "bypass_eta_seconds",
     "check_for_updates",
     "optimizedKernelAttacks",
     "notify_enabled",

@@ -33,6 +33,7 @@
   "pcfgPrinceLingMaxCandidates": 10000000,
   "hcatSmartMaskMinClusterSize": 3,
   "hcatHybridMaxRuntime": 3600,
+  "bypass_eta_seconds": 0,
   "check_for_updates": true,
   "optimizedKernelAttacks": [
     "hcatDictionary", "hcatQuickDictionary", "hcatBandrel", "hcatGoodMeasure",
