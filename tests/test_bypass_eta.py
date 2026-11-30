@@ -62,8 +62,9 @@ def test_config_key():
     )
 
 
-# Every function that hands hashcat a queue of masks. hcatLMtoNT is absent on
-# purpose: its LM halves must be enumerated completely.
+# Every function that hands hashcat a queue of masks. Two are absent on
+# purpose: hcatLMtoNT must enumerate its LM halves completely, and hcatTokenMask
+# runs -a 13 --increment as ONE queue item, so a bypass would skip the attack.
 _BYPASS_ETA_SITES = (
     "hcatBruteForce",
     "hcatMarkovBruteForce",
@@ -73,7 +74,6 @@ _BYPASS_ETA_SITES = (
     "hcatCorporateMasks",
     "hcatPathwellBruteForce",
     "hcatAdHocMask",
-    "hcatTokenMask",
     "hcatBandrel",
     "_run_hybrid_pass",
 )
@@ -86,6 +86,24 @@ def test_every_queued_mask_site_asks_for_bypass_eta(main_module, name):
 
 def test_lm_to_nt_never_bypasses(main_module):
     assert "_bypass_eta_args(" not in inspect.getsource(main_module.hcatLMtoNT)
+
+
+def test_token_mask_never_bypasses(main_module):
+    # -a 13 --increment is one queue item covering every length, so a
+    # bypass would skip the whole attack, not a slow length.
+    assert "_bypass_eta_args(" not in inspect.getsource(main_module.hcatTokenMask)
+
+
+def test_smart_mask_bypasses_only_the_residual_pass(main_module):
+    # The per-group -a 6/7 runs are single masks; only the widened -a 3
+    # .hcmask pass is a queue.
+    src = inspect.getsource(main_module.hcatSmartMask)
+    assert src.count("_bypass_eta_args(") == 1
+    assert src.index("if residual_lines") < src.index("_bypass_eta_args(")
+
+
+def test_bandrel_bypasses_in_both_loops(main_module):
+    assert inspect.getsource(main_module.hcatBandrel).count("_bypass_eta_args(") == 2
 
 
 def _captured_cmd(main_module, call):

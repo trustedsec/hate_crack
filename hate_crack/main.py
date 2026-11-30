@@ -6916,8 +6916,6 @@ def hcatTokenMask(
             cmd.append(f"--increment-max={increment_max}")
     cmd.append(mask)
     cmd.extend(shlex.split(hcatTuning))
-    if increment:
-        cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Token Mask", hash_file=hcatHashFile)
     return True
