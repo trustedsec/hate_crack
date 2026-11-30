@@ -22,6 +22,7 @@ PROBE_FLAGS: tuple[str, ...] = ("--progress-only", "--status-json", "--quiet")
 # The JSON can arrive glued to a status message on the same line
 # ("Initialized backend devices{ ...") when --quiet is not honoured.
 _JSON_START = re.compile(r'\{\s*"devices"')
+_DECODER = json.JSONDecoder()
 
 
 def supports_eta(hcat_bin: str) -> bool:
@@ -38,7 +39,7 @@ def parse_estimated_runtime(stdout: str) -> float | None:
         if match is None:
             continue
         try:
-            data = json.loads(line[match.start() :])
+            data, _ = _DECODER.raw_decode(line, match.start())
         except ValueError:
             continue
         if not isinstance(data, dict):
@@ -65,6 +66,7 @@ def estimate_runtime(cmd: Sequence[str], *, timeout: float = 300) -> float | Non
         proc = subprocess.run(  # nosec B603 - argv list, no shell
             [*cmd, *PROBE_FLAGS],
             capture_output=True,
+            stdin=subprocess.DEVNULL,
             text=True,
             timeout=timeout,
             check=False,

@@ -16,6 +16,12 @@ def test_parse_quiet_output():
     assert eta_probe.parse_estimated_runtime(QUIET) == pytest.approx(7109.393)
 
 
+def test_parse_ignores_text_after_the_json():
+    assert eta_probe.parse_estimated_runtime(
+        QUIET.rstrip("\n") + " trailing\n"
+    ) == pytest.approx(7109.393)
+
+
 def test_parse_json_glued_to_a_status_message():
     text = "hashcat (v8) starting\n\n" + GLUED + "Started: x\nStopped: y\n"
     assert eta_probe.parse_estimated_runtime(text) == pytest.approx(7111.323)
@@ -69,6 +75,7 @@ def test_estimate_runtime_appends_the_probe_flags(monkeypatch):
     ]
     assert seen["kwargs"]["timeout"] == 9
     assert seen["kwargs"]["capture_output"] is True
+    assert seen["kwargs"]["stdin"] is subprocess.DEVNULL
 
 
 @pytest.mark.parametrize(
