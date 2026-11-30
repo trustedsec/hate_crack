@@ -4362,9 +4362,10 @@ def _fingerprint_runtime_guard(cmd, label, runtime_limit):
 
     Runs after the candidate guard. None, 0 or a negative value means no time
     budget (a negative one warns once); there is no probe and no cost. A
-    Ctrl-C during the probe skips the step rather than quitting. When the build cannot estimate (no --progress-only/--status-
-    json, or no ``estimated_runtime`` in its answer) the step runs, exactly
-    as it did before this guard existed. Like the candidate guard, it never
+    Ctrl-C during the probe skips the step rather than quitting. When the
+    build cannot estimate (no --progress-only/--status-json, or no
+    ``estimated_runtime`` in its answer) the step runs, exactly as it did
+    before this guard existed. Like the candidate guard, it never
     prompts: Fingerprint runs unattended.
     """
     global _fingerprint_runtime_warned
