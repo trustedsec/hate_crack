@@ -38,6 +38,7 @@ MENU_OPTION_TEST_CASES = [
     ("25", CLI_MODULE._attacks, "smart_mask_crack", "smart-mask"),
     ("26", CLI_MODULE._attacks, "pcfg_hints_attack", "pcfg-hints"),
     ("27", CLI_MODULE._attacks, "token_mask_crack", "token-mask"),
+    ("28", CLI_MODULE._attacks, "association_crack", "association"),
     ("80", CLI_MODULE._attacks, "wordlist_tools_submenu", "wordlist-tools"),
     ("81", CLI_MODULE._attacks, "rule_tools_submenu", "rule-tools"),
     ("82", CLI_MODULE, "notifications_submenu", "notifications-submenu"),

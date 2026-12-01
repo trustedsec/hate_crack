@@ -10172,6 +10172,10 @@ def token_mask_crack():
     return _attacks.token_mask_crack(_attack_ctx())
 
 
+def association_crack():
+    return _attacks.association_crack(_attack_ctx())
+
+
 def markov_brute_force():
     return _attacks.markov_brute_force(_attack_ctx())
 

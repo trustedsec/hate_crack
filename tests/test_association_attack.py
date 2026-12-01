@@ -171,3 +171,78 @@ class TestHcatAssociation:
 def test_brain_is_never_added_to_association(main_module):
     """hashcat refuses --brain-client with -a 9 (exit 254)."""
     assert 9 in main_module._BRAIN_REFUSED_ATTACK_MODES
+
+
+from unittest.mock import MagicMock  # noqa: E402
+
+from hate_crack.attacks import association_crack  # noqa: E402
+
+
+def _ctx(hash_type="5600", rules_dir="/rules"):
+    ctx = MagicMock()
+    ctx.hcatHashType = hash_type
+    ctx.hcatHashFile = "/tmp/h.txt"
+    ctx.hcatBin = "hashcat"
+    ctx.rulesDirectory = rules_dir
+    return ctx
+
+
+def _drive(answers, hash_type="5600", supported=True, rules_dir="/rules"):
+    ui = _ScriptedUI(answers)
+    ctx = _ctx(hash_type, rules_dir)
+    with (
+        patch("hate_crack.attacks.get_ui", return_value=ui),
+        patch("hate_crack.attacks._notify.prompt_notify_for_attack"),
+        patch(
+            "hate_crack.attacks.association.supports_association",
+            return_value=supported,
+        ),
+    ):
+        association_crack(ctx)
+    return ctx, ui
+
+
+class TestAssociationHandler:
+    def test_unsupported_returns_without_asking(self):
+        ctx, ui = _drive([], supported=False)
+        assert ui.prompts == []
+        assert ui.warned
+        ctx.hcatAssociation.assert_not_called()
+
+    def test_ntlm_is_refused_without_asking(self):
+        ctx, ui = _drive([], hash_type="1000")
+        assert ui.prompts == []
+        assert any("unsalted" in w for w in ui.warned)
+        ctx.hcatAssociation.assert_not_called()
+
+    def test_defaults(self):
+        ctx, _ = _drive(["", "", ""])
+        ctx.hcatAssociation.assert_called_once_with(
+            "5600",
+            "/tmp/h.txt",
+            phases=("words", "rules"),
+            rule_file=None,
+            rule_max=None,
+        )
+
+    def test_words_only_skips_rule_prompts(self):
+        ctx, ui = _drive(["words"])
+        assert len(ui.prompts) == 1
+        assert ctx.hcatAssociation.call_args.kwargs["phases"] == ("words",)
+
+    def test_rule_file_resolves_against_the_rules_directory(self, tmp_path):
+        (tmp_path / "x.rule").write_text(":\n")
+        ctx, _ = _drive(["words,rules", "x.rule", "200"], rules_dir=str(tmp_path))
+        kwargs = ctx.hcatAssociation.call_args.kwargs
+        assert kwargs["rule_file"] == str(tmp_path / "x.rule")
+        assert kwargs["rule_max"] == 200
+
+    def test_missing_rule_file_aborts(self, tmp_path):
+        ctx, ui = _drive(["", "nope.rule"], rules_dir=str(tmp_path))
+        ctx.hcatAssociation.assert_not_called()
+        assert any("nope.rule" in w for w in ui.warned)
+
+    def test_bad_rule_count_aborts(self):
+        ctx, ui = _drive(["", "", "lots"])
+        ctx.hcatAssociation.assert_not_called()
+        assert ui.warned

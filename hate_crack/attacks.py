@@ -7,6 +7,7 @@ from typing import Any
 from hate_crack import notify as _notify
 from hate_crack import pcfg_native
 from hate_crack import tokenmask
+from hate_crack import association
 from hate_crack.pipal_hints import pipal_hint_words
 from hate_crack.ui import get_ui
 from hate_crack.api import (
@@ -1776,6 +1777,67 @@ def token_mask_crack(ctx: Any) -> None:
         increment=increment,
         increment_min=inc_min,
         increment_max=inc_max,
+    )
+
+
+def association_crack(ctx: Any) -> None:
+    _notify.prompt_notify_for_attack("Association")
+    get_ui().say("\n\tAssociation Attack")
+    if not association.supports_association(ctx.hcatBin):
+        get_ui().warn(
+            "\t[!] This hashcat build has no account-aware association attack "
+            "(-a 9 without a wordlist). It needs a hashcat built from master "
+            "after 2026-09-12."
+        )
+        return
+    hash_type = str(ctx.hcatHashType)
+    if association.association_kind(hash_type) is None:
+        get_ui().warn(f"\t[!] {association.refusal_reason(hash_type)}")
+        return
+    get_ui().say(
+        "\tEach hash is tried only with candidates built from its own account "
+        "name, so a large hash list is many small attacks."
+    )
+    get_ui().say(
+        "\tPhases: words (the name's words as they stand), rules (the words "
+        "through a rule list), pcfg (a grammar around them; it never ends)."
+    )
+    answer = get_ui().ask("\tPhases [words,rules]: ").strip()
+    phases = (
+        tuple(p.strip() for p in answer.split(",") if p.strip())
+        or association.DEFAULT_PHASES
+    )
+    rule_file = None
+    rule_max = None
+    if "rules" in phases:
+        raw = _rule_select_file(
+            ctx,
+            "\tRule file for the rules phase (blank for hashcat's "
+            "rules/rockyou-30000.rule): ",
+        )
+        if raw:
+            expanded = os.path.expanduser(raw)
+            path = (
+                expanded
+                if os.path.isabs(expanded)
+                else os.path.join(ctx.rulesDirectory, expanded)
+            )
+            if not os.path.isfile(path):
+                get_ui().warn(f"\t[!] Rule file not found: {raw}")
+                return
+            rule_file = path
+        raw_max = get_ui().ask("\tHow many rules of it to use [1000]: ").strip()
+        if raw_max:
+            if not raw_max.isdigit() or int(raw_max) == 0:
+                get_ui().warn("\t[!] The rule count must be a whole number above 0.")
+                return
+            rule_max = int(raw_max)
+    ctx.hcatAssociation(
+        ctx.hcatHashType,
+        ctx.hcatHashFile,
+        phases=phases,
+        rule_file=rule_file,
+        rule_max=rule_max,
     )
 
 

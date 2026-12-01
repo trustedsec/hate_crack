@@ -93,6 +93,7 @@ MAIN_MENU: tuple[MenuAction, ...] = (
     MenuAction("25", "Smart Mask Attack", _late("smart_mask_crack")),
     MenuAction("26", "PCFG Hints", _late("pcfg_hints_attack")),
     MenuAction("27", "Token Mask Attack", _late("token_mask_crack")),
+    MenuAction("28", "Association Attack", _late("association_crack")),
     MenuAction("80", "Wordlist Tools", _late("wordlist_tools_submenu")),
     MenuAction("81", "Rule File Tools", _late("rule_tools_submenu")),
     MenuAction("82", "Notifications", _late("notifications_submenu")),
