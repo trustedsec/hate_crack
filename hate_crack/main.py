@@ -2176,7 +2176,8 @@ def _maybe_add_brain(cmd, hash_file, stdin):
     Hybrid attack modes (``-a 6``/``-a 7``; verified on hashcat v7.1.2 --
     "Invalid attack mode (-a) value specified in brain-client mode.", exit
     255) -- adding the flags there would not degrade the run, it would fail
-    it.
+    it. The same holds for association (``-a 9``), which hashcat also refuses
+    with ``--brain-client``.
     """
     global _brain_notice_ok_printed, _brain_notice_fail_printed
 
@@ -7206,9 +7207,15 @@ def hcatAssociation(
     temp_path = None
     if kind == "extract":
         temp_path = f"{hcatHashFile}.assoc"
-        written, skipped = association.write_account_file(
-            hash_type, hcatHashFile, temp_path
-        )
+        try:
+            written, skipped = association.write_account_file(
+                hash_type, hcatHashFile, temp_path
+            )
+        except OSError as exc:
+            with contextlib.suppress(OSError):
+                os.unlink(temp_path)
+            get_ui().error(f"[!] Could not write {temp_path}: {exc}")
+            return False
         if skipped:
             get_ui().warn(
                 f"[!] {skipped} hash(es) carry no username and are left out of "
@@ -7217,7 +7224,12 @@ def hcatAssociation(
         if not written:
             with contextlib.suppress(OSError):
                 os.unlink(temp_path)
-            get_ui().error("[!] No hash in the file carries a username to attack.")
+            get_ui().error(
+                "[!] No hash in the file carries a username to attack. If the "
+                "file is already in user:hash form, hashcat reads that prefix "
+                "directly: run hashcat -a 9 on it, or strip the prefix to let "
+                "hate_crack add it."
+            )
             return False
         target = temp_path
 

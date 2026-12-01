@@ -1,6 +1,7 @@
 """Tests for the Association attack (menu 28): hcatAssociation and its handler."""
 
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -55,7 +56,9 @@ def _run(
         seen["cmd"] = list(cmd)
         seen["kw"] = kw
         target = cmd[3]
-        seen["target_text"] = open(target).read() if os.path.exists(target) else None
+        seen["target_text"] = (
+            Path(target).read_text() if os.path.exists(target) else None
+        )
         if run_error is not None:
             raise run_error
 
@@ -156,6 +159,30 @@ class TestHcatAssociation:
         assert result is False
         run.assert_not_called()
         assert ui.errors
+        assert not os.path.exists(f"{hashes}.assoc")
+
+    def test_already_prefixed_file_gets_a_hint(self, main_module, tmp_path):
+        result, run, ui, _, hashes = _run(
+            main_module, tmp_path, lines=("alice:alice::CORP:11:22:33",)
+        )
+        assert result is False
+        run.assert_not_called()
+        assert any("user:hash" in e and "hashcat -a 9" in e for e in ui.errors)
+        assert not os.path.exists(f"{hashes}.assoc")
+
+    def test_write_error_removes_partial_copy(self, main_module, tmp_path):
+        def partial_write(hash_type, src, dest):
+            Path(dest).write_text("alice:alice::CO")
+            raise OSError("disk full")
+
+        with patch(
+            "hate_crack.main.association.write_account_file",
+            side_effect=partial_write,
+        ):
+            result, run, ui, _, hashes = _run(main_module, tmp_path)
+        assert result is False
+        run.assert_not_called()
+        assert any("Could not write" in e and "disk full" in e for e in ui.errors)
         assert not os.path.exists(f"{hashes}.assoc")
 
     def test_skipped_lines_are_reported(self, main_module, tmp_path):
