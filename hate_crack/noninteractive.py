@@ -15,7 +15,7 @@ interactive prompt still live, waiting on a stdin nobody is attached to.
 
 import os
 from typing import Any, Callable, NamedTuple
-from hate_crack import tokenmask
+from hate_crack import association, tokenmask
 from hate_crack.pipal_hints import pipal_hint_words
 from hate_crack.ui import get_ui
 
@@ -469,6 +469,41 @@ def _run_tokenmask(ctx: Any, args: Any) -> int:
 
 
 @_validated
+def _run_association(ctx: Any, args: Any) -> int:
+    if not association.supports_association(ctx.hcatBin):
+        raise _BadInput(
+            "this hashcat build has no account-aware association attack (-a 9 "
+            "without a wordlist); it needs a hashcat built from master after "
+            "2026-09-12"
+        )
+    hash_type = str(ctx.hcatHashType)
+    if association.association_kind(hash_type) is None:
+        raise _BadInput(association.refusal_reason(hash_type))
+    phases = tuple(p.strip() for p in args.phases.split(",") if p.strip())
+    rule_file = None
+    if args.rule_file:
+        in_rules_dir = os.path.join(ctx.rulesDirectory, args.rule_file)
+        rule_file = (
+            in_rules_dir
+            if os.path.isfile(in_rules_dir)
+            else _existing_file(ctx, args.rule_file, "rule file")
+        )
+    rule_max = (
+        _positive_int(args.rule_max, "--rule-max")
+        if args.rule_max is not None
+        else None
+    )
+    try:
+        association.build_settings(phases, rule_file, rule_max)
+    except ValueError as exc:
+        raise _BadInput(str(exc)) from None
+    launched = ctx.hcatAssociation(
+        *_target(ctx), phases=phases, rule_file=rule_file, rule_max=rule_max
+    )
+    return 1 if launched is False else 0
+
+
+@_validated
 def _run_ngram(ctx: Any, args: Any) -> int:
     corpus = _existing_file(ctx, args.corpus, "corpus")
     ctx.hcatNgramX(
@@ -757,6 +792,29 @@ def _adhocmask_args(p) -> None:
         default="",
         dest="increment_max",
         help="Enable mask increment stopping at this length",
+    )
+
+
+def _association_args(p) -> None:
+    p.add_argument(
+        "--phases",
+        default="words,rules",
+        help="Comma-separated phases: words, rules, pcfg (pcfg never ends). "
+        "Default: words,rules",
+    )
+    p.add_argument(
+        "--rule",
+        default=None,
+        dest="rule_file",
+        help="Rule file for the rules phase: a name in the rules directory or a "
+        "path. Default: hashcat's rules/rockyou-30000.rule",
+    )
+    p.add_argument(
+        "--rule-max",
+        type=int,
+        default=None,
+        dest="rule_max",
+        help="How many rules of the rule file to use (hashcat default 1000)",
     )
 
 
@@ -1139,6 +1197,12 @@ ATTACK_SPECS: tuple[AttackSpec, ...] = (
         "Token mask attack (hashcat -a 13)",
         _tokenmask_args,
         _run_tokenmask,
+    ),
+    AttackSpec(
+        "association",
+        "Association attack (hashcat -a 9, candidates from each hash's account name)",
+        _association_args,
+        _run_association,
     ),
     AttackSpec(
         "ngram",

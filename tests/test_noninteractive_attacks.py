@@ -64,6 +64,7 @@ def test_issue_340_attacks_are_all_present():
         "permute",
         "adhocmask",
         "tokenmask",
+        "association",
         "ngram",
         "combipow",
         "spoonman",
@@ -1615,3 +1616,99 @@ def test_fingerprint_rejects_negative_max_runtime(tmp_path):
     args = _parse(["fingerprint", ctx.hcatHashFile, "1000", "--max-runtime", "-1"])
     assert ni.run_noninteractive(ctx, args) == 1
     assert ctx.calls == []
+
+
+# --------------------------------------------------------------------------
+# association (hashcat -a 9)
+# --------------------------------------------------------------------------
+
+
+def _association_ctx(
+    tmp_path, monkeypatch, supported=True, result=True, hash_type="5600"
+):
+    from hate_crack import association
+
+    ctx = _spy_ctx(tmp_path, hcatBin="hashcat")
+    ctx.hcatHashType = hash_type
+    ctx.hcatAssociation = lambda *a, **k: (
+        ctx.calls.append(("hcatAssociation", a, k)) or result
+    )
+    monkeypatch.setattr(association, "supports_association", lambda b: supported)
+    return ctx
+
+
+def test_association_defaults(tmp_path, monkeypatch):
+    ctx = _association_ctx(tmp_path, monkeypatch)
+    args = _parse(["association", ctx.hcatHashFile, "5600"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    name, _a, kwargs = ctx.calls[0]
+    assert name == "hcatAssociation"
+    assert kwargs == {"phases": ("words", "rules"), "rule_file": None, "rule_max": None}
+
+
+def test_association_rule_name_resolves_in_rules_directory(tmp_path, monkeypatch):
+    ctx = _association_ctx(tmp_path, monkeypatch)
+    rule = os.path.join(ctx.rulesDirectory, "x.rule")
+    with open(rule, "w") as fh:
+        fh.write(":\n")
+    args = _parse(
+        [
+            "association",
+            ctx.hcatHashFile,
+            "5600",
+            "--rule",
+            "x.rule",
+            "--rule-max",
+            "50",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    kwargs = ctx.calls[0][2]
+    assert kwargs["rule_file"] == rule
+    assert kwargs["rule_max"] == 50
+
+
+def test_association_refuses_ntlm(tmp_path, monkeypatch, capsys):
+    ctx = _association_ctx(tmp_path, monkeypatch, hash_type="1000")
+    args = _parse(["association", ctx.hcatHashFile, "1000"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "unsalted" in capsys.readouterr().out
+
+
+def test_association_refuses_unsupported_hashcat(tmp_path, monkeypatch, capsys):
+    ctx = _association_ctx(tmp_path, monkeypatch, supported=False)
+    args = _parse(["association", ctx.hcatHashFile, "5600"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "2026-09-12" in capsys.readouterr().out
+
+
+def test_association_rejects_rule_without_rules_phase(tmp_path, monkeypatch, capsys):
+    ctx = _association_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "association",
+            ctx.hcatHashFile,
+            "5600",
+            "--phases",
+            "words",
+            "--rule-max",
+            "5",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "rules phase" in capsys.readouterr().out
+
+
+def test_association_missing_rule_file(tmp_path, monkeypatch, capsys):
+    ctx = _association_ctx(tmp_path, monkeypatch)
+    args = _parse(["association", ctx.hcatHashFile, "5600", "--rule", "nope.rule"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "nope.rule" in capsys.readouterr().out
+
+
+def test_association_refusal_returns_1(tmp_path, monkeypatch):
+    ctx = _association_ctx(tmp_path, monkeypatch, result=False)
+    args = _parse(["association", ctx.hcatHashFile, "5600"])
+    assert ni.run_noninteractive(ctx, args) == 1
