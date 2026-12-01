@@ -75,6 +75,7 @@ from hate_crack import config_schema as _config_schema  # noqa: E402
 from hate_crack import pcfg_native  # noqa: E402
 from hate_crack import prince_native  # noqa: E402
 from hate_crack import tokenmask  # noqa: E402
+from hate_crack import association  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
 from hate_crack import session_log as _session_log  # noqa: E402
 from hate_crack import eta_probe  # noqa: E402
@@ -2032,7 +2033,10 @@ def _run_coverage_command(args) -> int:
     return 2
 
 
-_BRAIN_REFUSED_ATTACK_MODES = frozenset({6, 7})
+# 6 and 7: refused by hashcat 7.1.2 ("Invalid attack mode (-a) value specified
+# in brain-client mode."). 9: refused by hashcat 8 ("--brain-client cannot be
+# used with attack mode 9.", exit 254).
+_BRAIN_REFUSED_ATTACK_MODES = frozenset({6, 7, 9})
 
 # Attack modes whose keyspace hashcat cannot compute up front (PRINCE, -a 10).
 # hashcat cannot reserve brain positions for them: with
@@ -7159,6 +7163,90 @@ def hcatTokenMask(
     cmd.extend(shlex.split(hcatTuning))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Token Mask", hash_file=hcatHashFile)
+    return True
+
+
+def hcatAssociation(
+    hcatHashType,
+    hcatHashFile,
+    phases=association.DEFAULT_PHASES,
+    rule_file=None,
+    rule_max=None,
+):
+    """Run hashcat's account-aware association attack (``-a 9``).
+
+    Each hash is attacked only with candidates hashcat builds from its own
+    account name. NetNTLM and Kerberos hashes carry the name inside the hash,
+    where hashcat's splitter does not look, so a ``<hash file>.assoc`` copy
+    with ``user:`` prefixed is written, attacked, and removed. hashcat turns
+    the potfile off for ``-a 9``, so cracks land in ``<hash file>.out`` only.
+    No coverage: the candidates come from the hash file, not a fixed keyspace.
+
+    Returns True when hashcat was launched, False when the run was refused.
+    """
+    hash_type = str(hcatHashType)
+    if not association.supports_association(hcatBin):
+        get_ui().error(
+            "[!] The configured hashcat build has no account-aware association "
+            "attack (-a 9 without a wordlist). Use a hashcat built from master "
+            "after 2026-09-12."
+        )
+        return False
+    kind = association.association_kind(hash_type)
+    if kind is None:
+        get_ui().error(f"[!] {association.refusal_reason(hash_type)}")
+        return False
+    try:
+        settings = association.build_settings(phases, rule_file, rule_max)
+    except ValueError as exc:
+        get_ui().error(f"[!] {exc}")
+        return False
+
+    target = hcatHashFile
+    temp_path = None
+    if kind == "extract":
+        temp_path = f"{hcatHashFile}.assoc"
+        written, skipped = association.write_account_file(
+            hash_type, hcatHashFile, temp_path
+        )
+        if skipped:
+            get_ui().warn(
+                f"[!] {skipped} hash(es) carry no username and are left out of "
+                "the association attack."
+            )
+        if not written:
+            with contextlib.suppress(OSError):
+                os.unlink(temp_path)
+            get_ui().error("[!] No hash in the file carries a username to attack.")
+            return False
+        target = temp_path
+
+    cmd = [
+        hcatBin,
+        "-m",
+        hash_type,
+        target,
+        "--session",
+        generate_session_id(hcatHashFile, "Association"),
+        "-o",
+        f"{hcatHashFile}.out",
+        "-a",
+        "9",
+        *settings,
+    ]
+    cmd.extend(shlex.split(hcatTuning))
+    # hashcat refuses --potfile-path with -a 9 (exit 254).
+    _append_potfile_arg(cmd, use_potfile_path=False)
+    get_ui().say(
+        "[*] hashcat keeps the potfile off for -a 9; cracks are written to "
+        f"{hcatHashFile}.out only."
+    )
+    try:
+        _run_hcat_cmd(cmd, attack_name="Association", hash_file=hcatHashFile)
+    finally:
+        if temp_path is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(temp_path)
     return True
 
 
