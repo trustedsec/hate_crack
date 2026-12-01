@@ -284,6 +284,11 @@ hate_crack adhocmask hashes.txt 1000 --mask '?a?a?a?a' --increment
 hate_crack tokenmask hashes.txt 1000 --mask '?1?1?1?d' -1 cyrillic
 hate_crack tokenmask hashes.txt 1000 --mask '?1?1?1?d' -1 german --ascii 1
 
+# Association: each hash tried only with words from its own account name.
+# Salted modes only (NetNTLM 5500/5600, Kerberos, WPA 22000); NTLM is refused.
+hate_crack association hashes.txt 5600
+hate_crack association hashes.txt 13100 --phases words,rules --rule best66.rule --rule-max 500
+
 # N-gram candidates from a corpus
 hate_crack ngram hashes.txt 1000 --corpus corpus.txt --group-size 3
 
@@ -1368,6 +1373,7 @@ All tests use mocked API calls, so they can run without connectivity to a Hashvi
   (25) Smart Mask Attack
   (26) PCFG Hints
   (27) Token Mask Attack
+  (28) Association Attack
 
   (80) Wordlist Tools
   (81) Rule File Tools
@@ -1698,6 +1704,17 @@ Menu option 27. Runs hashcat's token mask attack (`-a 13`), where a custom chars
 * No attack-coverage tracking, and hate_crack never adds `-O` to this attack. An `-O` in `hcatTuning` is passed through, though: depending on the hash mode hashcat then either refuses the run ("The device engine has no optimized kernel for this hash-mode. Run this without -O.") or lowers the maximum candidate length and skips longer token candidates without an error. Leave `-O` out of `hcatTuning` for this attack
 
 Non-interactively: `hate_crack tokenmask <hashfile> <hashtype> --mask M [-1 .. -8 TOKENSET] [--ascii N ...] [--increment] [--increment-min N] [--increment-max N]`. `-1` through `-8` take a tokenset name, a file, or an inline charset. `--ascii N` (repeatable) adds `a-z` and `A-Z` to slot `N`, which must hold a tokenset file. Either increment bound implies `--increment`. Exits 1 on bad input or a hashcat without mode 13.
+
+#### Association Attack
+Menu option 28. Runs hashcat's account-aware association attack (`-a 9` with no wordlist). hashcat splits each hash's account name into words (`j.smith` gives `smith`, `jsmith` and `j.smith`) and tries candidates built from them against that one hash only, so a list of 20,000 accounts is 20,000 small attacks rather than one large one.
+
+* Needs a hashcat built from master after 2026-09-12 (the `phases` setting); the menu and the `association` subcommand refuse, with a message, when `hashcat --help` lacks the hash-file-only `-a 9` usage line
+* Salted modes only, because hashcat pairs a candidate with one hash through its salt. NetNTLMv1/v2 (5500, 5600) and the Kerberos modes (7500, 13100, 18200, 19600, 19700, 19800, 19900, 32100, 32200, 35300, 35400, 38500, 38600, 39000-39400) carry the username inside the hash, where hashcat does not look, so hate_crack writes `<hash file>.assoc` with `user:` in front of each line, attacks it, and deletes it. Lines with no username (an empty NetNTLMv1 user, the user-less Kerberos forms) are left out and counted. WPA (22000) supplies its own hints (network name and MACs) and runs on the hash file as is. NTLM (1000) and other unsalted modes are refused
+* Phases: `words` (the account's words as they stand), `rules` (the words through `rules/rockyou-30000.rule`, first 1000 rules, or a rule file and count you choose), and `pcfg` (a grammar around the words; it never ends, so stop it with ctrl-C). The default is `words,rules`
+* hashcat turns the potfile off for `-a 9`, so cracks go only to `<hash file>.out`, and the hashcat brain is never added to this attack (hashcat refuses it)
+* No attack-coverage tracking: the candidates come from the hash file, not from a wordlist or mask
+
+Non-interactively: `hate_crack association <hashfile> <hashtype> [--phases words,rules,pcfg] [--rule FILE] [--rule-max N]`. `--rule` takes a name in the rules directory or a path, and with `--rule-max` needs the rules phase. Exits 1 on an unsupported mode, a hashcat without the account-aware form, or bad input.
 
 #### PRINCE-LING Attack
 Uses pcfg_cracker's `prince_ling.py` to derive an optimized PRINCE base wordlist from a trained grammar, then hands it to the existing PRINCE attack. PRINCE-LING picks base words the grammar says are actually productive, so the PRINCE combination space is far less wasteful than pointing PRINCE at a generic wordlist.
