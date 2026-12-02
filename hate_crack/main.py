@@ -6792,8 +6792,21 @@ def _run_mask_hybrid_combinator(
     if not lines:
         get_ui().warn(f"[!] {label}: no usable separators configured.")
         return
-    hcmask_path = f"{hcatHashFile}.{slug}.hcmask"
-    mask_hybrid.write_hcmask(lines, hcmask_path)
+    hcmask_path = None
+    try:
+        fd, hcmask_path = tempfile.mkstemp(
+            prefix=f"{os.path.basename(hcatHashFile)}.",
+            suffix=f".{slug}.hcmask",
+            dir=os.path.dirname(os.path.abspath(hcatHashFile)),
+        )
+        os.close(fd)
+        mask_hybrid.write_hcmask(lines, hcmask_path)
+    except OSError as exc:
+        if hcmask_path:
+            with contextlib.suppress(OSError):
+                os.unlink(hcmask_path)
+        get_ui().error(f"[!] {label}: could not write the mask file: {exc}")
+        return
     try:
         cmd = [
             hcatBin,
@@ -6813,6 +6826,7 @@ def _run_mask_hybrid_combinator(
         if _should_use_optimized_kernel(opt_attack):
             _insert_optimized_flag(cmd)
         cmd.extend(shlex.split(hcatTuning))
+        cmd.extend(_bypass_eta_args(cmd))
         _append_potfile_arg(cmd)
         _run_hcat_cmd(
             cmd,
