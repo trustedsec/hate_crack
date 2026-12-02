@@ -794,3 +794,95 @@ def test_expanded_fingerprint_candidates_still_reach_hybrid(main_module, env):
 
     assert runner.call_count == 16
     assert {wordlist for _, _, wordlist in _passes(runner)} == {str(expanded)}
+
+
+class TestRules:
+    @staticmethod
+    def _rule(env, name="x.rule", text="c\n"):
+        path = env["tmp"] / name
+        path.write_text(text)
+        return str(path)
+
+    @staticmethod
+    def _go(main_module, env, rule, supported=True):
+        with (
+            _patched(main_module, env["tmp"]),
+            patch(
+                "hate_crack.main.mask_rules.supports_mask_rules",
+                return_value=supported,
+            ),
+            patch.object(main_module, "_run_hcat_cmd") as runner,
+        ):
+            main_module.hcatHybrid(
+                "1000", env["hashes"], [env["wordlist"]], rule_file=rule
+            )
+        return runner
+
+    def test_every_pass_carries_the_rule_file(self, main_module, env):
+        rule = self._rule(env)
+        runner = self._go(main_module, env, rule)
+        assert runner.call_count == 16
+        for call in runner.call_args_list:
+            cmd = call[0][0]
+            assert cmd[cmd.index("-r") + 1] == rule
+            assert "--debug-mode" not in cmd
+
+    def test_the_rule_set_joins_every_variant(self, main_module, env):
+        rule = self._rule(env)
+        runner = self._go(main_module, env, rule)
+        key = ac.rules_identity((rule,))
+        for call in runner.call_args_list:
+            variant = call.kwargs["coverage"].variant
+            assert variant.startswith("hybrid:a")
+            assert variant.endswith(f"|{key}")
+
+    def test_unsupported_build_drops_the_rule_and_says_so(
+        self, main_module, env, capsys
+    ):
+        rule = self._rule(env)
+        runner = self._go(main_module, env, rule, supported=False)
+        for call in runner.call_args_list:
+            assert "-r" not in call[0][0]
+            assert "|rules=" not in call.kwargs["coverage"].variant
+        assert "rule" in capsys.readouterr().out.lower()
+
+    def test_unidentifiable_rule_file_runs_without_coverage(self, main_module, env):
+        rule = self._rule(env, text="# only a comment\n")
+        runner = self._go(main_module, env, rule)
+        for call in runner.call_args_list:
+            assert "-r" in call[0][0]
+            assert call.kwargs["coverage"] is None
+
+    def test_no_rule_keeps_todays_key(self, main_module, env):
+        spec = main_module._hybrid_coverage(env["hashes"], env["wordlist"], "6", "?1?1")
+        assert spec.variant == "hybrid:a6"
+
+    def test_same_rules_repeat_is_covered_other_rules_are_not(
+        self, main_module, env, store
+    ):
+        rule_a = self._rule(env, "a.rule", "c\n")
+        rule_b = self._rule(env, "b.rule", "u\n")
+        spec_a = main_module._hybrid_coverage(
+            env["hashes"],
+            env["wordlist"],
+            "6",
+            "?1?1",
+            "?s?d",
+            rules_key=ac.rules_identity((rule_a,)),
+        )
+        _run_and_record(spec_a)
+        assert ac.plan_run(spec_a).skip
+
+        spec_b = main_module._hybrid_coverage(
+            env["hashes"],
+            env["wordlist"],
+            "6",
+            "?1?1",
+            "?s?d",
+            rules_key=ac.rules_identity((rule_b,)),
+        )
+        assert not ac.plan_run(spec_b).skip
+        plain = main_module._hybrid_coverage(
+            env["hashes"], env["wordlist"], "6", "?1?1", "?s?d"
+        )
+        assert not ac.plan_run(plain).skip

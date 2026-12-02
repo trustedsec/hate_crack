@@ -13,6 +13,12 @@ from unittest.mock import MagicMock, patch
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAIN_PY = os.path.join(REPO_ROOT, "hate_crack", "main.py")
 
+# Rule runs in mask and hybrid attacks deliberately write no rule-debug log:
+# hashcat before 3a475696 (2026-11-27) credited the wrong wordlist in
+# hybrid-with-rules debug logs, and the Rosetta attack mines those logs.
+# These attacks never took rules before, so no existing log is lost.
+_NO_DEBUG_LOG_RULE_ATTACKS = frozenset({"_run_hybrid_pass"})
+
 
 def _top_level_functions():
     with open(MAIN_PY) as f:
@@ -32,11 +38,21 @@ def test_rule_using_attacks_write_the_debug_log():
             continue  # not a hashcat invocation
         if '"-r"' not in body:
             continue  # not a rule-based attack
+        if name in _NO_DEBUG_LOG_RULE_ATTACKS:
+            continue
         if "_add_debug_mode_for_rules" not in body:
             offenders.append(name)
     assert offenders == [], (
         f"rule-based attacks missing _add_debug_mode_for_rules: {offenders}"
     )
+
+
+def test_debug_log_exemptions_name_live_rule_attacks():
+    """A stale exemption must fail here, not silently widen the guard above."""
+    bodies = dict(_top_level_functions())
+    for name in _NO_DEBUG_LOG_RULE_ATTACKS:
+        assert name in bodies, f"exempt function {name} no longer exists"
+        assert '"-r"' in bodies[name], f"exempt function {name} takes no rules"
 
 
 def test_generate_rules_passes_debug_file_to_hashcat(hc_module, tmp_path):

@@ -75,6 +75,7 @@ from hate_crack import config_schema as _config_schema  # noqa: E402
 from hate_crack import pcfg_native  # noqa: E402
 from hate_crack import prince_native  # noqa: E402
 from hate_crack import tokenmask  # noqa: E402
+from hate_crack import mask_rules  # noqa: E402
 from hate_crack import mask_hybrid  # noqa: E402
 from hate_crack import association  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
@@ -5824,7 +5825,7 @@ def _hybrid_passes(wordlists):
                     yield wordlist, mode, slot * length, charset
 
 
-def _hybrid_coverage(hash_file, wordlist, mode, mask, charset=""):
+def _hybrid_coverage(hash_file, wordlist, mode, mask, charset="", rules_key=""):
     """Build the coverage spec for one hcatHybrid pass.
 
     A ``?1`` mask is recorded in hcmask inline form (``?s?d,?1?1``) rather than
@@ -5842,17 +5843,31 @@ def _hybrid_coverage(hash_file, wordlist, mode, mask, charset=""):
     The runtime cap deliberately stays out of the key. A pass that completes
     covered its whole declared keyspace whatever cap it ran under, and one that
     did not complete is never recorded at all.
+
+    ``rules_key`` (from ``attack_coverage.rules_identity``) is appended to the
+    variant when the pass applies a rule file. hashcat applies the rules to
+    the word before joining the mask, so the rule set changes every
+    candidate and must be part of the key; with it fixed, each mask stays an
+    independent unit.
     """
     return _coverage.CoverageSpec(
         hash_file=hash_file,
         wordlists=(wordlist,),
         masks=(f"{charset},{mask}" if charset else mask,),
-        variant=f"hybrid:a{mode}",
+        variant=f"hybrid:a{mode}" + (f"|{rules_key}" if rules_key else ""),
     )
 
 
 def _run_hybrid_pass(
-    hcatHashType, hcatHashFile, wordlist, mode, mask, charset="", runtime=0
+    hcatHashType,
+    hcatHashFile,
+    wordlist,
+    mode,
+    mask,
+    charset="",
+    runtime=0,
+    rule_file=None,
+    rules_key="",
 ):
     """Assemble and run one hybrid pass, appending or prepending *mask*."""
     positional = [wordlist, mask] if mode == "6" else [mask, wordlist]
@@ -5873,6 +5888,8 @@ def _run_hybrid_pass(
         cmd.extend(["-1", charset])
     if runtime:
         cmd.extend(["--runtime", str(runtime)])
+    if rule_file:
+        cmd.extend(["-r", rule_file])
     cmd.extend(positional)
     if _should_use_optimized_kernel("hcatHybrid"):
         _insert_optimized_flag(cmd)
@@ -5884,11 +5901,17 @@ def _run_hybrid_pass(
         attack_name="Hybrid",
         hash_file=hcatHashFile,
         reraise_interrupt=True,
-        coverage=_hybrid_coverage(hcatHashFile, wordlist, mode, mask, charset),
+        coverage=(
+            None
+            if rule_file and not rules_key
+            else _hybrid_coverage(
+                hcatHashFile, wordlist, mode, mask, charset, rules_key=rules_key
+            )
+        ),
     )
 
 
-def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None):
+def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None, rule_file=None):
     global hcatHybridCount
     global hcatProcess
 
@@ -5968,6 +5991,19 @@ def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None):
     # single wordlist. Each pass instead gets whatever is left, which is what
     # makes hcatHybridMaxRuntime the time the attack takes rather than the time
     # one arbitrary pass takes.
+    rules_key = ""
+    if rule_file:
+        if not mask_rules.supports_mask_rules(hcatBin):
+            get_ui().warn(
+                "[!] This hashcat build cannot apply rules in hybrid attacks "
+                "(needs master after 2026-09-20); running without the rule file."
+            )
+            rule_file = None
+        else:
+            # None (unreadable or empty rule file) leaves rules_key empty,
+            # which _run_hybrid_pass reads as "no coverage for this run".
+            rules_key = _coverage.rules_identity((rule_file,)) or ""
+
     deadline = None
     if hcatHybridMaxRuntime > 0:
         deadline = time.monotonic() + hcatHybridMaxRuntime
@@ -5999,6 +6035,8 @@ def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None):
                 mask,
                 charset=charset,
                 runtime=runtime,
+                rule_file=rule_file,
+                rules_key=rules_key,
             )
     except KeyboardInterrupt:
         # One ctrl-C abandons the whole attack, not just the current pass.
