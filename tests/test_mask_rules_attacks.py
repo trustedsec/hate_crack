@@ -1,5 +1,6 @@
 """Rules in Corporate Masks and the Rosetta mask attack (item 13)."""
 
+import os
 from unittest.mock import patch
 
 import pytest
@@ -179,6 +180,26 @@ class TestPromptMaskRuleFile:
         ctx.hcatHybrid.assert_called_once_with(
             "1000", "/tmp/h.txt", ["/wl/r.txt"], rule_file=str(tmp_path / "x.rule")
         )
+
+    def test_cwd_relative_rule_resolves_against_cwd(self, tmp_path, monkeypatch):
+        # The completer offers ./ and ../ paths; those mean the cwd, not the
+        # rules directory.
+        work = tmp_path / "work"
+        work.mkdir()
+        (work / "y.rule").write_text("c\n")
+        monkeypatch.chdir(work)
+        ctx, ui = _drive(attacks.hybrid_crack, tmp_path, ["", "./y.rule"])
+        kwargs = ctx.hcatHybrid.call_args.kwargs
+        assert os.path.samefile(kwargs["rule_file"], work / "y.rule")
+        assert not ui.warned
+
+    def test_rules_directory_wins_over_cwd(self, tmp_path, monkeypatch):
+        work = tmp_path / "work"
+        work.mkdir()
+        (work / "x.rule").write_text("l\n")
+        monkeypatch.chdir(work)
+        ctx, _ = _drive(attacks.hybrid_crack, tmp_path, ["", "x.rule"])
+        assert ctx.hcatHybrid.call_args.kwargs["rule_file"] == str(tmp_path / "x.rule")
 
     def test_missing_rule_warns_and_runs_without(self, tmp_path):
         ctx, ui = _drive(attacks.hybrid_crack, tmp_path, ["", "nope.rule"])

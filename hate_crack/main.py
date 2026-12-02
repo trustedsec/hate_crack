@@ -5988,12 +5988,6 @@ def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None, rule_file=None):
         get_ui().warn("[!] No valid wordlists found. Aborting hybrid attack.")
         return
 
-    # One deadline for the whole attack, not one per pass. hashcat's --runtime
-    # bounds a single invocation, so handing every pass the configured value
-    # would multiply the cap by the number of passes -- sixteen of them for a
-    # single wordlist. Each pass instead gets whatever is left, which is what
-    # makes hcatHybridMaxRuntime the time the attack takes rather than the time
-    # one arbitrary pass takes.
     rules_key = ""
     if rule_file:
         if not mask_rules.supports_mask_rules(hcatBin):
@@ -6007,6 +6001,12 @@ def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None, rule_file=None):
             # which _run_hybrid_pass reads as "no coverage for this run".
             rules_key = _coverage.rules_identity((rule_file,)) or ""
 
+    # One deadline for the whole attack, not one per pass. hashcat's --runtime
+    # bounds a single invocation, so handing every pass the configured value
+    # would multiply the cap by the number of passes -- sixteen of them for a
+    # single wordlist. Each pass instead gets whatever is left, which is what
+    # makes hcatHybridMaxRuntime the time the attack takes rather than the time
+    # one arbitrary pass takes.
     deadline = None
     if hcatHybridMaxRuntime > 0:
         deadline = time.monotonic() + hcatHybridMaxRuntime
@@ -7113,8 +7113,10 @@ def _mask_rule_args(rule_file, attack):
 
     Returns ``(rule_file, rules_key)``. ``rule_file`` is None when none was
     given or this hashcat cannot apply rules outside ``-a 0`` (which is said
-    once). ``rules_key`` is the coverage-variant fragment, or None when the
-    rule file cannot be identified: the caller then passes no coverage spec.
+    once). ``rules_key`` has three values: ``""`` when no rule is in use
+    (callers keep today's coverage key), ``None`` when a rule file was given
+    but cannot be identified (callers pass no coverage spec), and otherwise
+    the coverage-variant fragment.
     """
     if not rule_file:
         return None, ""

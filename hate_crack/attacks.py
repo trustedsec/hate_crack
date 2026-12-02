@@ -2203,11 +2203,14 @@ def _prompt_mask_rule_file(ctx: Any) -> str | None:
     if not raw:
         return None
     expanded = os.path.expanduser(raw)
-    path = (
-        expanded
-        if os.path.isabs(expanded)
-        else os.path.join(ctx.rulesDirectory, expanded)
-    )
+    if os.path.isabs(expanded):
+        path = expanded
+    else:
+        # A bare name lives in the rules directory; the completer also offers
+        # ./ and ../ paths, which mean the current directory.
+        path = os.path.join(ctx.rulesDirectory, expanded)
+        if not os.path.isfile(path):
+            path = expanded
     if not os.path.isfile(path):
         get_ui().warn(f"[!] Rule file not found: {raw}; running without rules.")
         return None
