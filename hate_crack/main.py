@@ -75,6 +75,7 @@ from hate_crack import config_schema as _config_schema  # noqa: E402
 from hate_crack import pcfg_native  # noqa: E402
 from hate_crack import prince_native  # noqa: E402
 from hate_crack import tokenmask  # noqa: E402
+from hate_crack import mask_hybrid  # noqa: E402
 from hate_crack import association  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
 from hate_crack import session_log as _session_log  # noqa: E402
@@ -6778,8 +6779,70 @@ def hcatOllamaPatterns(hcatHashType, hcatHashFile, source_path):
 
 
 # Middle fast Combinator Attack
+def _run_mask_hybrid_combinator(
+    hcatHashType, hcatHashFile, lines, base_list, label, opt_attack, slug
+):
+    """Run a separator combinator as one ``-a 12`` over an ``.hcmask``.
+
+    Each line is ``?w<separator>?q`` (or the right/both form), so the coverage store
+    keys every separator and position separately: a later run with one more
+    separator in config.json runs only that one. ``?q`` reads the same base
+    list as ``?w``, which ``SAME_WORDLIST_VARIANT`` records.
+    """
+    if not lines:
+        get_ui().warn(f"[!] {label}: no usable separators configured.")
+        return
+    hcmask_path = f"{hcatHashFile}.{slug}.hcmask"
+    mask_hybrid.write_hcmask(lines, hcmask_path)
+    try:
+        cmd = [
+            hcatBin,
+            "-m",
+            hcatHashType,
+            hcatHashFile,
+            "--session",
+            generate_session_id(hcatHashFile, label),
+            "-o",
+            f"{hcatHashFile}.out",
+            "-a",
+            "12",
+            hcmask_path,
+            base_list,
+            base_list,
+        ]
+        if _should_use_optimized_kernel(opt_attack):
+            _insert_optimized_flag(cmd)
+        cmd.extend(shlex.split(hcatTuning))
+        _append_potfile_arg(cmd)
+        _run_hcat_cmd(
+            cmd,
+            attack_name=label,
+            hash_file=hcatHashFile,
+            coverage=_coverage.CoverageSpec(
+                hash_file=hcatHashFile,
+                wordlists=(base_list,),
+                mask_files=(hcmask_path,),
+                variant=mask_hybrid.SAME_WORDLIST_VARIANT,
+            ),
+        )
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(hcmask_path)
+
+
 def hcatMiddleCombinator(hcatHashType, hcatHashFile):
     global hcatProcess
+    if mask_hybrid.supports_mask_hybrid(hcatBin):
+        _run_mask_hybrid_combinator(
+            hcatHashType,
+            hcatHashFile,
+            mask_hybrid.middle_lines(hcatMiddleCombinatorMasks),
+            hcatMiddleBaseList,
+            "Middle Combinator",
+            "hcatMiddleCombinator",
+            "middle",
+        )
+        return
     masks = hcatMiddleCombinatorMasks
     # Added support for multiple character masks
     new_masks = []
@@ -6828,6 +6891,17 @@ def hcatMiddleCombinator(hcatHashType, hcatHashFile):
 # Middle thorough Combinator Attack
 def hcatThoroughCombinator(hcatHashType, hcatHashFile):
     global hcatProcess
+    if mask_hybrid.supports_mask_hybrid(hcatBin):
+        _run_mask_hybrid_combinator(
+            hcatHashType,
+            hcatHashFile,
+            mask_hybrid.thorough_lines(hcatThoroughCombinatorMasks),
+            hcatThoroughBaseList,
+            "Thorough Combinator",
+            "hcatThoroughCombinator",
+            "thorough",
+        )
+        return
     masks = hcatThoroughCombinatorMasks
     # Added support for multiple character masks
     new_masks = []
