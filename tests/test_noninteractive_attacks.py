@@ -1712,3 +1712,54 @@ def test_association_refusal_returns_1(tmp_path, monkeypatch):
     ctx = _association_ctx(tmp_path, monkeypatch, result=False)
     args = _parse(["association", ctx.hcatHashFile, "5600"])
     assert ni.run_noninteractive(ctx, args) == 1
+
+
+# --------------------------------------------------------------------------
+# --rule on hybrid / corporate (rules outside -a 0)
+# --------------------------------------------------------------------------
+
+
+def _mask_rule_ctx(tmp_path, monkeypatch, supported=True):
+    from hate_crack import mask_rules
+
+    ctx = _spy_ctx(tmp_path, hcatBin="hashcat")
+    monkeypatch.setattr(mask_rules, "supports_mask_rules", lambda b: supported)
+    rule = os.path.join(ctx.rulesDirectory, "x.rule")
+    with open(rule, "w") as fh:
+        fh.write("c\n")
+    return ctx, rule
+
+
+def test_hybrid_rule(tmp_path, monkeypatch):
+    ctx, rule = _mask_rule_ctx(tmp_path, monkeypatch)
+    args = _parse(["hybrid", ctx.hcatHashFile, "1000", "--rule", "x.rule"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0] == (
+        "hcatHybrid",
+        ("1000", ctx.hcatHashFile),
+        {"wordlists": None, "rule_file": rule},
+    )
+
+
+def test_corporate_rule(tmp_path, monkeypatch):
+    ctx, rule = _mask_rule_ctx(tmp_path, monkeypatch)
+    args = _parse(["corporate", ctx.hcatHashFile, "1000", "--rule", "x.rule"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][2] == {"rule_file": rule}
+
+
+@pytest.mark.parametrize("command", ["hybrid", "corporate"])
+def test_rule_refused_without_support(tmp_path, monkeypatch, capsys, command):
+    ctx, _ = _mask_rule_ctx(tmp_path, monkeypatch, supported=False)
+    args = _parse([command, ctx.hcatHashFile, "1000", "--rule", "x.rule"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "2026-09-20" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", ["hybrid", "corporate"])
+def test_missing_rule_refused(tmp_path, monkeypatch, capsys, command):
+    ctx, _ = _mask_rule_ctx(tmp_path, monkeypatch)
+    args = _parse([command, ctx.hcatHashFile, "1000", "--rule", "nope.rule"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "nope.rule" in capsys.readouterr().out

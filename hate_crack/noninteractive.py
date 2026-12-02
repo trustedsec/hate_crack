@@ -15,7 +15,7 @@ interactive prompt still live, waiting on a stdin nobody is attached to.
 
 import os
 from typing import Any, Callable, NamedTuple
-from hate_crack import association, tokenmask
+from hate_crack import association, mask_rules, tokenmask
 from hate_crack.pipal_hints import pipal_hint_words
 from hate_crack.ui import get_ui
 
@@ -165,6 +165,21 @@ def _target(ctx: Any) -> tuple[Any, Any]:
     return ctx.hcatHashType, ctx.hcatHashFile
 
 
+def _mask_rule_file(ctx: Any, raw: str | None) -> str | None:
+    """Resolve ``--rule`` for a mask attack, or refuse it on an old hashcat."""
+    if not raw:
+        return None
+    if not mask_rules.supports_mask_rules(ctx.hcatBin):
+        raise _BadInput(
+            "this hashcat build cannot apply rules outside -a 0; --rule needs a "
+            "hashcat built from master after 2026-09-20"
+        )
+    in_rules_dir = os.path.join(ctx.rulesDirectory, raw)
+    if os.path.isfile(in_rules_dir):
+        return in_rules_dir
+    return _existing_file(ctx, raw, "rule file")
+
+
 # ---------------------------------------------------------------------------
 # Runners -- the original four
 # ---------------------------------------------------------------------------
@@ -269,40 +284,37 @@ def _run_smartmask(ctx: Any, args: Any) -> int:
     return 0
 
 
+@_validated
 def _run_corporate(ctx: Any, args: Any) -> int:
     # Passed only when set, so hcatCorporateMasks applies its own documented
     # defaults (and its own clamping to the 8-14 corporate range) rather than
     # this module duplicating those constants.
-    kwargs = {}
+    kwargs: dict[str, Any] = {}
     if args.min_len is not None:
         kwargs["minLen"] = args.min_len
     if args.max_len is not None:
         kwargs["maxLen"] = args.max_len
+    rule_file = _mask_rule_file(ctx, args.rule_file)
+    if rule_file:
+        kwargs["rule_file"] = rule_file
     ctx.hcatCorporateMasks(*_target(ctx), **kwargs)
     return 0
 
 
-def _wordlist_runner(func_name: str, minimum: int) -> Callable[[Any, Any], int]:
-    """Runner for an attack whose wordlists default to a configured list.
-
-    ``None`` is the sentinel both hcatCombination and hcatHybrid use for "fall
-    back to config", so an unset --wordlist must pass None rather than [].
-    """
-
-    @_validated
-    def _run(ctx: Any, args: Any) -> int:
-        if not args.wordlists:
-            wordlists = None
-        else:
-            if len(args.wordlists) < minimum:
-                raise _BadInput(
-                    f"--wordlist needs at least {minimum} entries for this attack"
-                )
-            wordlists = [_existing_file(ctx, w, "wordlist") for w in args.wordlists]
-        getattr(ctx, func_name)(*_target(ctx), wordlists=wordlists)
-        return 0
-
-    return _run
+@_validated
+def _run_hybrid(ctx: Any, args: Any) -> int:
+    """``wordlists=None`` is hcatHybrid's "use the configured list"."""
+    wordlists = (
+        [_existing_file(ctx, w, "wordlist") for w in args.wordlists]
+        if args.wordlists
+        else None
+    )
+    kwargs: dict[str, Any] = {"wordlists": wordlists}
+    rule_file = _mask_rule_file(ctx, args.rule_file)
+    if rule_file:
+        kwargs["rule_file"] = rule_file
+    ctx.hcatHybrid(*_target(ctx), **kwargs)
+    return 0
 
 
 @_validated
@@ -654,6 +666,21 @@ def _add_wordlists(p, subject: str) -> None:
     )
 
 
+def _add_mask_rule(p) -> None:
+    p.add_argument(
+        "--rule",
+        default=None,
+        dest="rule_file",
+        help="One rule file applied to every candidate (a name in the rules "
+        "directory or a path). Needs a hashcat that applies rules outside -a 0.",
+    )
+
+
+def _hybrid_args(p) -> None:
+    _add_wordlists(p, "hybrid attack")
+    _add_mask_rule(p)
+
+
 def _quick_args(p) -> None:
     p.add_argument("--wordlist", required=True, help="Path to wordlist file")
     _add_rules(p)
@@ -750,6 +777,7 @@ def _corporate_args(p) -> None:
         dest="max_len",
         help="Maximum mask length (clamped to the corporate 8-14 range)",
     )
+    _add_mask_rule(p)
 
 
 def _bandrel_args(p) -> None:
@@ -1151,8 +1179,8 @@ ATTACK_SPECS: tuple[AttackSpec, ...] = (
     AttackSpec(
         "hybrid",
         "Hybrid attack (wordlist + mask, hashcat modes 6 and 7)",
-        lambda p: _add_wordlists(p, "hybrid attack"),
-        _wordlist_runner("hcatHybrid", minimum=1),
+        _hybrid_args,
+        _run_hybrid,
     ),
     AttackSpec(
         "pathwell",
