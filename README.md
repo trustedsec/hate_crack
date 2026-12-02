@@ -1536,6 +1536,8 @@ wordlists/rockyou.txt + masks + worklists/rockyou.txt
 Where the masks are some of the most commonly used separator characters:
 2 4 <space> - _ , + . &
 
+On a hashcat with attack mode 12 (master after 2026-08-11), the whole separator list runs as one `-a 12` invocation over a temporary `<hash file>.middle.hcmask` of `?w<separator>?q` lines instead of one `-a 1 -j` run per separator. The candidates are identical. Each line is recorded in the attack-coverage store, so a rerun skips separators already tried against the same base list, and adding a separator to `hcatMiddleCombinatorMasks` runs only the new one. Older hashcat builds keep the per-separator loop, with no coverage.
+
 #### Thorough Combinator Attack
 https://jeffh.net/2018/04/26/combinator_methods/
 
@@ -1547,6 +1549,8 @@ https://jeffh.net/2018/04/26/combinator_methods/
   - End Combinator attack: rockyou.txt + rockyou.txt + ?s
   - Hybrid middle/end attack: rockyou.txt + ?n + rockyou.txt + ?n
   - Hybrid middle/end attack: rockyou.txt + ?s + rockyou.txt + ?s
+
+On a hashcat with attack mode 12, all four passes run as one `-a 12` invocation over a temporary `<hash file>.thorough.hcmask`: `?w?q`, then `?w<separator>?q`, `?w?q<separator>` and `?w<separator>?q<separator>` for every separator, in that order. Coverage is recorded per line, and the Middle Combinator's lines are the same keys, so separators Middle already ran over the same base list are skipped here. Older builds keep the `-a 1 -j/-k` loops.
 
 
 #### Bandrel Methodology
