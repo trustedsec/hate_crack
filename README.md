@@ -254,6 +254,9 @@ hate_crack combinator hashes.txt 1000 --wordlist first.txt second.txt
 hate_crack combinator hashes.txt 1000 --wordlist a.txt b.txt c.txt
 hate_crack combinator hashes.txt 1000 --wordlist a.txt b.txt --separator -
 hate_crack hybrid     hashes.txt 1000 --wordlist rockyou.txt
+# One rule file over every hybrid or corporate candidate (hashcat 8 only)
+hate_crack hybrid     hashes.txt 1000 --wordlist rockyou.txt --rule best66.rule
+hate_crack corporate  hashes.txt 1000 --min 8 --max 10 --rule best66.rule
 
 # Corporate masks, lengths 8-12 only
 hate_crack corporate hashes.txt 1000 --min 8 --max 12
@@ -1511,6 +1514,9 @@ https://hashcat.net/wiki/doku.php?id=hybrid_attack
   download leaves archives in the wordlists directory and hashcat would
   otherwise try to read them.
 
+* On a hashcat that applies rules outside `-a 0` (master after 2026-09-20), the menu asks for one optional rule file, and `hate_crack hybrid --rule FILE` takes one. hashcat applies the rules to the word before joining the mask (`password` + `c` + `?d` gives `Password1`). Coverage keys each pass by its mask *and* the rule file's content, so the same masks with the same rules are a repeat, while other rules, an edited rule file, or no rules are new ground. On older builds the prompt is not shown and `--rule` exits 1.
+* These rule runs write no `--debug-mode` log. hashcat before `3a475696` (2026-11-27) credited the wrong wordlist in hybrid-with-rules debug logs, and the Rosetta attack mines those logs.
+
 #### Pathwell Top 100 Mask Brute Force Crack
 Runs a brute force attack using the top 100 masks from KoreLogic:
 https://blog.korelogic.com/blog/2014/04/04/pathwell_topologies
@@ -1758,7 +1764,7 @@ The menu first asks how to rank rules — choices 1-3 below, plus a fourth, unre
 * Prompts for how many top rules to keep and how many top basewords. Both default to all — a blank answer keeps every winning rule the logs contain, and zero means the same thing. Enter a number to cap either. The keyspace is the product of the two and is printed before hashcat starts
 * Output is written beside the hash file in `<hash file>.rosetta/` as `basewords.txt` and `rules.rule`, alongside the other ephemeral wordlists, and the directory is removed on exit by the temp-file cleanup
 * Reading stops at 1,000,000 debug lines, since the analyzer needs the whole batch in memory at once. Truncation is reported on the console rather than assumed harmless — logs from a long run routinely exceed this, in which case the newest log is the one worth selecting
-* **LLM Mask Attack** (4) - a different mode entirely, and the only one that needs no debug logs. Prompts for a natural-language description of the passwords you expect (length, character patterns, symbols, etc.), sends it to the locally configured Ollama model, writes the returned masks to `<hash file>.hcmask`, and runs a `-a 3` hashcat mask attack against them
+* **LLM Mask Attack** (4) - a different mode entirely, and the only one that needs no debug logs. Prompts for a natural-language description of the passwords you expect (length, character patterns, symbols, etc.), sends it to the locally configured Ollama model, writes the returned masks to `<hash file>.hcmask`, and runs a `-a 3` hashcat mask attack against them. On a hashcat that applies rules in mask attacks, it also asks for one optional rule file to apply to every candidate.
 
 #### Corporate Masks Brute Force
 Statistical masks (8-14 characters) derived from analysis of 3.2M NTLM hashes cracked on real engagements. Powered by [Corporate_Masks](https://github.com/golem445/Corporate_Masks), these masks encode realistic password patterns from successful penetration tests.
@@ -1769,6 +1775,7 @@ Statistical masks (8-14 characters) derived from analysis of 3.2M NTLM hashes cr
 * Gracefully handles missing mask files (skips them) and absent submodule (prints warning and returns)
 * Supports optimized kernels (`-O` flag) for faster cracking
 * Ctrl-C during one length aborts remaining lengths
+* On a hashcat that applies rules in mask attacks (master after 2026-09-20), asks for one optional rule file (`--rule FILE` non-interactively), applied to every candidate of every mask. Coverage is still per mask line, keyed by the rule file's content as well, and these runs write no debug log
 
 #### Wordlist Tools (option 80)
 A submenu of wordlist preprocessing utilities using hashcat-utils binaries. All tools read from and write to files on disk. All file and directory path prompts support tab completion.
