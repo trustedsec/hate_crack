@@ -6,6 +6,7 @@ from typing import Any
 
 from hate_crack import notify as _notify
 from hate_crack import pcfg_native
+from hate_crack import mask_rules
 from hate_crack import tokenmask
 from hate_crack import association
 from hate_crack.pipal_hints import pipal_hint_words
@@ -631,7 +632,13 @@ def hybrid_crack(ctx: Any) -> None:
     get_ui().say(f"Hash type: {ctx.hcatHashType}")
     get_ui().say(f"Hash file: {ctx.hcatHashFile}")
 
-    ctx.hcatHybrid(ctx.hcatHashType, ctx.hcatHashFile, wordlists)
+    rule_file = _prompt_mask_rule_file(ctx)
+    if rule_file:
+        ctx.hcatHybrid(
+            ctx.hcatHashType, ctx.hcatHashFile, wordlists, rule_file=rule_file
+        )
+    else:
+        ctx.hcatHybrid(ctx.hcatHashType, ctx.hcatHashFile, wordlists)
 
 
 def pathwell_crack(ctx: Any) -> None:
@@ -684,8 +691,14 @@ def corporate_masks_crack(ctx: Any) -> None:
         "maximum", min_len, max(min_len, ctx.CORPORATE_MASK_DEFAULT_MAX_LEN)
     )
 
+    rule_file = _prompt_mask_rule_file(ctx)
     _notify.prompt_notify_for_attack("Corporate Masks")
-    ctx.hcatCorporateMasks(ctx.hcatHashType, ctx.hcatHashFile, min_len, max_len)
+    if rule_file:
+        ctx.hcatCorporateMasks(
+            ctx.hcatHashType, ctx.hcatHashFile, min_len, max_len, rule_file=rule_file
+        )
+    else:
+        ctx.hcatCorporateMasks(ctx.hcatHashType, ctx.hcatHashFile, min_len, max_len)
 
 
 def prince_attack(ctx: Any) -> None:
@@ -1054,8 +1067,14 @@ def rosetta_attack(ctx: Any) -> None:
         if not description:
             get_ui().warn("[!] Description cannot be empty.")
             return
+        rule_file = _prompt_mask_rule_file(ctx)
         _notify.prompt_notify_for_attack("Rosetta Mask")
-        ctx.hcatRosettaMask(ctx.hcatHashType, ctx.hcatHashFile, description)
+        if rule_file:
+            ctx.hcatRosettaMask(
+                ctx.hcatHashType, ctx.hcatHashFile, description, rule_file=rule_file
+            )
+        else:
+            ctx.hcatRosettaMask(ctx.hcatHashType, ctx.hcatHashFile, description)
         return
 
     get_ui().say("Mines hashcat --debug-mode 5 logs, which hate_crack writes for every")
@@ -2167,6 +2186,32 @@ def _rule_select_file(ctx: Any, prompt: str = "Rule file: ") -> str:
         return get_ui().ask(prompt).strip()
     finally:
         readline.set_completer(None)
+
+
+def _prompt_mask_rule_file(ctx: Any) -> str | None:
+    """Ask for an optional rule file to apply to every mask candidate.
+
+    Asked only when this hashcat applies rules outside ``-a 0``, so older
+    builds see exactly today's prompts. A bare name resolves against the
+    rules directory.
+    """
+    if not mask_rules.supports_mask_rules(ctx.hcatBin):
+        return None
+    raw = _rule_select_file(
+        ctx, "\nRule file to apply to every candidate (blank for none): "
+    )
+    if not raw:
+        return None
+    expanded = os.path.expanduser(raw)
+    path = (
+        expanded
+        if os.path.isabs(expanded)
+        else os.path.join(ctx.rulesDirectory, expanded)
+    )
+    if not os.path.isfile(path):
+        get_ui().warn(f"[!] Rule file not found: {raw}; running without rules.")
+        return None
+    return path
 
 
 def rule_cleanup_handler(ctx: Any) -> None:
