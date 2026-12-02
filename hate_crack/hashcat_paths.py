@@ -26,6 +26,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 from functools import lru_cache
 from typing import NamedTuple, Optional
 
@@ -75,9 +76,54 @@ def help_mentions(hcat_bin: str, pattern: str) -> bool:
         return False
 
 
+@lru_cache(maxsize=32)
+def stdout_probe(
+    hcat_bin: str,
+    args: tuple[str, ...],
+    expected: str,
+    rule: str | None = None,
+) -> bool:
+    """True when ``hashcat --stdout <args>`` prints exactly *expected*.
+
+    For capabilities ``--help`` does not mention, such as rules in mask
+    attacks. *rule*, when given, is written to a temporary rule file and
+    passed with ``-r``. The session, restore file, log and potfile are all
+    disabled, so the probe leaves nothing behind. Any failure to ask is False.
+    Cached per argument tuple; ``reset_help_cache()`` clears it.
+    """
+    try:
+        with tempfile.TemporaryDirectory(prefix="hate_crack_probe_") as tmp:
+            cmd = [
+                hcat_bin,
+                "--stdout",
+                "--potfile-disable",
+                "--restore-disable",
+                "--logfile-disable",
+                "--session",
+                "hate_crack_probe",
+            ]
+            if rule is not None:
+                rule_path = os.path.join(tmp, "probe.rule")
+                with open(rule_path, "w", encoding="utf-8") as fh:
+                    fh.write(f"{rule}\n")
+                cmd += ["-r", rule_path]
+            cmd += list(args)
+            proc = subprocess.run(  # nosec B603 - hcat_bin is the configured hashcat
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        return proc.returncode == 0 and (proc.stdout or "").strip() == expected
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+
+
 def reset_help_cache() -> None:
-    """Drop the memoized ``hashcat --help`` probes (used by tests)."""
+    """Drop the memoized ``--help`` and ``--stdout`` probes (used by tests)."""
     help_mentions.cache_clear()
+    stdout_probe.cache_clear()
 
 
 def hashcat_major_version(hcat_bin: str = "hashcat") -> Optional[int]:

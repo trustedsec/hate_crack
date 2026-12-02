@@ -7,6 +7,8 @@ the real potfile sat in the new location.
 """
 
 import os
+import subprocess
+from unittest.mock import patch
 
 import pytest
 
@@ -416,3 +418,85 @@ def test_help_mentions_false_on_bad_pattern(_help_cache):
 
     with patch("hate_crack.hashcat_paths.subprocess.run", return_value=_help("x")):
         assert hashcat_paths.help_mentions("hc", "(") is False
+
+
+# --- stdout_probe ---------------------------------------------------------
+
+
+def _stdout_completed(stdout, returncode=0):
+    return subprocess.CompletedProcess(
+        args=[], returncode=returncode, stdout=stdout, stderr=""
+    )
+
+
+def test_stdout_probe_true_on_expected_output():
+    hashcat_paths.reset_help_cache()
+    with patch(
+        "hate_crack.hashcat_paths.subprocess.run",
+        return_value=_stdout_completed("AB\n"),
+    ) as run:
+        assert hashcat_paths.stdout_probe("hc1", ("-a", "3", "ab"), "AB", "u") is True
+    cmd = run.call_args.args[0]
+    assert cmd[:2] == ["hc1", "--stdout"]
+    assert cmd[-3:] == ["-a", "3", "ab"]
+    for flag in ("--potfile-disable", "--restore-disable", "--logfile-disable"):
+        assert flag in cmd
+    assert cmd[cmd.index("-r") + 1].endswith("probe.rule")
+
+
+def test_stdout_probe_writes_the_rule_file():
+    hashcat_paths.reset_help_cache()
+    seen = {}
+
+    def fake(cmd, **_kw):
+        with open(cmd[cmd.index("-r") + 1]) as fh:
+            seen["rule"] = fh.read()
+        return _stdout_completed("AB\n")
+
+    with patch("hate_crack.hashcat_paths.subprocess.run", side_effect=fake):
+        hashcat_paths.stdout_probe("hc2", ("-a", "3", "ab"), "AB", "u")
+    assert seen["rule"] == "u\n"
+
+
+def test_stdout_probe_without_a_rule_passes_no_dash_r():
+    hashcat_paths.reset_help_cache()
+    with patch(
+        "hate_crack.hashcat_paths.subprocess.run",
+        return_value=_stdout_completed("ab\n"),
+    ) as run:
+        assert hashcat_paths.stdout_probe("hc3", ("-a", "3", "ab"), "ab") is True
+    assert "-r" not in run.call_args.args[0]
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        _stdout_completed("ab\n"),
+        _stdout_completed("AB\n", returncode=255),
+        FileNotFoundError(),
+        subprocess.TimeoutExpired(cmd="hc", timeout=30),
+    ],
+)
+def test_stdout_probe_false(outcome):
+    hashcat_paths.reset_help_cache()
+    kwargs = (
+        {"side_effect": outcome}
+        if isinstance(outcome, BaseException)
+        else {"return_value": outcome}
+    )
+    with patch("hate_crack.hashcat_paths.subprocess.run", **kwargs):
+        assert hashcat_paths.stdout_probe("hc4", ("-a", "3", "ab"), "AB", "u") is False
+
+
+def test_stdout_probe_is_cached_until_reset():
+    hashcat_paths.reset_help_cache()
+    with patch(
+        "hate_crack.hashcat_paths.subprocess.run",
+        return_value=_stdout_completed("AB\n"),
+    ) as run:
+        hashcat_paths.stdout_probe("hc5", ("-a", "3", "ab"), "AB", "u")
+        hashcat_paths.stdout_probe("hc5", ("-a", "3", "ab"), "AB", "u")
+        assert run.call_count == 1
+        hashcat_paths.reset_help_cache()
+        hashcat_paths.stdout_probe("hc5", ("-a", "3", "ab"), "AB", "u")
+        assert run.call_count == 2

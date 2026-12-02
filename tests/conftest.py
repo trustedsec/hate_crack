@@ -102,9 +102,19 @@ class _UnsupportedProbe:
         pass
 
 
+class _UnsupportedStdoutProbe:
+    """Stand-in for the lru_cached ``stdout_probe``: nothing is supported."""
+
+    def __call__(self, *_args, **_kwargs):
+        return False
+
+    def cache_clear(self):
+        pass
+
+
 @pytest.fixture(autouse=True)
 def _no_hashcat_help_probe(request, monkeypatch):
-    """Keep tests from spawning ``hashcat --help`` through ``help_mentions``.
+    """Keep tests from spawning ``hashcat --help`` or ``--stdout`` probes.
 
     The piped attacks probe the binary for ``--stdin-count`` and friends, and
     the probe goes through ``subprocess.run`` -- which, in a test that mocks
@@ -118,6 +128,7 @@ def _no_hashcat_help_probe(request, monkeypatch):
     from hate_crack import hashcat_paths
 
     monkeypatch.setattr(hashcat_paths, "help_mentions", _UnsupportedProbe())
+    monkeypatch.setattr(hashcat_paths, "stdout_probe", _UnsupportedStdoutProbe())
 
 
 # Modules that exercise the real ``hashcat_version`` probe themselves.
