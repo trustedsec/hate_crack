@@ -83,6 +83,7 @@ __all__ = [
     "read_entries",
     "remove_legacy_store",
     "reset_store",
+    "rules_identity",
     "target_id",
 ]
 
@@ -363,6 +364,23 @@ def _chain_entry(rule_files: tuple[str, ...]) -> str | None:
             return None
         parts.append(hashlib.sha256("\n".join(entries).encode()).hexdigest())
     return "chain:" + ":".join(parts)
+
+
+def rules_identity(rule_files: tuple[str, ...]) -> str | None:
+    """A variant fragment naming the exact rule set a mask run applied.
+
+    A rule file multiplies every mask line by the same rules, so with the rule
+    set fixed each mask line is still an independent unit and stays
+    filterable. Putting this in ``CoverageSpec.variant`` keeps a rule run from
+    sharing keys with the same masks run plainly or with other rules. Content
+    based (comments and blank lines ignored, order kept), so editing the file
+    is new ground. None when any file has no rule lines or cannot be read:
+    the caller must then pass no spec at all.
+    """
+    entry = _chain_entry(rule_files)
+    if entry is None:
+        return None
+    return "rules=" + entry.removeprefix("chain:")
 
 
 def plan_run(spec: CoverageSpec, store: CoverageStore | None = None) -> RunPlan:

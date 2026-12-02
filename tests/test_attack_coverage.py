@@ -254,3 +254,38 @@ def test_concurrent_writers_on_one_store_file_do_not_error(tmp_path):
     finally:
         one.close()
         other.close()
+
+
+# --- rules_identity -------------------------------------------------------
+
+
+def test_rules_identity_tracks_rule_content(tmp_path):
+    rule = tmp_path / "a.rule"
+    rule.write_text("c\nu\n")
+    first = ac.rules_identity((str(rule),))
+    assert first is not None and first.startswith("rules=")
+    rule.write_text("c\n")
+    assert ac.rules_identity((str(rule),)) != first
+
+
+def test_rules_identity_ignores_comments_and_blank_lines(tmp_path):
+    a = tmp_path / "a.rule"
+    a.write_text("c\nu\n")
+    b = tmp_path / "b.rule"
+    b.write_text("# best\nc\n\nu\n")
+    assert ac.rules_identity((str(a),)) == ac.rules_identity((str(b),))
+
+
+def test_rules_identity_none_when_unidentifiable(tmp_path):
+    empty = tmp_path / "empty.rule"
+    empty.write_text("# nothing\n")
+    assert ac.rules_identity((str(empty),)) is None
+    assert ac.rules_identity((str(tmp_path / "missing.rule"),)) is None
+
+
+def test_rules_identity_is_order_sensitive(tmp_path):
+    a = tmp_path / "a.rule"
+    a.write_text("c\n")
+    b = tmp_path / "b.rule"
+    b.write_text("u\n")
+    assert ac.rules_identity((str(a), str(b))) != ac.rules_identity((str(b), str(a)))
