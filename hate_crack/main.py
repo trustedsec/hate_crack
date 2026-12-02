@@ -4289,7 +4289,7 @@ def _llm_connection_help() -> str:
 
 
 # Rosetta Mask Attack: natural-language description -> hashcat masks
-def hcatRosettaMask(hcatHashType, hcatHashFile, description):
+def hcatRosettaMask(hcatHashType, hcatHashFile, description, rule_file=None):
     """Turn a plain-English description into hashcat masks and run them.
 
     Asks the configured LLM backend (via ``llm.generate_masks``) for masks
@@ -4379,6 +4379,9 @@ def hcatRosettaMask(hcatHashType, hcatHashFile, description):
         "3",
         hcmask_path,
     ]
+    rule_file, _ = _mask_rule_args(rule_file, "mask attacks")
+    if rule_file:
+        cmd.extend(["-r", rule_file])
     if _should_use_optimized_kernel("hcatRosettaMask"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
@@ -7105,12 +7108,32 @@ def hcatPathwellBruteForce(hcatHashType, hcatHashFile):
     _run_hcat_cmd(cmd, attack_name="Pathwell Brute Force", hash_file=hcatHashFile)
 
 
+def _mask_rule_args(rule_file, attack):
+    """Resolve an optional rule file for a mask attack.
+
+    Returns ``(rule_file, rules_key)``. ``rule_file`` is None when none was
+    given or this hashcat cannot apply rules outside ``-a 0`` (which is said
+    once). ``rules_key`` is the coverage-variant fragment, or None when the
+    rule file cannot be identified: the caller then passes no coverage spec.
+    """
+    if not rule_file:
+        return None, ""
+    if not mask_rules.supports_mask_rules(hcatBin):
+        get_ui().warn(
+            f"[!] This hashcat build cannot apply rules in {attack} (needs "
+            "master after 2026-09-20); running without the rule file."
+        )
+        return None, ""
+    return rule_file, _coverage.rules_identity((rule_file,))
+
+
 # Corporate Masks Attack
 def hcatCorporateMasks(
     hcatHashType,
     hcatHashFile,
     minLen=CORPORATE_MASK_MIN_LEN,
     maxLen=CORPORATE_MASK_DEFAULT_MAX_LEN,
+    rule_file=None,
 ):
     """Run hashcat with corporate mask files for the given length range.
 
@@ -7124,6 +7147,8 @@ def hcatCorporateMasks(
     maxLen = max(CORPORATE_MASK_MIN_LEN, min(maxLen, CORPORATE_MASK_MAX_LEN))
     if minLen > maxLen:
         minLen, maxLen = maxLen, minLen
+
+    rule_file, rules_key = _mask_rule_args(rule_file, "mask attacks")
 
     # Build list of mask files that exist
     mask_files = []
@@ -7161,6 +7186,8 @@ def hcatCorporateMasks(
                 "3",
                 mask_path,
             ]
+            if rule_file:
+                cmd.extend(["-r", rule_file])
             if _should_use_optimized_kernel("hcatCorporateMasks"):
                 _insert_optimized_flag(cmd)
             cmd.extend(shlex.split(hcatTuning))
@@ -7171,9 +7198,14 @@ def hcatCorporateMasks(
                 attack_name=f"Corporate Masks (len {n})",
                 hash_file=hcatHashFile,
                 reraise_interrupt=True,
-                coverage=_coverage.CoverageSpec(
-                    hash_file=hcatHashFile,
-                    mask_files=(mask_path,),
+                coverage=(
+                    None
+                    if rules_key is None
+                    else _coverage.CoverageSpec(
+                        hash_file=hcatHashFile,
+                        mask_files=(mask_path,),
+                        variant=rules_key,
+                    )
                 ),
             )
     except KeyboardInterrupt:

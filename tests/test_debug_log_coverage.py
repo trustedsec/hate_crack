@@ -17,7 +17,9 @@ MAIN_PY = os.path.join(REPO_ROOT, "hate_crack", "main.py")
 # hashcat before 3a475696 (2026-11-27) credited the wrong wordlist in
 # hybrid-with-rules debug logs, and the Rosetta attack mines those logs.
 # These attacks never took rules before, so no existing log is lost.
-_NO_DEBUG_LOG_RULE_ATTACKS = frozenset({"_run_hybrid_pass"})
+_NO_DEBUG_LOG_RULE_ATTACKS = frozenset(
+    {"_run_hybrid_pass", "hcatCorporateMasks", "hcatRosettaMask"}
+)
 
 
 def _top_level_functions():
