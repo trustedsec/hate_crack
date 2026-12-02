@@ -254,7 +254,7 @@ hate_crack combinator hashes.txt 1000 --wordlist first.txt second.txt
 hate_crack combinator hashes.txt 1000 --wordlist a.txt b.txt c.txt
 hate_crack combinator hashes.txt 1000 --wordlist a.txt b.txt --separator -
 hate_crack hybrid     hashes.txt 1000 --wordlist rockyou.txt
-# One rule file over every hybrid or corporate candidate (hashcat 8 only)
+# One rule file over every hybrid or corporate candidate (hashcat master after 2026-09-20)
 hate_crack hybrid     hashes.txt 1000 --wordlist rockyou.txt --rule best66.rule
 hate_crack corporate  hashes.txt 1000 --min 8 --max 10 --rule best66.rule
 
@@ -1514,7 +1514,7 @@ https://hashcat.net/wiki/doku.php?id=hybrid_attack
   download leaves archives in the wordlists directory and hashcat would
   otherwise try to read them.
 
-* On a hashcat that applies rules outside `-a 0` (master after 2026-09-20), the menu asks for one optional rule file, and `hate_crack hybrid --rule FILE` takes one. hashcat applies the rules to the word before joining the mask (`password` + `c` + `?d` gives `Password1`). Coverage keys each pass by its mask *and* the rule file's content, so the same masks with the same rules are a repeat, while other rules, an edited rule file, or no rules are new ground. On older builds the prompt is not shown and `--rule` exits 1.
+* On a hashcat that applies rules outside `-a 0` (master after 2026-09-20), the menu asks for one optional rule file, and `hate_crack hybrid --rule FILE` takes one. hashcat applies the rules to the word before joining the mask (`password` + `c` + `?d` gives `Password1`). Coverage keys each pass by its mask *and* the rule file's content, so the same masks with the same rules are a repeat, while other rules, an edited rule file, or no rules are new ground. A rule file with no rule lines (empty or comments only), or one that cannot be read, still runs, but that run records no coverage. On older builds the prompt is not shown and `--rule` exits 1.
 * These rule runs write no `--debug-mode` log. hashcat before `3a475696` (2026-11-27) credited the wrong wordlist in hybrid-with-rules debug logs, and the Rosetta attack mines those logs.
 
 #### Pathwell Top 100 Mask Brute Force Crack
@@ -1775,7 +1775,7 @@ Statistical masks (8-14 characters) derived from analysis of 3.2M NTLM hashes cr
 * Gracefully handles missing mask files (skips them) and absent submodule (prints warning and returns)
 * Supports optimized kernels (`-O` flag) for faster cracking
 * Ctrl-C during one length aborts remaining lengths
-* On a hashcat that applies rules in mask attacks (master after 2026-09-20), asks for one optional rule file (`--rule FILE` non-interactively), applied to every candidate of every mask. Coverage is still per mask line, keyed by the rule file's content as well, and these runs write no debug log
+* On a hashcat that applies rules in mask attacks (master after 2026-09-20), asks for one optional rule file (`--rule FILE` non-interactively), applied to every candidate of every mask. Coverage is still per mask line, keyed by the rule file's content as well (a rule file with no rule lines, or one that cannot be read, still runs but records no coverage), and these runs write no debug log
 
 #### Wordlist Tools (option 80)
 A submenu of wordlist preprocessing utilities using hashcat-utils binaries. All tools read from and write to files on disk. All file and directory path prompts support tab completion.
