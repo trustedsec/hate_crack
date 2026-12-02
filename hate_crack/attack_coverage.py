@@ -362,7 +362,8 @@ def _chain_entry(rule_files: tuple[str, ...]) -> str | None:
         entries = read_entries(path)
         if not entries:
             return None
-        parts.append(hashlib.sha256("\n".join(entries).encode()).hexdigest())
+        joined = "\n".join(entries).encode("utf-8", "surrogateescape")
+        parts.append(hashlib.sha256(joined).hexdigest())
     return "chain:" + ":".join(parts)
 
 

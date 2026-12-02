@@ -289,3 +289,22 @@ def test_rules_identity_is_order_sensitive(tmp_path):
     b = tmp_path / "b.rule"
     b.write_text("u\n")
     assert ac.rules_identity((str(a), str(b))) != ac.rules_identity((str(b), str(a)))
+
+
+def test_rules_identity_handles_non_utf8_rule_files(tmp_path):
+    a = tmp_path / "a.rule"
+    a.write_bytes(b"$\xe9\n")
+    b = tmp_path / "b.rule"
+    b.write_bytes(b"$\xe8\n")
+    first = ac.rules_identity((str(a),))
+    assert first is not None
+    assert first != ac.rules_identity((str(b),))
+
+
+def test_rules_identity_key_unchanged_for_utf8_rules(tmp_path):
+    import hashlib
+
+    rule = tmp_path / "a.rule"
+    rule.write_text("c\nu\n")
+    digest = hashlib.sha256("\n".join(["c", "u"]).encode()).hexdigest()
+    assert ac.rules_identity((str(rule),)) == "rules=" + digest
