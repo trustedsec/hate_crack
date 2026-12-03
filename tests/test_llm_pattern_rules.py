@@ -506,6 +506,7 @@ def test_rules_prompt_without_extra_ops_is_unchanged():
 def test_rules_prompt_describes_only_the_probed_ops():
     only_a = llm._rules_prompt({"A"}).generate_prompt()
     assert 'Az"2025"' in only_a
+    assert "keep them" in only_a
     assert "NnXY" not in only_a
     only_n = llm._rules_prompt({"N"}).generate_prompt()
     assert "NnXY" in only_n

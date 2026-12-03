@@ -601,7 +601,9 @@ _PROBED_OP_DESCRIPTIONS = {
         "'cAz\"2025\"' capitalizes a word and appends 2025. Every character of "
         "STR still counts as one function toward the limit, STR may not "
         "contain a double quote, and with any N other than z its last "
-        "character may not land past position 35."
+        "character may not land past position 35. The double quotes around "
+        "STR are part of the rule: keep them even though rules are "
+        "otherwise written without quotes."
     ),
     "N": (
         "Your hashcat also has 'NnXY', which replaces occurrence n of "
