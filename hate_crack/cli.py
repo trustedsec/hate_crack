@@ -1,10 +1,11 @@
 import contextlib
+import glob
 import logging
 import os
 import readline
 import sys
 import termios
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Optional
 
 # Tab and semicolon split one path token from the next.
@@ -59,6 +60,73 @@ def configure_completion(completer, display_matches_hook=None) -> None:
         readline.set_completion_display_matches_hook(display_matches_hook)
     readline.parse_and_bind(bind)
     readline.set_completer(completer)
+
+
+def make_path_completer(
+    base_dir: Optional[str], *, file_filter: Optional[str] = None
+) -> Callable[[str, int], Optional[str]]:
+    """Return a readline completer for a filesystem path prompt.
+
+    ``base_dir`` is the completion anchor and is **required** (pass ``None``
+    for a cwd-rooted prompt such as an output file). Making it a positional
+    argument with no default is deliberate: four inline copies of this logic
+    each defaulted an absent anchor to the current directory, so a wordlist or
+    rule prompt that forgot its library silently completed nothing useful --
+    the bug behind combipow (menu 19), the rule analyzer (menu 25), and the
+    table attack (menu 29). One seam, one place the anchor is chosen.
+
+    A typed absolute, ``./``, ``../`` or ``~`` path escapes the anchor and
+    completes against the filesystem directly, matching the behaviour the
+    copies all shared. ``file_filter`` (e.g. ``".rule"``) limits *files* to
+    that suffix while always offering directories, so the rule picker's
+    ``*.rule`` filter folds in without a bespoke completer.
+    """
+
+    def completer(text: str, state: int) -> Optional[str]:
+        if not text:
+            pattern = os.path.join(base_dir, "*") if base_dir else "./*"
+            matches = glob.glob(pattern)
+        else:
+            expanded = os.path.expanduser(text)
+            if expanded.startswith(("/", "./", "../", "~")):
+                matches = glob.glob(expanded + "*")
+            elif base_dir:
+                matches = glob.glob(os.path.join(base_dir, expanded + "*"))
+            else:
+                matches = glob.glob("./" + expanded + "*")
+                matches = [m[2:] if m.startswith("./") else m for m in matches]
+        matches = [m + "/" if os.path.isdir(m) else m for m in matches]
+        if file_filter:
+            matches = [m for m in matches if m.endswith("/") or m.endswith(file_filter)]
+        try:
+            return matches[state]
+        except IndexError:
+            return None
+
+    return completer
+
+
+@contextlib.contextmanager
+def path_completion(
+    base_dir: Optional[str],
+    *,
+    file_filter: Optional[str] = None,
+    display_hook=None,
+) -> Iterator[None]:
+    """Install the canonical path completer for the duration of the block.
+
+    Binds Tab to a :func:`make_path_completer` for ``base_dir`` and always
+    clears the completer on the way out, so a stale file-path completer never
+    leaks into the next (numeric or y/n) prompt -- even when the body raises.
+    """
+    configure_completion(
+        make_path_completer(base_dir, file_filter=file_filter),
+        display_matches_hook=display_hook,
+    )
+    try:
+        yield
+    finally:
+        readline.set_completer(None)
 
 
 def read_line(prompt: str = "") -> str:

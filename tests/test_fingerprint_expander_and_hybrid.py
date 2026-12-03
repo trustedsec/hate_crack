@@ -29,6 +29,7 @@ def test_fingerprint_crack_prompts_for_max_expander_len_and_enables_hybrid(
     ctx = SimpleNamespace(
         hcatHashType="1000",
         hcatHashFile="dummy.hash",
+        hcatWordlists="/tmp",
         hcatFingerprint=fake_hcatFingerprint,
         hcatFingerprintWordlist=[],
     )
@@ -54,6 +55,7 @@ def test_fingerprint_crack_passes_wordlist_when_provided(monkeypatch):
     ctx = SimpleNamespace(
         hcatHashType="1000",
         hcatHashFile="dummy.hash",
+        hcatWordlists="/tmp",
         hcatFingerprint=fake_hcatFingerprint,
         hcatFingerprintWordlist=[],
     )
@@ -76,6 +78,7 @@ def test_fingerprint_crack_passes_custom_keyspace_limit(monkeypatch):
     ctx = SimpleNamespace(
         hcatHashType="1000",
         hcatHashFile="dummy.hash",
+        hcatWordlists="/tmp",
         hcatFingerprint=fake_hcatFingerprint,
         hcatFingerprintWordlist=[],
     )
@@ -98,6 +101,7 @@ def test_fingerprint_crack_zero_keyspace_limit_means_no_limit(monkeypatch, capsy
     ctx = SimpleNamespace(
         hcatHashType="1000",
         hcatHashFile="dummy.hash",
+        hcatWordlists="/tmp",
         hcatFingerprint=fake_hcatFingerprint,
         hcatFingerprintWordlist=[],
     )
@@ -121,6 +125,7 @@ def test_fingerprint_crack_accepts_configured_default_wordlist(monkeypatch):
     ctx = SimpleNamespace(
         hcatHashType="1000",
         hcatHashFile="dummy.hash",
+        hcatWordlists="/tmp",
         hcatFingerprint=fake_hcatFingerprint,
         hcatFingerprintWordlist=["/wordlists/rockyou.txt"],
     )
@@ -146,6 +151,7 @@ def test_fingerprint_crack_declining_configured_default_falls_back_to_manual_ent
     ctx = SimpleNamespace(
         hcatHashType="1000",
         hcatHashFile="dummy.hash",
+        hcatWordlists="/tmp",
         hcatFingerprint=fake_hcatFingerprint,
         hcatFingerprintWordlist=["/wordlists/rockyou.txt"],
     )

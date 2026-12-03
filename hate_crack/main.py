@@ -62,7 +62,7 @@ from hate_crack.api import (  # noqa: E402
     _fetch_all_weakpass_wordlists,
 )
 from hate_crack.cli import (  # noqa: E402
-    configure_completion,
+    path_completion,
     preserve_tty,
     prompt_int,
     resolve_path,
@@ -3294,15 +3294,20 @@ def check_for_updates():
 
 # File selector with tab autocomplete
 def select_file_with_autocomplete(
-    prompt, default=None, allow_multiple=False, base_dir=None
+    prompt, *, base_dir, default=None, allow_multiple=False, file_filter=None
 ):
     """
     Interactive file selector with tab autocomplete functionality.
 
     Args:
         prompt: The prompt to display to the user
+        base_dir: Completion anchor (required; pass ``None`` for a cwd-rooted
+            prompt such as an output path). Keyword-only and without a default
+            so a picker cannot silently fall back to the current directory.
         default: Optional default value if user presses Enter
         allow_multiple: If True, allows comma-separated file list
+        file_filter: Optional file-suffix filter (e.g. ``".rule"``) passed to
+            the completer; directories are always offered.
 
     Returns:
         A path string, "" if the user entered nothing, or a list of paths when
@@ -3310,40 +3315,11 @@ def select_file_with_autocomplete(
         pass allow_multiple must handle both str and list.
     """
 
-    def path_completer(text, state):
-        """Tab completion function for file paths"""
-        if not text:
-            if base_dir:
-                pattern = os.path.join(base_dir, "*")
-                matches = glob.glob(pattern)
-            else:
-                matches = glob.glob("./*")
-        else:
-            text = os.path.expanduser(text)
-            if text.startswith(("/", "./", "../", "~")):
-                matches = glob.glob(text + "*")
-            elif base_dir:
-                pattern = os.path.join(base_dir, text + "*")
-                matches = glob.glob(pattern)
-            else:
-                matches = glob.glob("./" + text + "*")
-                matches = [m[2:] if m.startswith("./") else m for m in matches]
-
-        matches = [m + "/" if os.path.isdir(m) else m for m in matches]
-
-        try:
-            return matches[state]
-        except IndexError:
-            return None
-
     def display_matches(substitution, matches, longest_match_length):
         get_ui().say()
         for match in matches:
             get_ui().say(f"  {match}")
         readline.redisplay()
-
-    # Configure readline for tab completion
-    configure_completion(path_completer, display_matches_hook=display_matches)
 
     # Build prompt
     full_prompt = f"\n{prompt}"
@@ -3351,12 +3327,12 @@ def select_file_with_autocomplete(
         full_prompt += f" (default: {default})"
     full_prompt += ": "
 
-    try:
+    # path_completion drops the completer on the way out, so a later numeric
+    # or y/n prompt never inherits stale file-path tab completion.
+    with path_completion(
+        base_dir, file_filter=file_filter, display_hook=display_matches
+    ):
         result = get_ui().ask(full_prompt).strip()
-    finally:
-        # Drop the path completer so later plain prompts (numeric menus, y/n)
-        # don't inherit stale file-path tab completion.
-        readline.set_completer(None)
     if not result and base_dir:
         result = base_dir
 
@@ -9660,7 +9636,8 @@ def hashview_api():
 
                 if not cracked_file:
                     cracked_file = select_file_with_autocomplete(
-                        f"Enter path to cracked hashes file (.out format) [hash type: {hcatHashType}] (TAB to autocomplete)"
+                        f"Enter path to cracked hashes file (.out format) [hash type: {hcatHashType}] (TAB to autocomplete)",
+                        base_dir=None,
                     )
                     # select_file_with_autocomplete may return a list if allow_multiple=True, but we expect a string
                     if isinstance(cracked_file, list):
@@ -9988,7 +9965,8 @@ def hashview_api():
                 )
                 if not hashfile_path or not os.path.exists(hashfile_path):
                     hashfile_path = select_file_with_autocomplete(
-                        "Enter path to hashfile (TAB to autocomplete)"
+                        "Enter path to hashfile (TAB to autocomplete)",
+                        base_dir=None,
                     )
                     # Handle list return from autocomplete
                     if isinstance(hashfile_path, list):
