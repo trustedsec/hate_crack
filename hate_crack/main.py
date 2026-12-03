@@ -9430,7 +9430,7 @@ def _list_hashfiles_for_customer(api_harness, customer_id, debug=False):
     That fallback is expensive: the server computes total/cracked counts per
     hashfile, so a single type costs O(hashes of that type) across all
     customers. Measured against a populated instance, listing NTLM took 9
-    minutes to produce 13 KB of JSON. Sweeping all 26 common types
+    minutes to produce 13 KB of JSON. Sweeping every common type
     unconditionally therefore spent the listing timeout on every populated type
     and, because the busiest type is the one that times out, returned a list
     missing exactly the files being looked for. So the sweep is now a choice:
