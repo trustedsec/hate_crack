@@ -80,6 +80,7 @@ from hate_crack import mask_rules  # noqa: E402
 from hate_crack import rule_concat  # noqa: E402
 from hate_crack import mask_hybrid  # noqa: E402
 from hate_crack import association  # noqa: E402
+from hate_crack import hashcat_dirs as _hashcat_dirs  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
 from hate_crack import session_log as _session_log  # noqa: E402
 from hate_crack import eta_probe  # noqa: E402
@@ -1050,6 +1051,9 @@ if shutil.which(hcatBin) is None and not os.path.isfile(hcatBin):
         hcatBin = _vendored_hcat
         hcatPath = os.path.join(hate_path, "hashcat")
 hcatTuning = config_parser["hcatTuning"]
+# Resolved once per run by _configure_hashcat_dirs() in main(), after the UI
+# backend exists; empty until then, which passes no --cache-path.
+hcatCachePath = ""
 hcatWordlists = config_parser["hcatWordlists"]
 hcatRules: list[str] = []
 
@@ -1136,7 +1140,57 @@ def _maybe_append_username_flag(cmd):
         cmd.append("--username")
 
 
+def _say_or_warn(lines):
+    for line in lines:
+        if line.startswith("[!]"):
+            get_ui().warn(line)
+        else:
+            get_ui().say(line)
+
+
+def _configure_hashcat_dirs(*, hcat_bin=None):
+    """Resolve the directories handed to hashcat, once per run.
+
+    Lifts an operator's own ``--cache-path`` out of ``hcatTuning`` (hashcat
+    honours the last occurrence, so two copies would fight), then validates
+    the chosen value. Anything hashcat would reject is dropped with a warning
+    instead of failing every attack with exit 254. A malformed ``hcatTuning``
+    (unbalanced quote) is left untouched.
+    """
+    global hcatTuning, hcatCachePath
+    bin_name = hcat_bin or hcatBin
+    try:
+        tuning_value, new_tuning = _hashcat_dirs.extract_tuning_flag(
+            hcatTuning, "--cache-path"
+        )
+    except ValueError:
+        tuning_value, new_tuning = None, hcatTuning
+    hcatTuning = new_tuning
+    raw, notes = _hashcat_dirs.choose_setting(
+        config_parser.get("hcatCachePath"),
+        tuning_value,
+        key="hcatCachePath",
+        flag="--cache-path",
+    )
+    setting = _hashcat_dirs.resolve_cache_path(
+        raw, base_dir=hate_path, hcat_bin=bin_name
+    )
+    hcatCachePath = setting.path or ""
+    _say_or_warn((*notes, *setting.warnings))
+    if hcatCachePath:
+        get_ui().say(f"[*] hashcat cache: {hcatCachePath}")
+
+
+def _append_hashcat_dir_args(cmd):
+    """Append the directory flags resolved by ``_configure_hashcat_dirs``."""
+    if hcatCachePath and not any(
+        arg == "--cache-path" or str(arg).startswith("--cache-path=") for arg in cmd
+    ):
+        cmd.append(f"--cache-path={hcatCachePath}")
+
+
 def _append_potfile_arg(cmd, *, use_potfile_path=True, potfile_path=None):
+    _append_hashcat_dir_args(cmd)
     if use_potfile_path:
         pot = potfile_path or hcatPotfilePath
         if pot:
@@ -3633,6 +3687,7 @@ def _run_hashcat_show(hash_type, hash_file, output_path, force_overwrite=False):
         str(hash_type),
         hash_file,
     ]
+    _append_hashcat_dir_args(cmd)
     # If username:hash format was detected, --show also needs --username
     # to parse the input correctly; otherwise it treats "user:hash" as a
     # literal hash and finds no matches in the potfile.
@@ -11545,6 +11600,7 @@ def main():
         get_ui().say("[*] Optimized kernels (-O) disabled for this run")
     if not SKIP_INIT:
         check_tuning_flags()
+    _configure_hashcat_dirs(hcat_bin=hcatBin)
     hcatPotfilePath = flags.potfile_path
 
     setup_logging(logger, hate_path, debug_mode)
