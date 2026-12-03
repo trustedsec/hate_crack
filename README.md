@@ -345,7 +345,7 @@ failing harnesses that predate it.
 
 ### Kerberos hash modes
 
-hashcat added several Kerberos modes in 2025-2026. hate_crack passes any mode number straight to hashcat, so these work as the hash type of any attack, provided the hashcat build has them (`hashcat -m <mode> --hash-info` says whether it does):
+hashcat 8 added and renamed several Kerberos modes. hate_crack passes any mode number straight to hashcat, so these work as the hash type of any attack, provided the hashcat build has them (`hashcat -m <mode> --hash-info` says whether it does). 13150 and 18250 were renamed to 35300 and 35400 in hashcat v8.0.0; the old numbers no longer exist, so a script using them gets an unknown-hash-mode error.
 
 | Mode | What it is |
 |---|---|
@@ -358,7 +358,7 @@ hashcat added several Kerberos modes in 2025-2026. hate_crack passes any mode nu
 
 39000-39400 need hashcat master after 2026-11-03.
 
-The Hashview "all common types" listing sweeps every mode above except 19800, 19900, 32100 and 32200.
+The Hashview "all common types" listing sweeps every mode above.
 
 hashcat also ships `tools/krb5db2hashcat.py`, which turns the Kerberos keys in a domain database dump into hashcat lines for modes 28800 (etype 17), 28900 (etype 18) and 38400 (etype 1/2/3). It reads mimikatz `lsadump::dcsync` / `lsadump::lsa /inject` output, impacket `secretsdump.py` and `gosecretsdump` key lines (pass `--realm`, since those carry no salt), and DSInternals `Get-ADDBAccount` / `Get-ADReplAccount` output. Run it from a hashcat source checkout or install, then feed its output to hate_crack as a normal hash file.
 
