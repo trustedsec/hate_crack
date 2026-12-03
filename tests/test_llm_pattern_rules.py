@@ -493,6 +493,71 @@ def test_rules_prompt_names_the_allowed_ops():
         assert op_description in prompt
 
 
+def test_rules_prompt_without_extra_ops_is_unchanged():
+    assert (
+        llm._rules_prompt(()).generate_prompt()
+        == llm._PROMPTS["rules"].generate_prompt()
+    )
+    prompt = llm._PROMPTS["rules"].generate_prompt()
+    assert 'Az"' not in prompt
+    assert "NnXY" not in prompt
+
+
+def test_rules_prompt_describes_only_the_probed_ops():
+    only_a = llm._rules_prompt({"A"}).generate_prompt()
+    assert 'Az"2025"' in only_a
+    assert "NnXY" not in only_a
+    only_n = llm._rules_prompt({"N"}).generate_prompt()
+    assert "NnXY" in only_n
+    assert 'Az"' not in only_n
+    both = llm._rules_prompt({"A", "N"}).generate_prompt()
+    assert 'Az"2025"' in both and "NnXY" in both
+
+
+def test_rules_prompt_ignores_ops_it_cannot_describe():
+    assert (
+        llm._rules_prompt({"Q"}).generate_prompt()
+        == llm._PROMPTS["rules"].generate_prompt()
+    )
+
+
+def test_rules_prompt_does_not_duplicate_default_instructions():
+    prompt = llm._rules_prompt({"A", "N"}).generate_prompt()
+    assert prompt.count("Always respond using the proper JSON schema.") == 1
+
+
+def test_generate_rules_passes_the_extended_prompt():
+    result = mock.MagicMock()
+    result.rules = ['Az"2025"']
+    agent_instance = mock.MagicMock()
+    agent_instance.run.return_value = result
+    agent_cls = mock.MagicMock()
+    agent_cls.__getitem__.return_value.return_value = agent_instance
+
+    with (
+        mock.patch(
+            "hate_crack.llm.instructor.from_openai",
+            return_value=mock.MagicMock(spec=instructor.Instructor),
+        ),
+        mock.patch("hate_crack.llm.OpenAI"),
+        mock.patch("hate_crack.llm.AtomicAgent", agent_cls),
+    ):
+        out = llm.generate_rules(
+            OLLAMA_URL,
+            MODEL,
+            2048,
+            {"summary": "x"},
+            no_cloud=False,
+            backend="ollama",
+            api_key="ollama",
+            extra_ops=frozenset({"A"}),
+        )
+
+    assert out == ['Az"2025"']
+    config = agent_cls.__getitem__.return_value.call_args.kwargs["config"]
+    assert 'Az"2025"' in config.system_prompt_generator.generate_prompt()
+
+
 def test_generate_rules_dedupes_and_strips():
     result = mock.MagicMock()
     result.rules = ["  c$1  ", "c$1", "$!", "", None]
