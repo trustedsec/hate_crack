@@ -10,6 +10,7 @@ from hate_crack import mask_rules
 from hate_crack import rule_concat
 from hate_crack import tokenmask
 from hate_crack import association
+from hate_crack import table_attack
 from hate_crack.pipal_hints import pipal_hint_words
 from hate_crack.ui import get_ui
 from hate_crack.api import (
@@ -1898,6 +1899,94 @@ def association_crack(ctx: Any) -> None:
         phases=phases,
         rule_file=rule_file,
         rule_max=rule_max,
+    )
+
+
+def table_crack(ctx: Any) -> None:
+    _notify.prompt_notify_for_attack("Table")
+    get_ui().say("\n\tTable Attack")
+    if not table_attack.supports_table(ctx.hcatBin):
+        get_ui().warn(
+            "\t[!] This hashcat build has no attack mode 5 (Table). It needs a "
+            "hashcat built from master after 2026-09-10."
+        )
+        return
+    get_ui().say(
+        "\tEach character (or token) of each word is replaced from the tables, "
+        "choosing independently at every position: leetspeak, case, emoji, or "
+        "a keyboard layout."
+    )
+    raw = get_ui().ask("\tWordlist: ").strip()
+    wordlist = ctx._resolve_wordlist_path(raw, ctx.hcatWordlists) if raw else ""
+    if not wordlist or not os.path.isfile(wordlist):
+        get_ui().warn(f"\t[!] Wordlist not found: {raw}")
+        return
+
+    tables = table_attack.list_tables(
+        table_attack.table_search_dirs(ctx.hcatBin, getattr(ctx, "hcatPath", ""))
+    )
+    choices = [(str(n), name) for n, (name, _path) in enumerate(tables, 1)]
+    if tables:
+        get_ui().say("\n\tAvailable tables:")
+        for n, name in choices:
+            get_ui().say(f"\t[{n}] {name}")
+    else:
+        get_ui().say("\n\tNo shipped tables were found; type a table file path.")
+    answer = get_ui().ask(
+        "\tTables (numbers, names or paths, comma-separated): ", choices=choices
+    )
+    picked: list[str] = []
+    layout = False
+    for item in (part.strip() for part in answer.split(",")):
+        if not item:
+            continue
+        if item.isdigit() and 1 <= int(item) <= len(tables):
+            name, path = tables[int(item) - 1]
+        else:
+            path = table_attack.resolve_table(item, tables)
+            name = item
+            if path is None:
+                get_ui().warn(f"\t[!] No table named or found at '{item}'.")
+                return
+        layout = layout or table_attack.is_layout(name) or table_attack.is_layout(path)
+        picked.append(path)
+    if not picked:
+        get_ui().warn("\t[!] At least one table is needed.")
+        return
+
+    identity = True
+    if layout:
+        off = get_ui().ask(
+            "\tA layout table converts whole words. Run with identity=0 "
+            "(convert every matching character)? (Y/n): "
+        )
+        identity = off.strip().lower() in ("n", "no")
+    raw_cap = (
+        get_ui()
+        .ask("\tKeep at most N replacements per source, cap=N (blank for no limit): ")
+        .strip()
+    )
+    cap = None
+    if raw_cap:
+        if not raw_cap.isdigit():
+            get_ui().warn("\t[!] cap must be a whole number.")
+            return
+        cap = int(raw_cap)
+    single = False
+    if identity:
+        one = get_ui().ask(
+            "\tOne substitution per candidate instead of every combination, "
+            "single=1? (y/N): "
+        )
+        single = one.strip().lower() in ("y", "yes")
+    ctx.hcatTable(
+        ctx.hcatHashType,
+        ctx.hcatHashFile,
+        wordlist,
+        picked,
+        cap=cap,
+        single=single,
+        identity=identity,
     )
 
 

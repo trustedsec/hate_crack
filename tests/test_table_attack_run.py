@@ -1,6 +1,6 @@
 """hcatTable (menu 29) and its handler."""
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -141,3 +141,80 @@ class TestHcatTable:
         result, run, _ = _run(main_module, "0", hashes, wl, [])
         assert result is False
         run.assert_not_called()
+
+
+from hate_crack.attacks import table_crack  # noqa: E402
+
+TABLES = [
+    ("layouts/ru", "/t/layouts/ru.table"),
+    ("leetspeak-common", "/t/leetspeak-common.table"),
+    ("toggle", "/t/toggle.table"),
+]
+
+
+def _drive(answers, tmp_path, supported=True, tables=TABLES):
+    wl = tmp_path / "wl.txt"
+    wl.write_text("password\n")
+    ui = _ScriptedUI(answers)
+    ctx = MagicMock()
+    ctx.hcatHashType = "0"
+    ctx.hcatHashFile = "/tmp/h.txt"
+    ctx.hcatBin = "hashcat"
+    ctx.hcatPath = ""
+    ctx.hcatWordlists = str(tmp_path)
+    ctx._resolve_wordlist_path.side_effect = lambda raw, base: str(tmp_path / raw)
+    with (
+        patch("hate_crack.attacks.get_ui", return_value=ui),
+        patch("hate_crack.attacks._notify.prompt_notify_for_attack"),
+        patch("hate_crack.attacks.table_attack.supports_table", return_value=supported),
+        patch("hate_crack.attacks.table_attack.list_tables", return_value=tables),
+    ):
+        table_crack(ctx)
+    return ctx, ui, str(wl)
+
+
+class TestTableHandler:
+    def test_unsupported_returns_without_asking(self, tmp_path):
+        ctx, ui, _ = _drive([], tmp_path, supported=False)
+        assert ui.prompts == []
+        assert ui.warned
+        ctx.hcatTable.assert_not_called()
+
+    def test_numbered_tables_and_cap(self, tmp_path):
+        ctx, _, wl = _drive(["wl.txt", "2,3", "8", "n"], tmp_path)
+        ctx.hcatTable.assert_called_once_with(
+            "0",
+            "/tmp/h.txt",
+            wl,
+            ["/t/leetspeak-common.table", "/t/toggle.table"],
+            cap=8,
+            single=False,
+            identity=True,
+        )
+
+    def test_layout_offers_identity_off_and_skips_single(self, tmp_path):
+        ctx, ui, wl = _drive(["wl.txt", "layouts/ru", "", ""], tmp_path)
+        kwargs = ctx.hcatTable.call_args.kwargs
+        assert kwargs["identity"] is False
+        assert kwargs["single"] is False
+        assert kwargs["cap"] is None
+        assert len(ui.prompts) == 4
+
+    def test_missing_wordlist_aborts(self, tmp_path):
+        ctx, ui, _ = _drive(["nope.txt"], tmp_path)
+        ctx.hcatTable.assert_not_called()
+        assert ui.warned
+
+    def test_unknown_table_aborts(self, tmp_path):
+        ctx, ui, _ = _drive(["wl.txt", "klingon"], tmp_path)
+        ctx.hcatTable.assert_not_called()
+        assert any("klingon" in w for w in ui.warned)
+
+    def test_bad_cap_aborts(self, tmp_path):
+        ctx, ui, _ = _drive(["wl.txt", "3", "lots"], tmp_path)
+        ctx.hcatTable.assert_not_called()
+        assert ui.warned
+
+    def test_no_tables_found_says_so(self, tmp_path):
+        ctx, ui, _ = _drive(["wl.txt", ""], tmp_path, tables=[])
+        ctx.hcatTable.assert_not_called()
