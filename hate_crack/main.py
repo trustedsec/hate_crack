@@ -76,6 +76,7 @@ from hate_crack import pcfg_native  # noqa: E402
 from hate_crack import prince_native  # noqa: E402
 from hate_crack import tokenmask  # noqa: E402
 from hate_crack import mask_rules  # noqa: E402
+from hate_crack import rule_concat  # noqa: E402
 from hate_crack import mask_hybrid  # noqa: E402
 from hate_crack import association  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
@@ -1869,14 +1870,25 @@ def _apply_coverage(cmd, spec, attack_name: str, decision_cache: dict | None = N
     if not plan.has_overlap:
         return cmd, plan, []
 
+    label = _coverage_spec_label(spec)
+
+    if not plan.skip and not plan.filtered_entries:
+        # Overlap exists but this run shape cannot be split (a concat or
+        # chained rule run, a multi-source mask run). Asking "skip them?"
+        # would promise something that cannot be honoured, so say so and run.
+        get_ui().say(
+            f"[*] Coverage ({label}): {plan.covered_count} of "
+            f"{plan.total_count} {_plural(plan.kind or 'entry', plan.total_count)} "
+            "already run, but this run cannot be split, so all of it runs."
+        )
+        return cmd, plan, []
+
     if decision_cache is not None and "apply_filtering" in decision_cache:
         apply_filtering = decision_cache["apply_filtering"]
     else:
         apply_filtering = _prompt_coverage_filter(plan, attack_name, spec)
         if decision_cache is not None:
             decision_cache["apply_filtering"] = apply_filtering
-
-    label = _coverage_spec_label(spec)
 
     if not apply_filtering:
         get_ui().say(f"[*] Running everything in {label}, as requested.")
@@ -4017,7 +4029,7 @@ def _quick_dictionary_coverage(hash_file, chains, wordlists, loopback):
         wordlists=lists,
         rule_files=rule_files,
         record_only=bool(loopback),
-        rules_concat="--rules-concat" in args,
+        rules_concat=rule_concat.CONCAT_FLAG in args,
     )
 
 
