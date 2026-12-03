@@ -218,7 +218,7 @@ class TestListingExhaustiveness:
         assert exhaustive is False
 
     def test_all_types_sweep_is_not_exhaustive_either(self, monkeypatch):
-        """COMMON_HASH_TYPES is 26 curated modes, not every mode that exists."""
+        """COMMON_HASH_TYPES is a curated list of modes, not every mode that exists."""
         api = FakeAPI(direct_error=_http_error(404))
         _inputs(monkeypatch, ["a"])
 

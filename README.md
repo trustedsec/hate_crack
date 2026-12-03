@@ -343,6 +343,23 @@ run that attack" and "it was redundant" apart from "it ran and found nothing".
 `--exit-code-on-skip` is opt-in so that enabling coverage does not start
 failing harnesses that predate it.
 
+### Kerberos hash modes
+
+hashcat added several Kerberos modes in 2025-2026. hate_crack passes any mode number straight to hashcat, so these work as the hash type of any attack, provided the hashcat build has them (`hashcat -m <mode> --hash-info` says whether it does):
+
+| Mode | What it is |
+|---|---|
+| 13100, 19600, 19700 | TGS-REP (Kerberoasting), etype 23, 17, 18 |
+| 18200, 32100, 32200 | AS-REP (AS-REP roasting), etype 23, 17, 18 |
+| 7500, 19800, 19900 | AS-REQ Pre-Auth, etype 23, 17, 18 |
+| 35300, 35400, 39400 | TGS-REP, AS-REP and Pre-Auth, etype 23, with an NT hash as the candidate instead of a password |
+| 38500, 38600, 39000 | TGS-REP, AS-REP and Pre-Auth, etype 3 (DES) |
+| 39100, 39200, 39300 | TGS-REP, AS-REP and Pre-Auth, etype 1 (DES); hashcat master after 2026-11-03 only |
+
+The Hashview "all common types" listing sweeps all of them.
+
+hashcat also ships `tools/krb5db2hashcat.py`, which turns the Kerberos keys in a domain database dump into hashcat lines for modes 28800 (etype 17), 28900 (etype 18) and 38400 (etype 1/2/3). It reads mimikatz `lsadump::dcsync` / `lsadump::lsa /inject` output, impacket `secretsdump.py` and `gosecretsdump` key lines (pass `--realm`, since those carry no salt), and DSInternals `Get-ADDBAccount` / `Get-ADReplAccount` output. Run it from a hashcat source checkout or install, then feed its output to hate_crack as a normal hash file.
+
 -------------------------------------------------------------------
 ## Troubleshooting
 

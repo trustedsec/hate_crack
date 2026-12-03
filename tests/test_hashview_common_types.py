@@ -1,4 +1,4 @@
-"""HashviewAPI.COMMON_HASH_TYPES: the per-type sweep's list (item 16)."""
+"""HashviewAPI.COMMON_HASH_TYPES: the per-type sweep's list."""
 
 from hate_crack.api import HashviewAPI
 
