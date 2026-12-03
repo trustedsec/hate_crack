@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from hate_crack import attack_coverage as ac
+from hate_crack.attacks import table_crack
 
 
 @pytest.fixture
@@ -143,8 +144,6 @@ class TestHcatTable:
         run.assert_not_called()
 
 
-from hate_crack.attacks import table_crack  # noqa: E402
-
 TABLES = [
     ("layouts/ru", "/t/layouts/ru.table"),
     ("leetspeak-common", "/t/leetspeak-common.table"),
@@ -204,6 +203,11 @@ class TestTableHandler:
         ctx, ui, _ = _drive(["nope.txt"], tmp_path)
         ctx.hcatTable.assert_not_called()
         assert ui.warned
+
+    def test_blank_wordlist_says_it_is_required(self, tmp_path):
+        ctx, ui, _ = _drive([""], tmp_path)
+        ctx.hcatTable.assert_not_called()
+        assert ui.warned == ["\t[!] A wordlist is required."]
 
     def test_unknown_table_aborts(self, tmp_path):
         ctx, ui, _ = _drive(["wl.txt", "klingon"], tmp_path)

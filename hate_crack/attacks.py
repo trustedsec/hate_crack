@@ -1916,8 +1916,15 @@ def table_crack(ctx: Any) -> None:
         "choosing independently at every position: leetspeak, case, emoji, or "
         "a keyboard layout."
     )
+    get_ui().say(
+        "\t[*] template=1 and maxperm=N are set from the command line: "
+        "hate_crack table ... --template --maxperm N"
+    )
     raw = get_ui().ask("\tWordlist: ").strip()
-    wordlist = ctx._resolve_wordlist_path(raw, ctx.hcatWordlists) if raw else ""
+    if not raw:
+        get_ui().warn("\t[!] A wordlist is required.")
+        return
+    wordlist = ctx._resolve_wordlist_path(raw, ctx.hcatWordlists)
     if not wordlist or not os.path.isfile(wordlist):
         get_ui().warn(f"\t[!] Wordlist not found: {raw}")
         return

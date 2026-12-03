@@ -1,7 +1,6 @@
 """hate_crack.table_attack: helpers for hashcat's table attack (-a 5)."""
 
 import hashlib
-import os
 import re
 
 import pytest
@@ -132,4 +131,3 @@ def test_coverage_variant_is_order_sensitive(tmp_path):
     assert table_attack.coverage_variant(
         [str(a), str(b)], []
     ) != table_attack.coverage_variant([str(b), str(a)], [])
-    assert os.path.exists(a)

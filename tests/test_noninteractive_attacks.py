@@ -1823,6 +1823,29 @@ def test_table_names_and_settings(tmp_path, monkeypatch):
     }
 
 
+def test_table_template_and_maxperm(tmp_path, monkeypatch):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "table",
+            ctx.hcatHashFile,
+            "0",
+            "--wordlist",
+            wl,
+            "--table",
+            "toggle",
+            "--template",
+            "--maxperm",
+            "0",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    name, _a, k = ctx.calls[0]
+    assert name == "hcatTable"
+    assert k["template"] is True
+    assert k["maxperm"] == 0
+
+
 def test_table_requires_a_table(tmp_path, monkeypatch):
     ctx, wl = _table_ctx(tmp_path, monkeypatch)
     with pytest.raises(SystemExit):
