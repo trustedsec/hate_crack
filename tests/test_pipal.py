@@ -189,3 +189,39 @@ def test_pipal_warns_when_the_password_list_is_empty(
 
     assert result is None
     assert "no cracked passwords" in capsys.readouterr().out.lower()
+
+
+def test_pipal_handles_failed_pipal_run_without_crashing(
+    hc_module, tmp_path, monkeypatch, capsys
+):
+    """A Pipal run that dies (e.g. Ruby incompatibility) writes no output.
+
+    The old code opened ``<hashfile>.pipal`` unconditionally, so a failed
+    Pipal invocation raised a raw FileNotFoundError instead of a clean
+    message. We must warn and return an empty result, never traceback.
+    """
+    main_module = hc_module._main
+    hash_file = tmp_path / "hashes"
+    (tmp_path / "hashes.out").write_text("hash1:password123\n")
+
+    # Stub exits non-zero and deliberately never writes the --output file,
+    # mimicking pipal.rb crashing before it produces a report.
+    pipal_stub = tmp_path / "pipal_stub.py"
+    _write_executable(
+        pipal_stub,
+        "#!/usr/bin/env python3\n"
+        "import sys\n"
+        "sys.stderr.write(\"undefined method 'exists?' for class File\\n\")\n"
+        "raise SystemExit(1)\n",
+    )
+
+    monkeypatch.setattr(main_module, "hcatHashFile", str(hash_file))
+    monkeypatch.setattr(main_module, "hcatHashFileOrig", str(hash_file))
+    monkeypatch.setattr(main_module, "hcatHashType", "0")
+    monkeypatch.setattr(main_module, "pipalPath", str(pipal_stub))
+
+    result = main_module.pipal()
+
+    assert result in ([], None)
+    assert not (tmp_path / "hashes.pipal").exists()
+    assert "pipal" in capsys.readouterr().out.lower()

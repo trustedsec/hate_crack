@@ -10834,16 +10834,32 @@ def pipal():
                 hcatHashFilePipal + ".pipal",
             ]
 
-            def _run_pipal() -> None:
+            def _run_pipal() -> int | None:
                 pipalProcess = subprocess.Popen(pipal_cmd)
                 try:
-                    pipalProcess.wait()
+                    return pipalProcess.wait()
                 except KeyboardInterrupt:
                     get_ui().say("Killing PID {0}...".format(str(pipalProcess.pid)))
                     pipalProcess.kill()
+                    return None
 
-            _run_pipal()
-            get_ui().say("Pipal file is at " + hcatHashFilePipal + ".pipal\n")
+            pipal_rc = _run_pipal()
+            # Pipal can die before writing its report -- a common cause is a
+            # Ruby-version incompatibility in the (unmaintained) pipal.rb, e.g.
+            # "undefined method 'exists?' for class File" on Ruby >= 3.2. When
+            # that happens there is no .pipal file, so opening it below would
+            # raise a raw FileNotFoundError. Fail cleanly instead.
+            pipal_out = hcatHashFilePipal + ".pipal"
+            if pipal_rc not in (0, None) or not os.path.isfile(pipal_out):
+                get_ui().warn(
+                    "\n[!] Pipal did not produce a report (exit code "
+                    f"{pipal_rc}); no output at {pipal_out}. Check that Pipal "
+                    "runs on its own -- an unmaintained pipal.rb can fail on "
+                    "newer Ruby (File.exists? was removed in Ruby 3.2+; use "
+                    "File.exist?). PIPAL_PATH may also point at the wrong file."
+                )
+                return []
+            get_ui().say("Pipal file is at " + pipal_out + "\n")
             import sys
 
             if not sys.stdin.isatty() or non_interactive:
