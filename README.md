@@ -354,9 +354,11 @@ hashcat added several Kerberos modes in 2025-2026. hate_crack passes any mode nu
 | 7500, 19800, 19900 | AS-REQ Pre-Auth, etype 23, 17, 18 |
 | 35300, 35400, 39400 | TGS-REP, AS-REP and Pre-Auth, etype 23, with an NT hash as the candidate instead of a password |
 | 38500, 38600, 39000 | TGS-REP, AS-REP and Pre-Auth, etype 3 (DES) |
-| 39100, 39200, 39300 | TGS-REP, AS-REP and Pre-Auth, etype 1 (DES); hashcat master after 2026-11-03 only |
+| 39100, 39200, 39300 | TGS-REP, AS-REP and Pre-Auth, etype 1 (DES) |
 
-The Hashview "all common types" listing sweeps all of them.
+39000-39400 need hashcat master after 2026-11-03.
+
+The Hashview "all common types" listing sweeps every mode above except 19800, 19900, 32100 and 32200.
 
 hashcat also ships `tools/krb5db2hashcat.py`, which turns the Kerberos keys in a domain database dump into hashcat lines for modes 28800 (etype 17), 28900 (etype 18) and 38400 (etype 1/2/3). It reads mimikatz `lsadump::dcsync` / `lsadump::lsa /inject` output, impacket `secretsdump.py` and `gosecretsdump` key lines (pass `--realm`, since those carry no salt), and DSInternals `Get-ADDBAccount` / `Get-ADReplAccount` output. Run it from a hashcat source checkout or install, then feed its output to hate_crack as a normal hash file.
 
