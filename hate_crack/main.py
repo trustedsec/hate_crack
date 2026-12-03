@@ -9417,7 +9417,7 @@ def _list_hashfiles_for_customer(api_harness, customer_id, debug=False):
     ``exhaustive`` is True only when the listing covers every hashfile the
     customer has, which only the customer-scoped route guarantees. A per-type
     sweep covers the types it was asked for and nothing else -- even the
-    all-types answer sweeps 26 curated modes, not every mode hashcat knows --
+    all-types answer sweeps a curated list of modes, not every mode hashcat knows --
     so its result must not be treated as the complete set. See
     :func:`_prompt_hashfile_id`, which is where that distinction is load-bearing.
 

@@ -66,7 +66,8 @@ HASHVIEW_DYNAMIC_DOWNLOAD_TIMEOUT = 1800
 HASHVIEW_LISTING_TIMEOUT = 30
 # A sweep abandons after this many timed-out types. A server slow enough to
 # blow the listing budget twice will not answer the remaining types either, and
-# the alternative is 26 x HASHVIEW_LISTING_TIMEOUT of dead waiting.
+# the alternative is one HASHVIEW_LISTING_TIMEOUT per common type of dead
+# waiting.
 HASHVIEW_LISTING_TIMEOUT_BUDGET = 2
 HASHVIEW_CRACKED_BATCH_SIZE = 10_000
 
@@ -1921,6 +1922,10 @@ class HashviewAPI:
         39200,  # Kerberos 5 AS-REP etype 1 (DES)
         39300,  # Kerberos 5 AS-REQ Pre-Auth etype 1 (DES)
         39400,  # Kerberos 5 AS-REQ Pre-Auth etype 23, NT hash as the candidate
+        19800,  # Kerberos 5 AS-REQ Pre-Auth etype 17
+        19900,  # Kerberos 5 AS-REQ Pre-Auth etype 18
+        32100,  # Kerberos 5 AS-REP etype 17
+        32200,  # Kerberos 5 AS-REP etype 18
     )
 
     def list_customer_hashfiles(self, customer_id):
