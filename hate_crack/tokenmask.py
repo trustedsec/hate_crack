@@ -5,7 +5,6 @@ the probe, discovery and charset rules are testable without a hashcat build.
 """
 
 import os
-import shutil
 
 from hate_crack import hashcat_paths
 
@@ -51,38 +50,7 @@ def tokenset_search_dirs(hcat_bin: str = "", hcat_path: str = "") -> list[str]:
 
     Existence is not checked. Duplicates (by realpath) are dropped.
     """
-    candidates: list[str] = []
-    if hcat_path:
-        candidates.append(os.path.join(hcat_path, "tokensets"))
-    if hcat_bin:
-        resolved = shutil.which(hcat_bin) or hcat_bin
-        if os.path.exists(resolved):
-            bindir = os.path.dirname(os.path.realpath(resolved))
-            prefix = os.path.dirname(bindir)
-            # A source checkout keeps tokensets beside the binary; `make
-            # install` puts them in DOCUMENT_FOLDER, <prefix>/share/doc/hashcat.
-            candidates += [
-                os.path.join(bindir, "tokensets"),
-                os.path.join(prefix, "share", "hashcat", "tokensets"),
-                os.path.join(prefix, "share", "doc", "hashcat", "tokensets"),
-            ]
-    data_home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-    candidates += [
-        os.path.join(data_home, "hashcat", "tokensets"),
-        "/usr/local/share/hashcat/tokensets",
-        "/usr/local/share/doc/hashcat/tokensets",
-        "/usr/share/hashcat/tokensets",
-        "/usr/share/doc/hashcat/tokensets",
-    ]
-    seen: set[str] = set()
-    out: list[str] = []
-    for directory in candidates:
-        real = os.path.realpath(directory)
-        if real in seen:
-            continue
-        seen.add(real)
-        out.append(directory)
-    return out
+    return hashcat_paths.share_search_dirs("tokensets", hcat_bin, hcat_path)
 
 
 def list_tokensets(dirs: list[str]) -> list[tuple[str, str]]:

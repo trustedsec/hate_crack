@@ -500,3 +500,24 @@ def test_stdout_probe_is_cached_until_reset():
         hashcat_paths.reset_help_cache()
         hashcat_paths.stdout_probe("hc5", ("-a", "3", "ab"), "AB", "u")
         assert run.call_count == 2
+
+
+def test_share_search_dirs_any_subdir(monkeypatch, tmp_path):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    prefix = tmp_path / "prefix"
+    binary = prefix / "bin" / "hashcat"
+    binary.parent.mkdir(parents=True)
+    binary.write_text("")
+    real = os.path.realpath(prefix)
+    dirs = hashcat_paths.share_search_dirs("tables", str(binary), str(tmp_path / "hc"))
+    assert dirs == [
+        str(tmp_path / "hc" / "tables"),
+        os.path.join(real, "bin", "tables"),
+        os.path.join(real, "share", "hashcat", "tables"),
+        os.path.join(real, "share", "doc", "hashcat", "tables"),
+        str(tmp_path / "xdg" / "hashcat" / "tables"),
+        "/usr/local/share/hashcat/tables",
+        "/usr/local/share/doc/hashcat/tables",
+        "/usr/share/hashcat/tables",
+        "/usr/share/doc/hashcat/tables",
+    ]

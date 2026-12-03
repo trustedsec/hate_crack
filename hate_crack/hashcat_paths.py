@@ -126,6 +126,48 @@ def reset_help_cache() -> None:
     stdout_probe.cache_clear()
 
 
+def share_search_dirs(
+    subdir: str, hcat_bin: str = "", hcat_path: str = ""
+) -> list[str]:
+    """Candidate directories for a hashcat data folder (``tokensets``,
+    ``tables``), highest priority first.
+
+    Existence is not checked. Duplicates (by realpath) are dropped.
+    """
+    candidates: list[str] = []
+    if hcat_path:
+        candidates.append(os.path.join(hcat_path, subdir))
+    if hcat_bin:
+        resolved = shutil.which(hcat_bin) or hcat_bin
+        if os.path.exists(resolved):
+            bindir = os.path.dirname(os.path.realpath(resolved))
+            prefix = os.path.dirname(bindir)
+            # A source checkout keeps the folder beside the binary; `make
+            # install` puts it in DOCUMENT_FOLDER, <prefix>/share/doc/hashcat.
+            candidates += [
+                os.path.join(bindir, subdir),
+                os.path.join(prefix, "share", "hashcat", subdir),
+                os.path.join(prefix, "share", "doc", "hashcat", subdir),
+            ]
+    data_home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    candidates += [
+        os.path.join(data_home, "hashcat", subdir),
+        f"/usr/local/share/hashcat/{subdir}",
+        f"/usr/local/share/doc/hashcat/{subdir}",
+        f"/usr/share/hashcat/{subdir}",
+        f"/usr/share/doc/hashcat/{subdir}",
+    ]
+    seen: set[str] = set()
+    out: list[str] = []
+    for directory in candidates:
+        real = os.path.realpath(directory)
+        if real in seen:
+            continue
+        seen.add(real)
+        out.append(directory)
+    return out
+
+
 def hashcat_major_version(hcat_bin: str = "hashcat") -> Optional[int]:
     """Return hashcat's major version, or ``None`` if it cannot be determined.
 
