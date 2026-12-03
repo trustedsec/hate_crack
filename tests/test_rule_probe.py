@@ -76,8 +76,9 @@ def test_reset_cache_clears_hashcat_paths_caches(monkeypatch):
     assert cleared == [1]
 
 
-# validate_rule rejects a rule with no functions (a no-op duplicate of ":"),
-# while hashcat runs A0"" alone. This is the one deliberate disagreement.
+# The class is any zero-function A rule (A0"", Az""): validate_rule rejects a
+# rule with no functions (a no-op duplicate of ":") while hashcat runs it.
+# This is the one deliberate disagreement.
 _DELIBERATE_DISAGREEMENTS = frozenset({'A0""'})
 
 

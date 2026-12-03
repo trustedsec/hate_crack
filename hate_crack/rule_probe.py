@@ -44,14 +44,15 @@ def supports_rule_op(hcat_bin: str, op: str) -> bool:
     )
 
 
-setattr(supports_rule_op, "cache_clear", hashcat_paths.reset_help_cache)
-
-
 def supported_rule_ops(hcat_bin: str) -> frozenset[str]:
     """The subset of :data:`PROBED_OPS` that *hcat_bin* runs."""
     return frozenset(op for op in sorted(PROBED_OPS) if supports_rule_op(hcat_bin, op))
 
 
 def reset_cache() -> None:
-    """Drop the memoized probes (used by tests)."""
+    """Drop the memoized probes (used by tests).
+
+    Clears hashcat_paths' ``help_mentions`` and ``stdout_probe`` caches
+    process-wide, not just this module's entries.
+    """
     hashcat_paths.reset_help_cache()

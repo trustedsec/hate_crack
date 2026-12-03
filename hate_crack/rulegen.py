@@ -118,7 +118,12 @@ The limits themselves, for completeness:
   the ``$``/``^`` spelling for prefixes and suffixes. Worst of all, a
   ``rules.txt`` holding it is dropped silently by every released 7.x and 8.0.0
   hashcat that later runs the file. :func:`validate_rule` accepts it only when
-  told the binary at hand runs it.
+  told the binary at hand runs it. A Pattern Rules run adds ``--debug-mode``
+  (via ``_add_debug_mode_for_rules``), so a matched ``A``/``N`` rule reaches
+  the durable rule-debug log, and the Rosetta attack can later replay it
+  without ``validate_rule`` on another hashcat. That is acceptable: an older
+  hashcat drops such a rule silently (today's behavior) and HashcatRosetta
+  tolerates the ops.
 """
 
 import itertools
@@ -405,6 +410,8 @@ def validate_rule(rule, *, extra_ops: Collection[str] = ()):
     ``NnXY``. Omitted, neither is accepted -- the screen stays safe for a
     hashcat that would drop them silently.
     """
+    if extra_ops:
+        extra_ops = frozenset(extra_ops)
     if not isinstance(rule, str) or not rule:
         return False
     if len(rule) > MAX_RULE_LENGTH:

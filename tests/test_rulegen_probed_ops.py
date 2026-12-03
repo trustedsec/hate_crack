@@ -2,7 +2,8 @@
 
 Every accept/reject case below was checked against hashcat v8.0.0-255 --stdout
 on 2026-11-27 (see the plan's Verified facts); validate_rule must agree with
-the binary on each.
+the binary on each, except a zero-function rule such as `A0""`, which
+hashcat runs as a no-op and validate_rule rejects.
 """
 
 import pytest
@@ -112,3 +113,8 @@ def test_derive_still_never_emits_a_or_n():
     for pw in ["alpha", "Alpha2024!", "!!Delta-99", "zorp.tangle9", "12345"]:
         _, rule = rulegen.derive(pw)
         assert rulegen.validate_rule(rule) is True, pw
+
+
+def test_extra_ops_entries_are_not_substring_matched():
+    assert rulegen.validate_rule("N0sS", extra_ops=["AN"]) is False
+    assert rulegen.validate_rule("N0sS", extra_ops=["N"]) is True

@@ -552,11 +552,13 @@ def test_rules_prompt_names_the_allowed_ops():
 
 
 def test_rules_prompt_without_extra_ops_is_unchanged():
-    assert (
-        llm._rules_prompt(()).generate_prompt()
-        == llm._PROMPTS["rules"].generate_prompt()
-    )
-    prompt = llm._PROMPTS["rules"].generate_prompt()
+    assert len(llm._RULES_BACKGROUND) == 6
+    assert len(llm._RULES_STEPS) == 4
+    assert len(llm._RULES_OUTPUT_INSTRUCTIONS) == 6
+    prompt = llm._rules_prompt(()).generate_prompt()
+    assert "The functions you may use, and nothing else:" in prompt
+    assert "To append the digits 99, write '$9$9'." in prompt
+    assert "Keep each rule under 31 functions." in prompt
     assert 'Az"' not in prompt
     assert "NnXY" not in prompt
 

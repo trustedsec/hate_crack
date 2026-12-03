@@ -88,7 +88,9 @@ def _isolate_config_file_discovery(monkeypatch):
     yield
 
 
-# Modules that exercise the real ``help_mentions`` probe themselves.
+# Modules that use the real ``help_mentions`` and ``stdout_probe`` probes (both
+# are un-stubbed there, so a test in them can spawn hashcat unless it
+# monkeypatches).
 _REAL_HELP_PROBE_MODULES = (
     "test_hashcat_paths",
     "test_pcfg_native",
