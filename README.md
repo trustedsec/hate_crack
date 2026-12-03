@@ -824,6 +824,25 @@ The PCFG Attack (option 20) uses hashcat's built-in attack mode 4 when the hashc
 
 `pcfgRuleset`, `pcfgMaxCandidates`, `pcfgMode`, `pcfgSkipBrute` and `pcfgAllLower` apply to the `pcfg_guesser.py` pipe only; the native engine ignores them.
 
+### hashcat directories (`hcatCachePath`)
+
+hashcat keeps compiled kernels and wordlist seek databases in a cache, at
+hashcat's default location unless told otherwise. Set `hcatCachePath` in
+`config.json` (or `HCAT_CACHE_PATH` in the environment) to share one cache
+across a team box, so each kernel is compiled once:
+
+    "hcatCachePath": "/mnt/hccache"
+
+- The directory must already exist. hashcat refuses a missing one (exit 254)
+  and hate_crack does not create it, because a shared cache is usually a
+  mount; a missing directory is reported at startup and hashcat keeps its
+  default cache.
+- A relative path is resolved against hate_crack's own directory.
+- It moves the cache only. The potfile and sessions stay where they are.
+- On a hashcat without `--cache-path` the setting is ignored with a warning.
+- A `--cache-path` written in `hcatTuning` is lifted out and treated as this
+  setting (the config key wins if both are set), so it reaches hashcat once.
+
 ### Optimized kernels (`optimizedKernelAttacks`)
 
 hashcat's `-O` flag selects optimized kernels, which are substantially faster
