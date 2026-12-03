@@ -65,6 +65,7 @@ def test_issue_340_attacks_are_all_present():
         "adhocmask",
         "tokenmask",
         "association",
+        "table",
         "ngram",
         "combipow",
         "spoonman",
@@ -1763,3 +1764,119 @@ def test_missing_rule_refused(tmp_path, monkeypatch, capsys, command):
     args = _parse([command, ctx.hcatHashFile, "1000", "--rule", "nope.rule"])
     assert ni.run_noninteractive(ctx, args) == 1
     assert "nope.rule" in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------------
+# table (hashcat -a 5)
+# --------------------------------------------------------------------------
+
+
+def _table_ctx(tmp_path, monkeypatch, supported=True, result=True):
+    from hate_crack import table_attack
+
+    ctx = _spy_ctx(tmp_path, hcatBin="hashcat", hcatPath="", hcatHashType="0")
+    ctx.hcatTable = lambda *a, **k: ctx.calls.append(("hcatTable", a, k)) or result
+    monkeypatch.setattr(table_attack, "supports_table", lambda b: supported)
+    monkeypatch.setattr(
+        table_attack,
+        "list_tables",
+        lambda dirs: [("toggle", "/t/toggle.table"), ("layouts/ru", "/t/ru.table")],
+    )
+    wl = tmp_path / "wl.txt"
+    wl.write_text("password\n")
+    return ctx, str(wl)
+
+
+def test_table_names_and_settings(tmp_path, monkeypatch):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "table",
+            ctx.hcatHashFile,
+            "0",
+            "--wordlist",
+            wl,
+            "--table",
+            "toggle",
+            "--table",
+            "layouts/ru",
+            "--cap",
+            "8",
+            "--no-identity",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    name, a, k = ctx.calls[0]
+    assert name == "hcatTable"
+    assert a == (
+        "0",
+        ctx.hcatHashFile,
+        os.path.abspath(wl),
+        ["/t/toggle.table", "/t/ru.table"],
+    )
+    assert k == {
+        "cap": 8,
+        "single": False,
+        "identity": False,
+        "template": False,
+        "maxperm": None,
+    }
+
+
+def test_table_requires_a_table(tmp_path, monkeypatch):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit):
+        _parse(["table", ctx.hcatHashFile, "0", "--wordlist", wl])
+
+
+def test_table_unknown_name(tmp_path, monkeypatch, capsys):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        ["table", ctx.hcatHashFile, "0", "--wordlist", wl, "--table", "klingon"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "klingon" in capsys.readouterr().out
+
+
+def test_table_single_with_no_identity_is_refused(tmp_path, monkeypatch, capsys):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "table",
+            ctx.hcatHashFile,
+            "0",
+            "--wordlist",
+            wl,
+            "--table",
+            "toggle",
+            "--single",
+            "--no-identity",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "single" in capsys.readouterr().out
+
+
+def test_table_unsupported_hashcat(tmp_path, monkeypatch, capsys):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch, supported=False)
+    args = _parse(
+        ["table", ctx.hcatHashFile, "0", "--wordlist", wl, "--table", "toggle"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "mode 5" in capsys.readouterr().out
+
+
+def test_table_missing_wordlist(tmp_path, monkeypatch):
+    ctx, _ = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        ["table", ctx.hcatHashFile, "0", "--wordlist", "nope.txt", "--table", "toggle"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+
+
+def test_table_refusal_returns_1(tmp_path, monkeypatch):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch, result=False)
+    args = _parse(
+        ["table", ctx.hcatHashFile, "0", "--wordlist", wl, "--table", "toggle"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1

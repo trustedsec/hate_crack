@@ -15,7 +15,7 @@ interactive prompt still live, waiting on a stdin nobody is attached to.
 
 import os
 from typing import Any, Callable, NamedTuple
-from hate_crack import association, mask_rules, rule_concat, tokenmask
+from hate_crack import association, mask_rules, rule_concat, table_attack, tokenmask
 from hate_crack.pipal_hints import pipal_hint_words
 from hate_crack.ui import get_ui
 
@@ -542,6 +542,47 @@ def _run_association(ctx: Any, args: Any) -> int:
 
 
 @_validated
+def _run_table(ctx: Any, args: Any) -> int:
+    if not table_attack.supports_table(ctx.hcatBin):
+        raise _BadInput(
+            "this hashcat build has no attack mode 5 (Table); it needs a "
+            "hashcat built from master after 2026-09-10"
+        )
+    wordlist = _existing_file(ctx, args.wordlist, "wordlist")
+    known = table_attack.list_tables(
+        table_attack.table_search_dirs(ctx.hcatBin, getattr(ctx, "hcatPath", ""))
+    )
+    tables = []
+    for raw in args.tables:
+        path = table_attack.resolve_table(raw, known)
+        if path is None:
+            raise _BadInput(f"no table named or found at {raw!r}")
+        tables.append(path)
+    identity = not args.no_identity
+    try:
+        table_attack.build_settings(
+            cap=args.cap,
+            single=args.single,
+            identity=identity,
+            template=args.template,
+            maxperm=args.maxperm,
+        )
+    except ValueError as exc:
+        raise _BadInput(str(exc)) from None
+    launched = ctx.hcatTable(
+        *_target(ctx),
+        wordlist,
+        tables,
+        cap=args.cap,
+        single=args.single,
+        identity=identity,
+        template=args.template,
+        maxperm=args.maxperm,
+    )
+    return 1 if launched is False else 0
+
+
+@_validated
 def _run_ngram(ctx: Any, args: Any) -> int:
     corpus = _existing_file(ctx, args.corpus, "corpus")
     ctx.hcatNgramX(
@@ -871,6 +912,47 @@ def _association_args(p) -> None:
         default=None,
         dest="rule_max",
         help="How many rules of the rule file to use (hashcat default 1000)",
+    )
+
+
+def _table_args(p) -> None:
+    p.add_argument(
+        "--wordlist", required=True, help="Wordlist whose words are rewritten"
+    )
+    p.add_argument(
+        "--table",
+        action="append",
+        required=True,
+        dest="tables",
+        metavar="TABLE",
+        help="A table name (toggle, leetspeak-common, layouts/ru, ...) or a "
+        "table file; repeatable, merged by hashcat",
+    )
+    p.add_argument(
+        "--cap", type=int, default=None, help="Keep at most N replacements per source"
+    )
+    p.add_argument(
+        "--single",
+        action="store_true",
+        help="One substitution per candidate (single=1)",
+    )
+    p.add_argument(
+        "--no-identity",
+        action="store_true",
+        dest="no_identity",
+        help="Convert every matching token (identity=0), for layout tables",
+    )
+    p.add_argument(
+        "--template",
+        action="store_true",
+        help="Never try a word unchanged; drop words no table entry matches (template=1)",
+    )
+    p.add_argument(
+        "--maxperm",
+        type=int,
+        default=None,
+        help="Host budget for one word's cross product (hashcat default 1048576, "
+        "0 = no limit)",
     )
 
 
@@ -1259,6 +1341,12 @@ ATTACK_SPECS: tuple[AttackSpec, ...] = (
         "Association attack (hashcat -a 9, candidates from each hash's account name)",
         _association_args,
         _run_association,
+    ),
+    AttackSpec(
+        "table",
+        "Table attack (hashcat -a 5: leetspeak, case, keyboard-layout tables)",
+        _table_args,
+        _run_table,
     ),
     AttackSpec(
         "ngram",
