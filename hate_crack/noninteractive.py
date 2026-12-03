@@ -15,7 +15,7 @@ interactive prompt still live, waiting on a stdin nobody is attached to.
 
 import os
 from typing import Any, Callable, NamedTuple
-from hate_crack import association, mask_rules, tokenmask
+from hate_crack import association, mask_rules, rule_concat, tokenmask
 from hate_crack.pipal_hints import pipal_hint_words
 from hate_crack.ui import get_ui
 
@@ -38,26 +38,52 @@ def build_rule_chains(ctx: Any, rule_tokens: list[str] | None) -> list[str]:
     """Convert CLI ``--rules`` tokens into hashcat ``-r`` chain strings.
 
     Each token becomes one attack pass. A token may chain multiple rule files
-    with ``+`` (mirroring the interactive rule selector). Filenames resolve
-    against ``ctx.rulesDirectory``. Returns ``[""]`` when no rules are given
-    (equivalent to the interactive "run without rules" choice).
+    with ``+`` (mirroring the interactive rule selector), or join them into
+    one list with ``&`` (``--rules-concat``: rule counts add rather than
+    multiply). Filenames resolve against ``ctx.rulesDirectory``. Returns
+    ``[""]`` when no rules are given (equivalent to the interactive "run
+    without rules" choice). On a hashcat without ``--rules-concat`` an ``&``
+    token becomes one pass per file, which tries the same candidates.
 
     Raises ``FileNotFoundError`` (with the offending filename as its argument)
-    if any named rule file is missing.
+    if any named rule file is missing, and ``ValueError`` for a token that
+    names no file or mixes ``+`` and ``&``.
     """
     if not rule_tokens:
         return [""]
-    chains = []
+
+    def _path(name: str) -> str:
+        path = os.path.join(ctx.rulesDirectory, name)
+        if not os.path.isfile(path):
+            raise FileNotFoundError(name)
+        return path
+
+    chains: list[str] = []
+    warned = False
     for token in rule_tokens:
+        if "&" in token:
+            if "+" in token:
+                raise ValueError(
+                    f"Rule token {token!r} uses both + and &; use one per token"
+                )
+            paths = [_path(n.strip()) for n in token.split("&") if n.strip()]
+            if not paths:
+                raise ValueError(f"Rule token {token!r} resolved to no rule files")
+            supported = rule_concat.supports_rules_concat(ctx.hcatBin)
+            if not supported and len(paths) > 1 and not warned:
+                get_ui().warn(
+                    "[!] This hashcat has no --rules-concat; running the "
+                    "&-joined rule files one after another instead."
+                )
+                warned = True
+            chains.extend(rule_concat.chains_for(paths, supported))
+            continue
         chain = ""
         for name in token.split("+"):
             name = name.strip()
             if not name:
                 continue
-            path = os.path.join(ctx.rulesDirectory, name)
-            if not os.path.isfile(path):
-                raise FileNotFoundError(name)
-            chain = f"{chain} -r {path}".strip()
+            chain = f"{chain} -r {_path(name)}".strip()
         if not chain:
             raise ValueError(f"Rule token {token!r} resolved to no rule files")
         chains.append(chain)
@@ -621,7 +647,9 @@ def _add_rules(p) -> None:
         dest="rule_files",
         metavar="RULE",
         help="Rule filename(s) from the rules directory. Chain with '+' "
-        "(e.g. best64.rule+d3ad0ne.rule). Omit to run without rules.",
+        "(e.g. best64.rule+d3ad0ne.rule, counts multiply) or join into one "
+        "list with '&' (e.g. best64.rule&d3ad0ne.rule, counts add; needs "
+        "hashcat --rules-concat). Omit to run without rules.",
     )
 
 
