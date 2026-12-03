@@ -155,6 +155,10 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
         "path",
         "auto",
     ),
+    # Empty means hashcat's own cache (~/.cache/hashcat/cache). A value is
+    # passed as --cache-path when the build has it and the directory exists;
+    # hate_crack never creates it, because a shared cache is usually a mount.
+    ConfigKey("HCAT_CACHE_PATH", "hcatCachePath", "path", ""),
     ConfigKey(
         "HCAT_DEBUG_LOG_PATH",
         "hcatDebugLogPath",

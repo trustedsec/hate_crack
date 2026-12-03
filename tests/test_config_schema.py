@@ -107,10 +107,18 @@ def test_env_homed_key_set_is_pinned():
     assert {entry.env for entry in ENV_KEYS} == EXPECTED_ENV_HOMED
 
 
-def test_key_counts_are_eighteen_and_sixty():
+def test_key_counts_are_pinned():
     assert len(ENV_KEYS) == 18
-    assert len(JSON_KEYS) == 60
-    assert len(CONFIG_SCHEMA) == 78
+    assert len(JSON_KEYS) == 61
+    assert len(CONFIG_SCHEMA) == 79
+
+
+def test_cache_path_key_defaults_to_hashcats_own_cache():
+    entry = next(e for e in CONFIG_SCHEMA if e.legacy == "hcatCachePath")
+    assert entry.env == "HCAT_CACHE_PATH"
+    assert entry.type == "path"
+    assert entry.default == ""
+    assert entry.home == "json"
 
 
 def test_every_key_has_exactly_one_home():
@@ -175,8 +183,8 @@ def test_type_counts_match_config_json_example_value_types():
     assert schema_type_counts.get("charset", 0) == 2
     # str splits into str/path; the two must sum to the JSON str count.
     str_and_path = schema_type_counts.get("str", 0) + schema_type_counts.get("path", 0)
-    assert str_and_path == json_type_counts.get("str_or_path", 0) == 22
-    assert schema_type_counts.get("path", 0) == 3
+    assert str_and_path == json_type_counts.get("str_or_path", 0) == 23
+    assert schema_type_counts.get("path", 0) == 4
     assert schema_type_counts.get("str", 0) == 19
 
 
