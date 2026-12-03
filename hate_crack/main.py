@@ -1777,7 +1777,8 @@ def _coverage_spec_label(spec) -> str:
     which file it is about.
     """
     if spec.rule_files:
-        return " + ".join(os.path.basename(path) for path in spec.rule_files)
+        joiner = " & " if spec.rules_concat else " + "
+        return joiner.join(os.path.basename(path) for path in spec.rule_files)
     if spec.mask_files:
         return " + ".join(os.path.basename(path) for path in spec.mask_files)
     if spec.masks:
@@ -4016,6 +4017,7 @@ def _quick_dictionary_coverage(hash_file, chains, wordlists, loopback):
         wordlists=lists,
         rule_files=rule_files,
         record_only=bool(loopback),
+        rules_concat="--rules-concat" in args,
     )
 
 

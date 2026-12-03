@@ -309,6 +309,11 @@ class CoverageSpec:
     # and rules be recognised as a repeat. Filtering it would be unsound,
     # because the extra candidates differ every time.
     record_only: bool = False
+    # The rule files were run as one list with ``--rules-concat`` (their rule
+    # counts add) rather than chained (their counts multiply). Each line is
+    # then an ordinary rule entry, keyed exactly as a single-file run of it,
+    # so concatenated and single-file runs recognise each other.
+    rules_concat: bool = False
 
 
 @dataclass(frozen=True)
@@ -422,6 +427,24 @@ def plan_run(spec: CoverageSpec, store: CoverageStore | None = None) -> RunPlan:
     }
 
     if spec.rule_files:
+        if len(spec.rule_files) > 1 and spec.rules_concat:
+            concatenated: list[str] = []
+            for path in spec.rule_files:
+                file_entries = read_entries(path)
+                if not file_entries:
+                    # Unreadable, or nothing but comments: the run's rule set
+                    # cannot be established, so neither filter nor record.
+                    return _INERT
+                concatenated.extend(file_entries)
+            return _plan_entries(
+                kind="rule",
+                entries=list(dict.fromkeys(concatenated)),
+                # Several files feed one run, so there is no single file to
+                # rewrite: skip when everything is covered, else run whole.
+                source_path=None,
+                filterable=False,
+                **common,
+            )
         if len(spec.rule_files) > 1:
             entry = _chain_entry(spec.rule_files)
             if entry is None:

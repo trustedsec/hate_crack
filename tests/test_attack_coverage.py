@@ -308,3 +308,109 @@ def test_rules_identity_key_unchanged_for_utf8_rules(tmp_path):
     rule.write_text("c\nu\n")
     digest = hashlib.sha256("\n".join(["c", "u"]).encode()).hexdigest()
     assert ac.rules_identity((str(rule),)) == "rules=" + digest
+
+
+# --- concatenated rule files (--rules-concat) ------------------------------
+
+
+def _concat_env(tmp_path):
+    hashes = tmp_path / "h.txt"
+    hashes.write_text("8846f7eaee8fb117ad06bdd830b7586c\n")
+    wl = tmp_path / "wl.txt"
+    wl.write_text("alpha\n")
+    a = tmp_path / "a.rule"
+    a.write_text("c\nu\n")
+    b = tmp_path / "b.rule"
+    b.write_text("$1\nc\n")
+    return str(hashes), str(wl), str(a), str(b)
+
+
+def _record(plan, hash_file, attack="t"):
+    ac.get_store(hash_file).record(
+        target=plan.target,
+        kind=plan.kind,
+        variant=plan.variant,
+        attack=attack,
+        wordlist_ids=plan.wordlist_ids,
+        rows=plan.record_rows,
+    )
+
+
+def test_concat_plans_the_union_of_lines(tmp_path):
+    hashes, wl, a, b = _concat_env(tmp_path)
+    plan = ac.plan_run(
+        ac.CoverageSpec(
+            hash_file=hashes, wordlists=(wl,), rule_files=(a, b), rules_concat=True
+        )
+    )
+    assert plan.kind == "rule"
+    assert plan.total_count == 3  # c, u, $1 -- "c" appears in both files
+    assert plan.filtered_entries is None
+
+
+def test_concat_records_the_same_keys_as_single_file_runs(tmp_path):
+    hashes, wl, a, b = _concat_env(tmp_path)
+    concat = ac.CoverageSpec(
+        hash_file=hashes, wordlists=(wl,), rule_files=(a, b), rules_concat=True
+    )
+    _record(ac.plan_run(concat), hashes)
+    assert ac.plan_run(
+        ac.CoverageSpec(hash_file=hashes, wordlists=(wl,), rule_files=(a,))
+    ).skip
+    assert ac.plan_run(
+        ac.CoverageSpec(hash_file=hashes, wordlists=(wl,), rule_files=(b,))
+    ).skip
+    assert ac.plan_run(concat).skip
+
+
+def test_concat_is_skipped_once_single_file_runs_covered_it(tmp_path):
+    hashes, wl, a, b = _concat_env(tmp_path)
+    for path in (a, b):
+        spec = ac.CoverageSpec(hash_file=hashes, wordlists=(wl,), rule_files=(path,))
+        _record(ac.plan_run(spec), hashes)
+    concat = ac.CoverageSpec(
+        hash_file=hashes, wordlists=(wl,), rule_files=(a, b), rules_concat=True
+    )
+    assert ac.plan_run(concat).skip
+
+
+def test_partial_overlap_runs_whole_and_records_only_new_lines(tmp_path):
+    hashes, wl, a, b = _concat_env(tmp_path)
+    _record(
+        ac.plan_run(
+            ac.CoverageSpec(hash_file=hashes, wordlists=(wl,), rule_files=(a,))
+        ),
+        hashes,
+    )
+    plan = ac.plan_run(
+        ac.CoverageSpec(
+            hash_file=hashes, wordlists=(wl,), rule_files=(a, b), rules_concat=True
+        )
+    )
+    assert not plan.skip
+    assert plan.covered_count == 2
+    assert plan.filtered_entries is None  # not filterable: run it whole
+    assert len(plan.record_rows) == 1  # only "$1" is new
+
+
+def test_concat_with_an_empty_file_is_inert(tmp_path):
+    hashes, wl, a, _b = _concat_env(tmp_path)
+    empty = tmp_path / "empty.rule"
+    empty.write_text("# nothing\n")
+    plan = ac.plan_run(
+        ac.CoverageSpec(
+            hash_file=hashes,
+            wordlists=(wl,),
+            rule_files=(a, str(empty)),
+            rules_concat=True,
+        )
+    )
+    assert plan.is_inert
+
+
+def test_without_the_flag_two_files_are_still_one_chained_unit(tmp_path):
+    hashes, wl, a, b = _concat_env(tmp_path)
+    plan = ac.plan_run(
+        ac.CoverageSpec(hash_file=hashes, wordlists=(wl,), rule_files=(a, b))
+    )
+    assert plan.total_count == 1
