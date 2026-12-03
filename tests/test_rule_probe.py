@@ -76,6 +76,11 @@ def test_reset_cache_clears_hashcat_paths_caches(monkeypatch):
     assert cleared == [1]
 
 
+# validate_rule rejects a rule with no functions (a no-op duplicate of ":"),
+# while hashcat runs A0"" alone. This is the one deliberate disagreement.
+_DELIBERATE_DISAGREEMENTS = frozenset({'A0""'})
+
+
 def _hashcat_runs_alone(rule, tmp_path):
     rule_file = tmp_path / "one.rule"
     rule_file.write_text(rule + "\n")
@@ -105,6 +110,10 @@ def test_validate_rule_agrees_with_hashcat(rule, tmp_path):
     ops = rule_probe.supported_rule_ops(HASHCAT_BIN)
     if ops != rule_probe.PROBED_OPS:
         pytest.skip(f"{HASHCAT_BIN} lacks {sorted(rule_probe.PROBED_OPS - ops)}")
-    assert rulegen.validate_rule(rule, extra_ops=ops) is _hashcat_runs_alone(
-        rule, tmp_path
-    )
+    accepted = rulegen.validate_rule(rule, extra_ops=ops)
+    runs = _hashcat_runs_alone(rule, tmp_path)
+    if rule in _DELIBERATE_DISAGREEMENTS:
+        assert accepted is False
+        assert runs is True
+    else:
+        assert accepted is runs
