@@ -7,6 +7,7 @@ from typing import Any
 from hate_crack import notify as _notify
 from hate_crack import pcfg_native
 from hate_crack import mask_rules
+from hate_crack import rule_concat
 from hate_crack import tokenmask
 from hate_crack import association
 from hate_crack.pipal_hints import pipal_hint_words
@@ -94,13 +95,17 @@ def _select_rules(ctx) -> list[str] | None:
 
     example_line = ""
     if len(rule_files) >= 2:
-        example_line = f"For example 1+1 will run {rule_files[0]} chained twice and 1,2 would run {rule_files[0]} and then {rule_files[1]} sequentially.\n"
+        example_line = (
+            f"For example 1+1 will run {rule_files[0]} chained twice, 1,2 would run "
+            f"{rule_files[0]} and then {rule_files[1]} sequentially, and 1&2 runs "
+            "both as one list (rule counts add instead of multiply).\n"
+        )
     elif len(rule_files) == 1:
         example_line = f"For example 1+1 will run {rule_files[0]} chained twice.\n"
 
     while rule_choice is None:
         raw_choice = get_ui().ask(
-            "Enter Comma separated list of rules you would like to run. To run rules chained use the + symbol.\n"
+            "Enter Comma separated list of rules you would like to run. To run rules chained use the + symbol, or & to join them into one list.\n"
             f"{example_line}"
             "Choose wisely: ",
             choices=rule_choices,
@@ -132,7 +137,31 @@ def _select_rules(ctx) -> list[str] | None:
     elif "0" in rule_choice:
         selected_rules = [""]
     else:
+        concat_fallback_warned = False
         for choice in rule_choice:
+            if "&" in choice:
+                if "+" in choice:
+                    get_ui().warn(
+                        f"[!] Skipping {choice}: it uses both + and &; use one."
+                    )
+                    continue
+                paths = []
+                for rule in choice.split("&"):
+                    try:
+                        paths.append(os.path.join(rules_dir, rule_files[int(rule) - 1]))
+                    except (IndexError, ValueError):
+                        continue
+                if not paths:
+                    continue
+                supported = rule_concat.supports_rules_concat(ctx.hcatBin)
+                if not supported and len(paths) > 1 and not concat_fallback_warned:
+                    get_ui().warn(
+                        "[!] This hashcat has no --rules-concat; running the "
+                        "&-joined rule files one after another instead."
+                    )
+                    concat_fallback_warned = True
+                selected_rules.extend(rule_concat.chains_for(paths, supported))
+                continue
             if "+" in choice:
                 combined_choice = ""
                 choices = choice.split("+")
