@@ -179,6 +179,64 @@ def test_invalid_rules_are_dropped_before_hashcat_sees_them(pattern_env):
     assert quick.call_args[0][2] == f"-r {rules_path}"
 
 
+PROBED_RULES = ['Az"2025"', "N0a@", "c$1"]
+
+
+def test_probed_ops_are_kept_and_described_when_hashcat_runs_them(pattern_env):
+    with (
+        pattern_globals(pattern_env.tmp_path),
+        mock.patch.object(hc_main.llm, "generate_candidates", return_value=["alpha"]),
+        mock.patch.object(
+            hc_main.llm, "generate_rules", return_value=PROBED_RULES
+        ) as gen_rules,
+        mock.patch.object(
+            hc_main._rule_probe,
+            "supported_rule_ops",
+            return_value=frozenset({"A", "N"}),
+        ) as probe,
+        mock.patch("hate_crack.main.hcatQuickDictionary"),
+    ):
+        hc_main.hcatOllamaPatterns("1000", pattern_env.hash_file, pattern_env.corpus)
+
+    probe.assert_called_once_with(hc_main.hcatBin)
+    assert gen_rules.call_args.kwargs["extra_ops"] == frozenset({"A", "N"})
+    _, _, rules_path = _paths(pattern_env)
+    assert open(rules_path).read().split("\n")[:-1] == PROBED_RULES
+
+
+def test_probed_ops_are_discarded_on_a_hashcat_without_them(pattern_env):
+    # conftest's autouse stub answers "unsupported" for every op.
+    with (
+        pattern_globals(pattern_env.tmp_path),
+        mock.patch.object(hc_main.llm, "generate_candidates", return_value=["alpha"]),
+        mock.patch.object(
+            hc_main.llm, "generate_rules", return_value=PROBED_RULES
+        ) as gen_rules,
+        mock.patch("hate_crack.main.hcatQuickDictionary"),
+    ):
+        hc_main.hcatOllamaPatterns("1000", pattern_env.hash_file, pattern_env.corpus)
+
+    assert gen_rules.call_args.kwargs["extra_ops"] == frozenset()
+    _, _, rules_path = _paths(pattern_env)
+    assert open(rules_path).read().split("\n")[:-1] == ["c$1"]
+
+
+def test_probe_runs_once_across_rule_retries(pattern_env):
+    batches = [["c$1"], ["c$2"]]
+    with (
+        pattern_globals(pattern_env.tmp_path),
+        mock.patch.object(hc_main.llm, "generate_candidates", return_value=["alpha"]),
+        mock.patch.object(hc_main.llm, "generate_rules", side_effect=batches),
+        mock.patch.object(
+            hc_main._rule_probe, "supported_rule_ops", return_value=frozenset()
+        ) as probe,
+        mock.patch("hate_crack.main.hcatQuickDictionary"),
+    ):
+        hc_main.hcatOllamaPatterns("1000", pattern_env.hash_file, pattern_env.corpus)
+
+    assert probe.call_count == 1
+
+
 def test_a_thin_rule_yield_is_asked_again(pattern_env):
     """A handful of rules wastes the pass, and the model is sampled, not fixed."""
     batches = [["c$1", "c$2"], ["c$2", "c$3"]]

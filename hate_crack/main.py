@@ -93,6 +93,7 @@ from hate_crack.progress import spinner  # noqa: E402
 from hate_crack import corpus_stats as _corpus_stats  # noqa: E402
 from hate_crack import plaintext as _plaintext  # noqa: E402
 from hate_crack import rulegen as _rulegen  # noqa: E402
+from hate_crack import rule_probe as _rule_probe  # noqa: E402
 from hate_crack import attack_coverage as _coverage  # noqa: E402
 from hate_crack import coverage_staleness as _coverage_staleness  # noqa: E402
 from hate_crack import brain as _brain  # noqa: E402
@@ -6639,6 +6640,10 @@ def _llm_pattern_rules(gen_context):
     file also holds valid ones, so an unscreened bad line becomes missing
     coverage the operator never hears about rather than an error.
 
+    The rule ops newer than hashcat 8.0.0 (``AN"STR"``, ``NnXY``) are offered
+    to the model and accepted from it only when ``rule_probe`` finds that
+    ``hcatBin`` runs them, so a 7.x install keeps exactly the old screen.
+
     Not a standalone operator entry point -- only ``hcatOllamaPatterns`` calls
     this, and it has already printed ``llm.offsite_destination_warning`` once
     for the whole (patterns + rules) request pair, so this function does not
@@ -6647,6 +6652,7 @@ def _llm_pattern_rules(gen_context):
     rules = []
     seen = set()
     discarded = 0
+    extra_ops = _rule_probe.supported_rule_ops(hcatBin)
     for attempt in range(1, MAX_RULE_REQUESTS + 1):
         label = f"Inferring hashcat rules via {_llm_backend_label()} ({ollamaModel})"
         if attempt > 1:
@@ -6662,6 +6668,7 @@ def _llm_pattern_rules(gen_context):
                     no_cloud=ollamaNoCloud,
                     backend=llmBackend,
                     api_key=llmApiKey,
+                    extra_ops=extra_ops,
                 )
         except llm.LLMTimeoutError:
             get_ui().error(
@@ -6679,7 +6686,7 @@ def _llm_pattern_rules(gen_context):
             return (None, 0) if attempt == 1 else (rules, discarded)
 
         for raw in raw_rules:
-            if not _rulegen.validate_rule(raw):
+            if not _rulegen.validate_rule(raw, extra_ops=extra_ops):
                 discarded += 1
             elif raw not in seen:
                 seen.add(raw)
