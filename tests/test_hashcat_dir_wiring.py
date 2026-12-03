@@ -115,9 +115,68 @@ def test_potfile_helper_does_not_duplicate_cache_path(main_module, monkeypatch):
     assert [a for a in cmd if a.startswith("--cache-path")] == ["--cache-path=/other"]
 
 
+def _capture_ui(main_module, monkeypatch):
+    ui = MagicMock()
+    warned, said = [], []
+    ui.warn.side_effect = warned.append
+    ui.say.side_effect = said.append
+    monkeypatch.setattr(main_module, "get_ui", lambda: ui)
+    return warned, said
+
+
+def test_potfile_helper_does_not_duplicate_separate_cache_path(
+    main_module, monkeypatch
+):
+    monkeypatch.setattr(main_module, "hcatCachePath", "/mnt/hccache")
+    monkeypatch.setattr(main_module, "hcatPotfilePath", "")
+    cmd = ["hashcat", "--cache-path", "/other"]
+    main_module._append_potfile_arg(cmd)
+    assert not any(str(a).startswith("--cache-path=") for a in cmd)
+    assert cmd.count("--cache-path") == 1
+
+
+def test_configure_says_the_cache_in_use(main_module, monkeypatch, tmp_path, supported):
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    _, said = _capture_ui(main_module, monkeypatch)
+    monkeypatch.setattr(main_module, "hcatCachePath", "")
+    monkeypatch.setattr(main_module, "hcatTuning", "")
+    monkeypatch.setitem(main_module.config_parser, "hcatCachePath", str(cache))
+    main_module._configure_hashcat_dirs(hcat_bin="hashcat")
+    assert f"[*] hashcat cache: {cache}" in said
+
+
+def test_configure_warns_on_dangling_tuning_flag(main_module, monkeypatch, supported):
+    warned, _ = _capture_ui(main_module, monkeypatch)
+    monkeypatch.setattr(main_module, "hcatCachePath", "")
+    monkeypatch.setattr(main_module, "hcatTuning", "--cache-path -w 3")
+    monkeypatch.setitem(main_module.config_parser, "hcatCachePath", "")
+    main_module._configure_hashcat_dirs(hcat_bin="hashcat")
+    assert main_module.hcatTuning == "-w 3"
+    assert main_module.hcatCachePath == ""
+    assert "[!] --cache-path in hcatTuning has no directory; ignoring it." in warned
+
+
+def test_adopted_tuning_value_rejection_names_its_source(
+    main_module, monkeypatch, tmp_path, supported
+):
+    warned, _ = _capture_ui(main_module, monkeypatch)
+    monkeypatch.setattr(main_module, "hcatCachePath", "")
+    monkeypatch.setattr(
+        main_module, "hcatTuning", f"--cache-path {tmp_path / 'nope'} -w 3"
+    )
+    monkeypatch.setitem(main_module.config_parser, "hcatCachePath", "")
+    main_module._configure_hashcat_dirs(hcat_bin="hashcat")
+    rejection = [w for w in warned if "not an existing directory" in w]
+    assert len(rejection) == 1
+    assert "--cache-path in hcatTuning" in rejection[0]
+    assert "hcatCachePath" not in rejection[0]
+
+
 def test_configure_survives_malformed_tuning(
     main_module, monkeypatch, tmp_path, supported
 ):
+    warned, _ = _capture_ui(main_module, monkeypatch)
     cache = tmp_path / "cache"
     cache.mkdir()
     monkeypatch.setattr(main_module, "hcatCachePath", "")
@@ -126,6 +185,10 @@ def test_configure_survives_malformed_tuning(
     main_module._configure_hashcat_dirs(hcat_bin="hashcat")
     assert main_module.hcatTuning == "-w 3 'unbalanced"
     assert main_module.hcatCachePath == str(cache)
+    assert (
+        "[!] hcatTuning could not be parsed (check its quoting); any --cache-path "
+        "inside it is passed through unchecked." in warned
+    )
 
 
 def test_main_configures_dirs_after_tuning_check(main_module):

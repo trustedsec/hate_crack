@@ -33,26 +33,32 @@ class DirSetting(NamedTuple):
     warnings: tuple[str, ...]
 
 
-def extract_tuning_flag(tuning: str, flag: str) -> tuple[str | None, str]:
-    """Remove every ``flag VALUE`` / ``flag=VALUE`` from *tuning*.
+def _scan_tuning_flag(
+    tuning: str, flag: str
+) -> tuple[str | None, list[str], bool, bool]:
+    """Walk *tuning*; return (value, kept tokens, found, dangling).
 
-    Returns the value of the last occurrence (hashcat's own rule) and the
-    remaining tuning string. When the flag does not occur, *tuning* is
-    returned exactly as given, so an unrelated string is never re-quoted.
+    A separate-argument value is taken only when the next token exists and
+    does not start with ``-``, matching ``main._tuning_option_groups``. A
+    flag without one is dangling: the bare flag is dropped and the next
+    token stays in the tuning.
     """
     tokens = shlex.split(tuning or "")
     kept: list[str] = []
     value: str | None = None
     found = False
+    dangling = False
     index = 0
     while index < len(tokens):
         token = tokens[index]
         if token == flag:
             found = True
-            if index + 1 < len(tokens):
-                value = tokens[index + 1]
+            nxt = tokens[index + 1] if index + 1 < len(tokens) else None
+            if nxt is not None and not nxt.startswith("-"):
+                value = nxt
                 index += 2
             else:
+                dangling = True
                 index += 1
             continue
         if token.startswith(flag + "="):
@@ -62,9 +68,27 @@ def extract_tuning_flag(tuning: str, flag: str) -> tuple[str | None, str]:
             continue
         kept.append(token)
         index += 1
+    return value, kept, found, dangling
+
+
+def extract_tuning_flag(tuning: str, flag: str) -> tuple[str | None, str]:
+    """Remove every ``flag VALUE`` / ``flag=VALUE`` from *tuning*.
+
+    Returns the value of the last occurrence (hashcat's own rule) and the
+    remaining tuning string. When the flag does not occur, *tuning* is
+    returned exactly as given, so an unrelated string is never re-quoted.
+    A flag with no value (end of string, or followed by another option) is
+    dropped and the following option is kept; see ``tuning_flag_is_dangling``.
+    """
+    value, kept, found, _ = _scan_tuning_flag(tuning, flag)
     if not found:
         return None, tuning
     return value, " ".join(shlex.quote(token) for token in kept)
+
+
+def tuning_flag_is_dangling(tuning: str, flag: str) -> bool:
+    """True when *flag* occurs in *tuning* without a directory after it."""
+    return _scan_tuning_flag(tuning, flag)[3]
 
 
 def choose_setting(
@@ -98,8 +122,16 @@ def _absolute(value: str, base_dir: str) -> str:
     return os.path.abspath(path)
 
 
-def resolve_cache_path(raw: object, *, base_dir: str, hcat_bin: str) -> DirSetting:
+def resolve_cache_path(
+    raw: object,
+    *,
+    base_dir: str,
+    hcat_bin: str,
+    source: str = "hcatCachePath",
+) -> DirSetting:
     """Validate an ``hcatCachePath`` value.
+
+    *source* names where the value came from, for the warnings.
 
     Never creates the directory: a shared cache is usually a mount, and a
     local directory standing in for a missing mount would silently split the
@@ -113,7 +145,7 @@ def resolve_cache_path(raw: object, *, base_dir: str, hcat_bin: str) -> DirSetti
         return DirSetting(
             None,
             (
-                f"[!] hcatCachePath is set to {path}, but this hashcat has no "
+                f"[!] {source} is set to {path}, but this hashcat has no "
                 "--cache-path; it keeps its default cache.",
             ),
         )
@@ -121,7 +153,7 @@ def resolve_cache_path(raw: object, *, base_dir: str, hcat_bin: str) -> DirSetti
         return DirSetting(
             None,
             (
-                f"[!] hcatCachePath {path} is not an existing directory. hashcat "
+                f"[!] {source} ({path}) is not an existing directory. hashcat "
                 "would refuse every attack (exit 254), and hate_crack does not "
                 "create it, so hashcat keeps its default cache. Create or mount "
                 "it and restart.",

@@ -53,6 +53,24 @@ def test_extract_dangling_flag_is_dropped():
     )
 
 
+def test_extract_flag_followed_by_option_is_dangling():
+    tuning = "--cache-path -w 3"
+    assert hd.extract_tuning_flag(tuning, "--cache-path") == (None, "-w 3")
+    assert hd.tuning_flag_is_dangling(tuning, "--cache-path")
+
+
+def test_extract_flag_followed_by_long_option_keeps_it():
+    tuning = "-w 3 --cache-path --force"
+    assert hd.extract_tuning_flag(tuning, "--cache-path") == (None, "-w 3 --force")
+    assert hd.tuning_flag_is_dangling(tuning, "--cache-path")
+
+
+def test_valid_flag_is_not_dangling():
+    assert not hd.tuning_flag_is_dangling("--cache-path /x -w 3", "--cache-path")
+    assert not hd.tuning_flag_is_dangling("--cache-path=/x", "--cache-path")
+    assert not hd.tuning_flag_is_dangling("-w 3", "--cache-path")
+
+
 def test_extract_keeps_quoting_of_other_tokens():
     value, rest = hd.extract_tuning_flag(
         "--cache-path /x --outfile-format '1,2'", "--cache-path"
@@ -145,6 +163,26 @@ def test_missing_directory_is_not_created(supported, tmp_path):
     assert len(setting.warnings) == 1
     assert str(missing) in setting.warnings[0]
     assert setting.warnings[0].startswith("[!]")
+
+
+def test_rejection_names_the_given_source(supported, tmp_path):
+    missing = tmp_path / "gone"
+    setting = hd.resolve_cache_path(
+        str(missing),
+        base_dir="/x",
+        hcat_bin="hc",
+        source="--cache-path in hcatTuning",
+    )
+    assert "--cache-path in hcatTuning" in setting.warnings[0]
+    assert "hcatCachePath" not in setting.warnings[0]
+
+
+def test_unsupported_build_names_the_given_source(unsupported, tmp_path):
+    setting = hd.resolve_cache_path(
+        str(tmp_path), base_dir="/x", hcat_bin="hc", source="--cache-path in hcatTuning"
+    )
+    assert "--cache-path in hcatTuning" in setting.warnings[0]
+    assert "hcatCachePath" not in setting.warnings[0]
 
 
 def test_a_file_is_not_a_cache_directory(supported, tmp_path):

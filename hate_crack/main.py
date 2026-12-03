@@ -1165,7 +1165,22 @@ def _configure_hashcat_dirs(*, hcat_bin=None):
         )
     except ValueError:
         tuning_value, new_tuning = None, hcatTuning
+        get_ui().warn(
+            "[!] hcatTuning could not be parsed (check its quoting); any "
+            "--cache-path inside it is passed through unchecked."
+        )
+    else:
+        if _hashcat_dirs.tuning_flag_is_dangling(hcatTuning, "--cache-path"):
+            get_ui().warn(
+                "[!] --cache-path in hcatTuning has no directory; ignoring it."
+            )
     hcatTuning = new_tuning
+    configured = str(config_parser.get("hcatCachePath") or "").strip()
+    source = (
+        "--cache-path in hcatTuning"
+        if tuning_value and not configured
+        else "hcatCachePath"
+    )
     raw, notes = _hashcat_dirs.choose_setting(
         config_parser.get("hcatCachePath"),
         tuning_value,
@@ -1173,7 +1188,7 @@ def _configure_hashcat_dirs(*, hcat_bin=None):
         flag="--cache-path",
     )
     setting = _hashcat_dirs.resolve_cache_path(
-        raw, base_dir=hate_path, hcat_bin=bin_name
+        raw, base_dir=hate_path, hcat_bin=bin_name, source=source
     )
     hcatCachePath = setting.path or ""
     _say_or_warn((*notes, *setting.warnings))
