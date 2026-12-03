@@ -648,8 +648,8 @@ def _add_rules(p) -> None:
         metavar="RULE",
         help="Rule filename(s) from the rules directory. Chain with '+' "
         "(e.g. best64.rule+d3ad0ne.rule, counts multiply) or join into one "
-        "list with '&' (e.g. best64.rule&d3ad0ne.rule, counts add; needs "
-        "hashcat --rules-concat). Omit to run without rules.",
+        "list with '&' (e.g. 'best64.rule&d3ad0ne.rule', quote it for the "
+        "shell; counts add; needs hashcat --rules-concat). Omit to run without rules.",
     )
 
 

@@ -1402,7 +1402,7 @@ Option `94 — Hashview API` is only listed when `HASHVIEW_API_KEY` is set in `.
 The YOLO, Middle, and Thorough Combinator attacks were previously at keys 10-12. They now live in the Combinator Attacks submenu (option 6) along with Combinator3 and CombinatorX.
 -------------------------------------------------------------------
 #### Quick Crack
-Runs a dictionary attack against wordlists in your `hcatOptimizedWordlists` directory (falls back to `hcatWordlists` if not configured) and optionally applies rules. Multiple rules can be selected by comma-separated list, chains can be created with the '+' symbol (every rule of the first file combined with every rule of the second: the counts multiply), and files can be joined into one list with '&' (the counts add). '&' uses hashcat's `--rules-concat` (master after 2026-09-10); on an older hashcat the joined files run one after another, which tries the same candidates. Coverage records a joined list line by line, so a line already run from either file on its own is recognised, and the joined run is skipped once every line is covered. A joined run that is only partly covered runs in full. Pressing Enter at the wordlist prompt uses the configured optimized wordlists directory as the default.
+Runs a dictionary attack against wordlists in your `hcatOptimizedWordlists` directory (falls back to `hcatWordlists` if not configured) and optionally applies rules. Multiple rules can be selected by comma-separated list, chains can be created with the '+' symbol (every rule of the first file combined with every rule of the second: the counts multiply), and files can be joined into one list with '&' (the counts add). '&' uses hashcat's `--rules-concat` (master after 2026-09-10); on an older hashcat the joined files run one after another, which tries the same candidates. Coverage records a joined list line by line, so a line already run from either file on its own is recognized, and the joined run is skipped once every line is covered. A joined run that is only partly covered runs in full. '+' and '&' cannot be mixed in one entry; `--rules` rejects it and the menu skips that entry with a warning. Pressing Enter at the wordlist prompt uses the configured optimized wordlists directory as the default.
 
 Selecting a directory — including that default — expands to the wordlists
 directly inside it before hashcat runs. Subdirectories are not searched,
@@ -1423,7 +1423,7 @@ Which rule(s) would you like to run?
 (4) dive.rule
 (99) YOLO...run all of the rules
 Enter Comma separated list of rules you would like to run. To run rules chained use the + symbol, or & to join them into one list.
-For example 1+1 will run best64.rule chained twice and 1,2 would run best64.rule and then d3ad0ne.rule sequentially, and 1&2 runs both as one list (rule counts add instead of multiply).
+For example 1+1 will run best64.rule chained twice, 1,2 would run best64.rule and then d3ad0ne.rule sequentially, and 1&2 runs both as one list (rule counts add instead of multiply).
 Choose wisely:
 ```
 

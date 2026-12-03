@@ -90,3 +90,10 @@ def test_out_of_range_piece_is_ignored_with_a_warning(ctx, monkeypatch):
     a = os.path.join(ctx.rulesDirectory, "best64.rule")
     assert chains == [f"-r {a}"]
     assert any("'9'" in w for w in ui.warned)
+
+
+def test_empty_piece_is_skipped_silently(ctx, monkeypatch):
+    chains, ui = _pick(ctx, monkeypatch, "1&", True)
+    a = os.path.join(ctx.rulesDirectory, "best64.rule")
+    assert chains == [f"-r {a}"]
+    assert ui.warned == []

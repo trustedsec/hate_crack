@@ -25,6 +25,8 @@ setattr(supports_rules_concat, "cache_clear", hashcat_paths.reset_help_cache)
 
 def chains_for(paths: list[str], supported: bool) -> list[str]:
     """Chain strings that run *paths* as one concatenated rule list."""
+    if not paths:
+        return []
     if len(paths) == 1:
         return [f"-r {paths[0]}"]
     if supported:

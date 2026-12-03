@@ -148,6 +148,8 @@ def _select_rules(ctx) -> list[str] | None:
                 paths = []
                 ignored = []
                 for rule in choice.split("&"):
+                    if not rule.strip():
+                        continue
                     try:
                         index = int(rule)
                     except ValueError:

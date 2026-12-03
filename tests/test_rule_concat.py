@@ -39,3 +39,8 @@ def test_unsupported_runs_each_file_on_its_own():
 
 def test_a_single_file_needs_no_flag():
     assert rule_concat.chains_for(["/r/a.rule"], True) == ["-r /r/a.rule"]
+
+
+def test_no_paths_yields_no_chains():
+    assert rule_concat.chains_for([], True) == []
+    assert rule_concat.chains_for([], False) == []
