@@ -75,3 +75,18 @@ def test_mixed_plus_and_amp_is_skipped_with_a_warning(ctx, monkeypatch):
 def test_prompt_mentions_amp(ctx, monkeypatch):
     _, ui = _pick(ctx, monkeypatch, "1", True)
     assert "&" in ui.prompts[0]
+
+
+def test_zero_piece_is_ignored_not_wrapped_to_last_file(ctx, monkeypatch):
+    chains, ui = _pick(ctx, monkeypatch, "0&1", True)
+    a = os.path.join(ctx.rulesDirectory, "best64.rule")
+    assert chains == [f"-r {a}"]
+    assert "--rules-concat" not in chains[0]
+    assert any("'0'" in w for w in ui.warned)
+
+
+def test_out_of_range_piece_is_ignored_with_a_warning(ctx, monkeypatch):
+    chains, ui = _pick(ctx, monkeypatch, "1&9", True)
+    a = os.path.join(ctx.rulesDirectory, "best64.rule")
+    assert chains == [f"-r {a}"]
+    assert any("'9'" in w for w in ui.warned)

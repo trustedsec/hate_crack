@@ -146,11 +146,21 @@ def _select_rules(ctx) -> list[str] | None:
                     )
                     continue
                 paths = []
+                ignored = []
                 for rule in choice.split("&"):
                     try:
-                        paths.append(os.path.join(rules_dir, rule_files[int(rule) - 1]))
-                    except (IndexError, ValueError):
-                        continue
+                        index = int(rule)
+                    except ValueError:
+                        index = 0
+                    if 1 <= index <= len(rule_files):
+                        paths.append(os.path.join(rules_dir, rule_files[index - 1]))
+                    else:
+                        ignored.append(rule)
+                if ignored:
+                    pieces = ", ".join(repr(piece) for piece in ignored)
+                    get_ui().warn(
+                        f"[!] Ignoring {pieces} in {choice}: not a listed rule number."
+                    )
                 if not paths:
                     continue
                 supported = rule_concat.supports_rules_concat(ctx.hcatBin)
