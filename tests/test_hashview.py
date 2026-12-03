@@ -407,7 +407,7 @@ class TestHashviewAPI:
     def test_get_all_customer_hashfiles_does_not_sweep_on_non_404(self, api):
         """A 500 is a real failure, not a missing route.
 
-        Falling back would spend 26 requests against an already-unhealthy server
+        Falling back would spend one request per common hash type against an already-unhealthy server
         to produce a list that silently omits whatever the errors hid.
         """
         import requests
