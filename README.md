@@ -295,6 +295,10 @@ hate_crack tokenmask hashes.txt 1000 --mask '?1?1?1?d' -1 german --ascii 1
 hate_crack association hashes.txt 5600
 hate_crack association hashes.txt 13100 --phases words,rules --rule best66.rule --rule-max 500
 
+# Table attack: leetspeak/case/emoji tables, or a keyboard layout conversion
+hate_crack table hashes.txt 1000 --wordlist rockyou.txt --table leetspeak-common --table toggle --cap 8
+hate_crack table hashes.txt 1000 --wordlist russian.txt --table layouts/ru --no-identity
+
 # N-gram candidates from a corpus
 hate_crack ngram hashes.txt 1000 --corpus corpus.txt --group-size 3
 
@@ -1380,6 +1384,7 @@ All tests use mocked API calls, so they can run without connectivity to a Hashvi
   (26) PCFG Hints
   (27) Token Mask Attack
   (28) Association Attack
+  (29) Table Attack
 
   (80) Wordlist Tools
   (81) Rule File Tools
@@ -1728,6 +1733,18 @@ Menu option 28. Runs hashcat's account-aware association attack (`-a 9` with no 
 * No attack-coverage tracking: the candidates come from the hash file, not from a wordlist or mask
 
 Non-interactively: `hate_crack association <hashfile> <hashtype> [--phases words,rules,pcfg] [--rule FILE] [--rule-max N]`. `--rule` takes a name in the rules directory or a path, and with `--rule-max` needs the rules phase. Exits 1 on an unsupported mode, a hashcat without the account-aware form, or bad input.
+
+#### Table Attack
+Menu option 29. Runs hashcat's table attack (`-a 5`) over one wordlist: each character or token of each word is replaced from one or more tables, choosing independently at every position, so `example` reaches `3x@mpl3` and not only the all-or-nothing substitutions a rule makes. Several tables merge into one set (leetspeak plus case in one run).
+
+* Needs a hashcat build with attack mode 5 (master after 2026-09-10); the menu and the `table` subcommand refuse, with a message, when `hashcat --help` does not list it
+* Lists the tables found, including `layouts/<lang>` and `layouts/<lang>-reverse`, and accepts numbers, names or a path to your own table. Tables are searched for in the same places as token mask tokensets, under `tables/` instead of `tokensets/`: `<hcatPath>/tables`, beside the hashcat binary, `share/hashcat/tables` and `share/doc/hashcat/tables` under its install prefix, `$XDG_DATA_HOME/hashcat/tables`, then `/usr/local` and `/usr`
+* A layout table converts a whole word typed on the wrong keyboard layout, so the menu offers `identity=0` (default yes) when one is picked; without it a word of n mapped letters gives 2^n mixtures
+* `cap=N` keeps the first N replacements of each source, which matters most on slow hashes; `single=1` makes each candidate carry one substitution. `template=1` and `maxperm=N` are on the command line only. See hashcat's `docs/hashcat-table.md`
+* Coverage: a run is recorded against the wordlist under the tables' contents and the settings, so the same wordlist, tables and settings are skipped next time, while another cap, another table, or an edited table is new ground
+* hate_crack never adds `-O` to this attack
+
+Non-interactively: `hate_crack table <hashfile> <hashtype> --wordlist W --table T [--table T ...] [--cap N] [--single] [--no-identity] [--template] [--maxperm N]`. Exits 1 on an unknown table, `--single` with `--no-identity`, or a hashcat without mode 5.
 
 #### PRINCE-LING Attack
 Uses pcfg_cracker's `prince_ling.py` to derive an optimized PRINCE base wordlist from a trained grammar, then hands it to the existing PRINCE attack. PRINCE-LING picks base words the grammar says are actually productive, so the PRINCE combination space is far less wasteful than pointing PRINCE at a generic wordlist.
