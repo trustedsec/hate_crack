@@ -75,6 +75,7 @@ from hate_crack import config_schema as _config_schema  # noqa: E402
 from hate_crack import pcfg_native  # noqa: E402
 from hate_crack import prince_native  # noqa: E402
 from hate_crack import tokenmask  # noqa: E402
+from hate_crack import table_attack  # noqa: E402
 from hate_crack import mask_rules  # noqa: E402
 from hate_crack import rule_concat  # noqa: E402
 from hate_crack import mask_hybrid  # noqa: E402
@@ -7338,6 +7339,82 @@ def hcatTokenMask(
     cmd.extend(shlex.split(hcatTuning))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Token Mask", hash_file=hcatHashFile)
+    return True
+
+
+def hcatTable(
+    hcatHashType,
+    hcatHashFile,
+    wordlist,
+    tables,
+    cap=None,
+    single=False,
+    identity=True,
+    template=False,
+    maxperm=None,
+):
+    """Run hashcat's table attack (``-a 5``) over one wordlist.
+
+    Each token of each word is replaced from the tables, choosing
+    independently at every position. Settings follow the tables as
+    ``key=value``. hate_crack adds no ``-O`` here.
+
+    Coverage keys the wordlist under a variant made of each table's content
+    hash and the settings, so the same wordlist, tables and settings are a
+    repeat; an unreadable table means no coverage for the run.
+
+    Returns True when hashcat was launched, False when the run was refused.
+    """
+    if not table_attack.supports_table(hcatBin):
+        get_ui().error(
+            "[!] The configured hashcat build has no attack mode 5 (Table). "
+            "Use a hashcat built from master after 2026-09-10."
+        )
+        return False
+    if not tables:
+        get_ui().error("[!] The table attack needs at least one table.")
+        return False
+    try:
+        settings = table_attack.build_settings(
+            cap=cap,
+            single=single,
+            identity=identity,
+            template=template,
+            maxperm=maxperm,
+        )
+    except ValueError as exc:
+        get_ui().error(f"[!] {exc}")
+        return False
+    cmd = [
+        hcatBin,
+        "-m",
+        hcatHashType,
+        hcatHashFile,
+        "--session",
+        generate_session_id(hcatHashFile, "Table"),
+        "-o",
+        f"{hcatHashFile}.out",
+        "-a",
+        "5",
+        wordlist,
+        *tables,
+        *settings,
+    ]
+    cmd.extend(shlex.split(hcatTuning))
+    _append_potfile_arg(cmd)
+    variant = table_attack.coverage_variant(list(tables), settings)
+    _run_hcat_cmd(
+        cmd,
+        attack_name="Table",
+        hash_file=hcatHashFile,
+        coverage=(
+            None
+            if variant is None
+            else _coverage.CoverageSpec(
+                hash_file=hcatHashFile, wordlists=(wordlist,), variant=variant
+            )
+        ),
+    )
     return True
 
 
