@@ -1920,7 +1920,11 @@ def table_crack(ctx: Any) -> None:
         "\t[*] template=1 and maxperm=N are set from the command line: "
         "hate_crack table ... --template --maxperm N"
     )
-    raw = get_ui().ask("\tWordlist: ").strip()
+    _configure_readline(_wordlist_path_completer(ctx))
+    try:
+        raw = get_ui().ask("\tWordlist (tab to autocomplete): ").strip()
+    finally:
+        readline.set_completer(None)
     if not raw:
         get_ui().warn("\t[!] A wordlist is required.")
         return
@@ -2040,7 +2044,8 @@ def combipow_crack(ctx: Any) -> None:
     wordlist = None
     while wordlist is None:
         path = ctx.select_file_with_autocomplete(
-            "Enter path to wordlist (max 63 lines recommended, tab to autocomplete)"
+            "Enter path to wordlist (max 63 lines recommended, tab to autocomplete)",
+            base_dir=ctx.hcatWordlists,
         )
         path = path.strip() if path else ""
         if not path:

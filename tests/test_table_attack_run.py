@@ -222,3 +222,37 @@ class TestTableHandler:
     def test_no_tables_found_says_so(self, tmp_path):
         ctx, ui, _ = _drive(["wl.txt", ""], tmp_path, tables=[])
         ctx.hcatTable.assert_not_called()
+
+    def test_wordlist_prompt_installs_a_completer_rooted_at_the_library(self, tmp_path):
+        # The wordlist prompt must install a tab-completer anchored to
+        # hcatWordlists; a bare ask() leaves Tab dead, the symptom combipow
+        # and the rule picker had.
+        wl = tmp_path / "rockyou.txt"
+        wl.write_text("password\n")
+        ui = _ScriptedUI(["rockyou.txt", "1", "", ""])
+        ctx = MagicMock()
+        ctx.hcatHashType = "0"
+        ctx.hcatHashFile = "/tmp/h.txt"
+        ctx.hcatBin = "hashcat"
+        ctx.hcatPath = ""
+        ctx.hcatWordlists = str(tmp_path)
+        ctx._resolve_wordlist_path.side_effect = lambda raw, base: str(tmp_path / raw)
+        captured = {}
+        with (
+            patch("hate_crack.attacks.get_ui", return_value=ui),
+            patch("hate_crack.attacks._notify.prompt_notify_for_attack"),
+            patch("hate_crack.attacks.table_attack.supports_table", return_value=True),
+            patch(
+                "hate_crack.attacks.table_attack.list_tables",
+                return_value=[("leet", str(tmp_path / "leet.table"))],
+            ),
+            patch(
+                "hate_crack.attacks._configure_readline",
+                side_effect=lambda c: captured.setdefault("completer", c),
+            ),
+        ):
+            table_crack(ctx)
+        completer = captured.get("completer")
+        assert completer is not None, "no completer was installed for the wordlist"
+        # The completer resolves a bare prefix against the wordlist library.
+        assert completer("rock", 0) == str(wl)

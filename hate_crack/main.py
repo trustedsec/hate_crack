@@ -10995,8 +10995,11 @@ def analyze_rules():
     get_ui().say("Rule Opcode Analyzer")
     get_ui().say("=" * 60)
 
-    # Get rule file path from user with tab completion
-    rule_file = select_file_with_autocomplete("Enter path to rule file")
+    # Get rule file path from user with tab completion. Anchor completion to
+    # the rules directory: rule files live there, not in the operator's cwd.
+    rule_file = select_file_with_autocomplete(
+        "Enter path to rule file", base_dir=rulesDirectory
+    )
 
     if not rule_file:
         get_ui().say("No rule file specified.")

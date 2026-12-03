@@ -266,6 +266,25 @@ class TestRuleToolsSubmenu:
         assert mock_fn.call_count == 2
 
 
+class TestAnalyzeRulesPicker:
+    def test_anchors_tab_completion_to_the_rules_directory(self, tmp_path, monkeypatch):
+        # Rule files live in rulesDirectory, not the operator's cwd. Without
+        # base_dir, Tab globs cwd and completes nothing from any other
+        # directory -- the same "tab completion is broken" symptom combipow had.
+        import hate_crack.main as main
+
+        rule_file = tmp_path / "best64.rule"
+        rule_file.write_text("l\nu\n")
+        picker = MagicMock(return_value=str(rule_file))
+        monkeypatch.setattr(main, "select_file_with_autocomplete", picker)
+        monkeypatch.setattr(main, "rulesDirectory", "/opt/hate/rules")
+        monkeypatch.setattr(main, "display_rule_opcodes_summary", MagicMock())
+
+        main.analyze_rules()
+
+        assert picker.call_args.kwargs.get("base_dir") == "/opt/hate/rules"
+
+
 class TestMaskToolsSubmenu:
     def test_dispatches_to_hashmob_masks_download(self):
         ctx = _make_ctx()

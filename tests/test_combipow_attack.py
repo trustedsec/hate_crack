@@ -95,6 +95,25 @@ class TestCombipowCrack:
             attacks.combipow_crack(ctx)
         ctx.select_file_with_autocomplete.assert_called_once()
 
+    def test_picker_anchors_tab_completion_to_the_wordlist_library(self, tmp_path):
+        # Without base_dir=hcatWordlists, Tab globs the current directory
+        # instead of the operator's wordlist library, so completion does
+        # nothing from any cwd that isn't that directory -- which is every
+        # sibling wordlist attack's behaviour and what "tab completion is
+        # broken" meant for this menu.
+        attacks = _load_attacks()
+        ctx = _make_ctx()
+        ctx.hcatWordlists = "/opt/wordlists"
+        wl = tmp_path / "words.txt"
+        wl.write_text("correct\nhorse\n")
+        ctx.select_file_with_autocomplete.side_effect = [str(wl)]
+        with patch("builtins.input", side_effect=[""]):
+            attacks.combipow_crack(ctx)
+        assert (
+            ctx.select_file_with_autocomplete.call_args.kwargs.get("base_dir")
+            == "/opt/wordlists"
+        )
+
     def test_calls_hcatCombipow_without_space_sep(self, tmp_path):
         attacks = _load_attacks()
         ctx = _make_ctx()
