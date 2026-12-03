@@ -2,7 +2,9 @@
 
 import pytest
 
-from hate_crack import hashcat_paths, rule_probe
+from hate_crack import hashcat_paths, rule_probe, rulegen
+from tests._hashcat_oracle import HASHCAT_BIN, requires_hashcat, run_hashcat
+from tests.test_rulegen_probed_ops import ACCEPTED, REJECTED
 
 V8_ANSWERS = {'A3"xy"': "pasxysword", "N1sS": "pasSword"}
 
@@ -72,3 +74,37 @@ def test_reset_cache_clears_hashcat_paths_caches(monkeypatch):
     monkeypatch.setattr(hashcat_paths, "reset_help_cache", lambda: cleared.append(1))
     rule_probe.reset_cache()
     assert cleared == [1]
+
+
+def _hashcat_runs_alone(rule, tmp_path):
+    rule_file = tmp_path / "one.rule"
+    rule_file.write_text(rule + "\n")
+    word_file = tmp_path / "w.txt"
+    word_file.write_text("password\n")
+    proc = run_hashcat(
+        [
+            HASHCAT_BIN,
+            "--stdout",
+            "--potfile-disable",
+            "-r",
+            str(rule_file),
+            str(word_file),
+        ],
+        ok_returncodes=tuple(range(256)) + (-1,),
+        timeout=30,
+    )
+    return proc.returncode == 0 and "No valid rules left" not in (
+        proc.stdout + proc.stderr
+    )
+
+
+@requires_hashcat
+@pytest.mark.parametrize("rule", ACCEPTED + REJECTED)
+def test_validate_rule_agrees_with_hashcat(rule, tmp_path):
+    rule_probe.reset_cache()
+    ops = rule_probe.supported_rule_ops(HASHCAT_BIN)
+    if ops != rule_probe.PROBED_OPS:
+        pytest.skip(f"{HASHCAT_BIN} lacks {sorted(rule_probe.PROBED_OPS - ops)}")
+    assert rulegen.validate_rule(rule, extra_ops=ops) is _hashcat_runs_alone(
+        rule, tmp_path
+    )
