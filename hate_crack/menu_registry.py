@@ -107,7 +107,7 @@ MAIN_MENU: tuple[MenuAction, ...] = (
     MenuAction("95", "Analyze hashes with Pipal", _late("pipal")),
     MenuAction("96", "Export Output to Excel Format", _late("export_excel")),
     MenuAction("97", "Display Cracked Hashes", _late("show_results")),
-    MenuAction("98", "Display README", _late("show_readme")),
+    MenuAction("98", "Display README/CHANGELOG", _late("show_readme")),
     MenuAction("99", "Quit", _late("quit_hc")),
 )
 

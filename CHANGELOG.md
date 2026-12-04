@@ -9,6 +9,9 @@ Dates are omitted for releases predating this file; see the git tags for exact t
 
 ## [Unreleased]
 
+### Changed
+- **Menu 98 is now "Display README/CHANGELOG" and shows both files.** It prints `README.md` and then `CHANGELOG.md`, so what changed in each release can be read from inside the tool. It also used to open `readme.md` in lowercase, which only resolved on case-insensitive filesystems such as macOS; it now opens `README.md` and warns instead of crashing if either file is missing.
+
 ## [2.41.1] - 2026-12-03
 
 ### Fixed
