@@ -9,6 +9,8 @@ Dates are omitted for releases predating this file; see the git tags for exact t
 
 ## [Unreleased]
 
+## [2.41.0] - 2026-12-03
+
 ### Added
 - **Table attack (menu 29) and the `hate_crack table` subcommand.** Runs hashcat's `-a 5` over one wordlist with the shipped tables (leetspeak, case, emoji, and `layouts/<lang>` keyboard-layout conversions) or your own, with `cap=N`, `single=1`, `identity=0`, `template=1` and `maxperm=N`. Repeats are recognized by attack coverage, keyed by the tables' contents and settings. Refuses with exit 1 on a hashcat without attack mode 5 (master after 2026-09-10).
 - **Hybrid, Corporate Masks and the Rosetta mask attack take an optional rule file** on hashcat builds that apply rules outside `-a 0` (master after 2026-09-20): a menu prompt, and `--rule` on the `hybrid` and `corporate` subcommands. Coverage stays per mask line, keyed by the rule file's content, so a different or edited rule file is new ground. Older builds see no prompt, and `--rule` exits 1 there.
