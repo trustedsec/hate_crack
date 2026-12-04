@@ -648,6 +648,10 @@ small single-purpose ones:
 | `api.py` | 3.0k | all external-service integrations (see below) |
 | `attacks.py` | 1.8k | menu handler wrappers |
 | `llm.py` | 702 | Ollama / Atomic-Agents attacks — see LLM/Rosetta below |
+| `status_watch.py` | ~180 | hashcat `--status-json` tick parsing, stdout pump, plateau rule (`plateau_stop`) |
+| `terminal_proxy.py` | ~110 | runs hashcat on an owned pty with the operator's keys forwarded, so a watched run keeps its keypress menu |
+| `eta_probe.py` | ~80 | hashcat's own runtime estimate for a command (`--progress-only --status-json`) |
+| `prince_native.py` | ~120 | helpers for hashcat's `-a 10` PRINCE: probe, settings, princeprocessor `--case-permute` as a list expansion |
 | `rulegen.py` | 619 | rule-file generation |
 | `config_writer.py` | 618 | writes `.env` / `config.json` from prompts |
 | `config_loader.py` | 467 | the one config loader (see Config System) |
@@ -656,7 +660,7 @@ small single-purpose ones:
 | `attack_coverage.py` | ~560 | planning: target identity, entry parsing, mask canonicalization, skip/filter decision — see below |
 | `coverage_store.py` | ~680 | the per-hash-file SQLite coverage store — see below |
 | `brain.py` | 388 | hashcat brain oracle, slow/fast policy, session identity, client flags, local server lifecycle — see below |
-| `plaintext.py`, `noninteractive.py`, `username_detect.py`, `menu.py`, `formatting.py`, `progress.py`, `cli.py`, `hashview_cache.py` | 60–165 each | small, single-purpose helpers |
+| `plaintext.py`, `noninteractive.py`, `username_detect.py`, `menu.py`, `formatting.py`, `progress.py`, `cli.py`, `hashview_cache.py`, `session_log.py` | 60–165 each | small, single-purpose helpers |
 | `ui/` | 434 total | UI backend seam: a `UI` Protocol with `PlainUI` and `RichUI` implementations, `resolve_backend_name`/`build_ui`, and `get_ui`/`set_ui`/`reset_ui` — see Config System for `ui_backend` |
 | `notify/` | 871 total | Pushover notifications — see below |
 
@@ -677,7 +681,7 @@ were not convertible. Network filesystems get a rollback journal instead of
 WAL. Two invariants to preserve when touching it: **every failure to establish
 identity returns an inert plan** (never filter on a guess — a wrongly filtered
 run silently skips untried candidates), and **coverage is recorded only on clean
-completion** (hashcat exit 0 or 1, not interrupted). Chained `-r a -r b` runs are
+completion** (hashcat exit 1, not interrupted, and no queue item bypassed -- see `session_log.py`). Chained `-r a -r b` runs are
 tracked as one all-or-nothing unit because hashcat applies the *cartesian
 product* of the two files. Attacks opt in by passing `coverage=` to
 `_run_hcat_cmd`; dynamic generators (PRINCE, PCFG, OMEN, Markov, LLM) pass
@@ -803,13 +807,13 @@ Every attack spans three files with a specific wiring pattern:
    - Receives `ctx` (the main module itself) via `_attack_ctx()`, which returns `sys.modules['hate_crack.main']`
    - Handles user prompts, then calls `ctx.hcatBruteForce(ctx.hcatHashType, ctx.hcatHashFile)`
 
-3. **`hate_crack.py`** (root) - Menu registration + dispatcher
-   - Has its own `get_main_menu_options()` that maps keys to `_attacks.<handler>`
-   - **Important**: `hate_crack.py` has a DUPLICATE menu mapping separate from `main.py`'s `get_main_menu_options()`. Both must be updated when adding attacks.
+3. **`hate_crack/menu_registry.py`** - Menu registration
+   - One `MenuAction` row per menu key in `MAIN_MENU`, the single source of truth. Handlers are resolved late, by name, against `hate_crack.main`
+   - `hate_crack.py` no longer keeps its own mapping; its `get_main_menu_options()` and `get_main_menu_items()` delegate to the registry
 
 ### Adding a New Attack
 
-Six wiring steps across the three layers — see the `adding-an-attack` skill.
+The wiring steps (wrapper, handler, dispatcher, one registry row, test row, optional subcommand row) — see the `adding-an-attack` skill.
 
 ### hate_crack.py <-> main.py Proxy
 
@@ -839,11 +843,11 @@ file is ignored, with a warning naming the key and its real home.
   gitignored. Home is chosen per key by "is this a secret", not by "is this
   bundled vs. third-party"; those two questions usually agree, and
   `BRAIN_PASSWORD` is the key where they don't.
-- **`config.json`** owns the other 55 settings — wordlists, masks, rules,
+- **`config.json`** owns the other 60 settings — wordlists, masks, rules,
   tuning, potfile, hashcat path and binary, pcfg/omen/prince limits, notify
   toggles, the eight other `brain_*` keys, and five preferences promoted from
   CLI flags. It is **first-class forever**; it was never deprecated and there
-  is no removal timeline. `ui_backend` is one of the 55; its `choices` is
+  is no removal timeline. `ui_backend` is one of the 60; its `choices` is
   pinned to `ui.BACKENDS` plus `ui.RETIRED_BACKENDS` by
   `tests/test_ui_config_key.py`, so adding a backend without offering it as a
   config value fails the suite.

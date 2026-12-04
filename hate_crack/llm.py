@@ -15,7 +15,7 @@ import ipaddress
 import os
 import socket
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -541,56 +541,99 @@ _PATTERN_PROMPT = SystemPromptGenerator(
     ],
 )
 
-_RULES_PROMPT = SystemPromptGenerator(
-    background=[
-        "You are a security professional working an authorized penetration test.",
-        "You write hashcat rules. A rule is a string of single-character "
-        "functions applied left to right to a candidate baseword.",
-        "A separate baseword list supplies the words. Your rules supply "
-        "everything else: capitalization, digits, years, symbols, leetspeak.",
-        "The functions you may use, and nothing else: ':' no-op, 'l' lowercase "
-        "all, 'u' uppercase all, 'c' capitalize first, 'C' lowercase first and "
-        "uppercase the rest, 't' toggle all, 'TN' toggle position N, '$X' append "
-        "character X, '^X' prepend character X, 'DN' delete position N, '[' "
-        "delete first, ']' delete last, 'r' reverse, 'd' duplicate, 'sXY' "
-        "replace every X with Y.",
-        "Positions are single characters: 0-9 for 0-9, then A-Z for 10-35.",
-        "Every append and prepend takes exactly one character, so a two-character "
-        "suffix needs two functions. To append the digits 99, write '$9$9'. To "
-        "append the symbol '$' itself, write '$$' — one function whose argument "
-        "happens to be a dollar sign.",
-    ],
-    steps=[
-        "Read the corpus statistics. The mask, casing, length, trailing-digit "
-        "and trailing-symbol tables describe how this organization decorates a "
-        "word, and each entry's share tells you how many users decorate it that "
-        "way.",
-        "Work through the tables one entry at a time and write the rule that "
-        "reproduces that entry on a plain lowercase baseword. A capitalized word "
-        "with a year appended is 'c' then '$2' '$0' '$2' '$5', written together "
-        "as 'c$2$0$2$5'. An all-caps word with a symbol and two digits is "
-        "'u$#$4$2'.",
-        "Cover every distinct shape the statistics show, not only the most "
-        "common one. A mask or suffix listed at 8% is 8% of the corpus you leave "
-        "uncracked by skipping it.",
-        "Then add variations around each shape — the neighbouring years, the "
-        "other common symbols, the same suffix without the capital, the suffix "
-        "on an all-caps word — since the point is to predict decorations the "
-        "corpus does not already contain.",
-    ],
-    output_instructions=[
-        "Return one rule per list entry. A rule is the raw function string with "
-        "no quotes, no comments, no '#' lines, and no explanation.",
-        "Return at least 40 rules, and more when the statistics show more shapes. "
-        "A handful of rules wastes the run: the operator gets one pass over the "
-        "basewords and every shape you omit is a shape that goes uncracked.",
-        "Use only the functions listed above. Any other character makes the rule "
-        "invalid and it will be discarded.",
-        "Never include a literal newline or tab inside a rule.",
-        "Keep each rule under 31 functions.",
-        "Do not include duplicate rules.",
-    ],
-)
+_RULES_BACKGROUND = [
+    "You are a security professional working an authorized penetration test.",
+    "You write hashcat rules. A rule is a string of single-character "
+    "functions applied left to right to a candidate baseword.",
+    "A separate baseword list supplies the words. Your rules supply "
+    "everything else: capitalization, digits, years, symbols, leetspeak.",
+    "The functions you may use, and nothing else: ':' no-op, 'l' lowercase "
+    "all, 'u' uppercase all, 'c' capitalize first, 'C' lowercase first and "
+    "uppercase the rest, 't' toggle all, 'TN' toggle position N, '$X' append "
+    "character X, '^X' prepend character X, 'DN' delete position N, '[' "
+    "delete first, ']' delete last, 'r' reverse, 'd' duplicate, 'sXY' "
+    "replace every X with Y.",
+    "Positions are single characters: 0-9 for 0-9, then A-Z for 10-35.",
+    "Every append and prepend takes exactly one character, so a two-character "
+    "suffix needs two functions. To append the digits 99, write '$9$9'. To "
+    "append the symbol '$' itself, write '$$' — one function whose argument "
+    "happens to be a dollar sign.",
+]
+
+_RULES_STEPS = [
+    "Read the corpus statistics. The mask, casing, length, trailing-digit "
+    "and trailing-symbol tables describe how this organization decorates a "
+    "word, and each entry's share tells you how many users decorate it that "
+    "way.",
+    "Work through the tables one entry at a time and write the rule that "
+    "reproduces that entry on a plain lowercase baseword. A capitalized word "
+    "with a year appended is 'c' then '$2' '$0' '$2' '$5', written together "
+    "as 'c$2$0$2$5'. An all-caps word with a symbol and two digits is "
+    "'u$#$4$2'.",
+    "Cover every distinct shape the statistics show, not only the most "
+    "common one. A mask or suffix listed at 8% is 8% of the corpus you leave "
+    "uncracked by skipping it.",
+    "Then add variations around each shape — the neighbouring years, the "
+    "other common symbols, the same suffix without the capital, the suffix "
+    "on an all-caps word — since the point is to predict decorations the "
+    "corpus does not already contain.",
+]
+
+_RULES_OUTPUT_INSTRUCTIONS = [
+    "Return one rule per list entry. A rule is the raw function string with "
+    "no quotes, no comments, no '#' lines, and no explanation.",
+    "Return at least 40 rules, and more when the statistics show more shapes. "
+    "A handful of rules wastes the run: the operator gets one pass over the "
+    "basewords and every shape you omit is a shape that goes uncracked.",
+    "Use only the functions listed above. Any other character makes the rule "
+    "invalid and it will be discarded.",
+    "Never include a literal newline or tab inside a rule.",
+    "Keep each rule under 31 functions.",
+    "Do not include duplicate rules.",
+]
+
+# Described to the model only when hate_crack.rule_probe says the operator's
+# hashcat runs them; on any other build the model is never told they exist.
+_PROBED_OP_DESCRIPTIONS = {
+    "A": (
+        "Your hashcat also has 'AN\"STR\"', which inserts the string STR at "
+        "position N. 'A0\"STR\"' prepends it and 'Az\"STR\"' appends it, so "
+        "'cAz\"2025\"' capitalizes a word and appends 2025. Every character of "
+        "STR still counts as one function toward the limit, STR may not "
+        "contain a double quote, and with any N other than z its last "
+        "character may not land past position 35. The double quotes around "
+        "STR are part of the rule: keep them even though rules are "
+        "otherwise written without quotes."
+    ),
+    "N": (
+        "Your hashcat also has 'NnXY', which replaces occurrence n of "
+        "character X with Y, counting from 0, so 'N0a@' replaces only the "
+        "first a and 'N1a@' only the second. n is a single character like a "
+        "position: 0-9, then A-Z."
+    ),
+}
+
+
+def _rules_prompt(extra_ops: Collection[str] = ()) -> SystemPromptGenerator:
+    """The rules system prompt, describing any probed ops in *extra_ops*.
+
+    Built fresh each call because SystemPromptGenerator appends its own
+    default output instructions in __init__; reusing a built instance's lists
+    would duplicate them.
+    """
+    extra = [
+        _PROBED_OP_DESCRIPTIONS[op]
+        for op in sorted(extra_ops)
+        if op in _PROBED_OP_DESCRIPTIONS
+    ]
+    return SystemPromptGenerator(
+        background=_RULES_BACKGROUND + extra,
+        steps=list(_RULES_STEPS),
+        output_instructions=list(_RULES_OUTPUT_INSTRUCTIONS),
+    )
+
+
+_RULES_PROMPT = _rules_prompt()
 
 _PROMPTS = {
     "target": _TARGET_PROMPT,
@@ -962,6 +1005,7 @@ def generate_rules(
     no_cloud: bool,
     backend: str,
     api_key: str,
+    extra_ops: Collection[str] = frozenset(),
 ) -> list[str]:
     """Generate hashcat rules describing a corpus's decoration habits.
 
@@ -973,6 +1017,10 @@ def generate_rules(
     ``backend`` and ``api_key`` are keyword-only with no default, mirroring
     ``no_cloud``: a new call site must state its policy rather than silently
     inheriting a permissive one.
+
+    ``extra_ops`` names probed rule ops the operator's hashcat runs (see
+    hate_crack.rule_probe); the prompt describes them so the model may use
+    them. Defaults to none -- the prompt every hashcat understands.
 
     Returns a deduped list of raw rule strings in the order the model gave them,
     which its prompt asks to be most-productive-first. Entries are *not*
@@ -996,7 +1044,7 @@ def generate_rules(
         config=AgentConfig(
             client=client,
             model=model,
-            system_prompt_generator=_PROMPTS["rules"],
+            system_prompt_generator=_rules_prompt(extra_ops),
             model_api_parameters={"extra_body": extra_body},
         )
     )

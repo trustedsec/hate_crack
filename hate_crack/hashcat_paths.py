@@ -21,10 +21,12 @@ its existing meaning: pass no ``--potfile-path`` at all.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 from functools import lru_cache
 from typing import NamedTuple, Optional
 
@@ -37,11 +39,13 @@ _POTFILE_NAME = "hashcat.potfile"
 _XDG_MAJOR = 7
 
 _version_cache: dict[str, Optional[int]] = {}
+_version_string_cache: dict[str, str] = {}
 
 
 def reset_version_cache() -> None:
     """Drop the memoized ``hashcat --version`` lookups (used by tests)."""
     _version_cache.clear()
+    _version_string_cache.clear()
 
 
 @lru_cache(maxsize=32)
@@ -72,9 +76,96 @@ def help_mentions(hcat_bin: str, pattern: str) -> bool:
         return False
 
 
+@lru_cache(maxsize=32)
+def stdout_probe(
+    hcat_bin: str,
+    args: tuple[str, ...],
+    expected: str,
+    rule: str | None = None,
+) -> bool:
+    """True when ``hashcat --stdout <args>`` prints exactly *expected*.
+
+    For capabilities ``--help`` does not mention, such as rules in mask
+    attacks. *rule*, when given, is written to a temporary rule file and
+    passed with ``-r``. The session, restore file, log and potfile are all
+    disabled, so the probe leaves nothing behind. Any failure to ask is False.
+    Cached per argument tuple; ``reset_help_cache()`` clears it.
+    """
+    try:
+        with tempfile.TemporaryDirectory(prefix="hate_crack_probe_") as tmp:
+            cmd = [
+                hcat_bin,
+                "--stdout",
+                "--potfile-disable",
+                "--restore-disable",
+                "--logfile-disable",
+                "--session",
+                "hate_crack_probe",
+            ]
+            if rule is not None:
+                rule_path = os.path.join(tmp, "probe.rule")
+                with open(rule_path, "w", encoding="utf-8") as fh:
+                    fh.write(f"{rule}\n")
+                cmd += ["-r", rule_path]
+            cmd += list(args)
+            proc = subprocess.run(  # nosec B603 - hcat_bin is the configured hashcat
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        return proc.returncode == 0 and (proc.stdout or "").strip() == expected
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return False
+
+
 def reset_help_cache() -> None:
-    """Drop the memoized ``hashcat --help`` probes (used by tests)."""
+    """Drop the memoized ``--help`` and ``--stdout`` probes (used by tests)."""
     help_mentions.cache_clear()
+    stdout_probe.cache_clear()
+
+
+def share_search_dirs(
+    subdir: str, hcat_bin: str = "", hcat_path: str = ""
+) -> list[str]:
+    """Candidate directories for a hashcat data folder (``tokensets``,
+    ``tables``), highest priority first.
+
+    Existence is not checked. Duplicates (by realpath) are dropped.
+    """
+    candidates: list[str] = []
+    if hcat_path:
+        candidates.append(os.path.join(hcat_path, subdir))
+    if hcat_bin:
+        resolved = shutil.which(hcat_bin) or hcat_bin
+        if os.path.exists(resolved):
+            bindir = os.path.dirname(os.path.realpath(resolved))
+            prefix = os.path.dirname(bindir)
+            # A source checkout keeps the folder beside the binary; `make
+            # install` puts it in DOCUMENT_FOLDER, <prefix>/share/doc/hashcat.
+            candidates += [
+                os.path.join(bindir, subdir),
+                os.path.join(prefix, "share", "hashcat", subdir),
+                os.path.join(prefix, "share", "doc", "hashcat", subdir),
+            ]
+    data_home = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    candidates += [
+        os.path.join(data_home, "hashcat", subdir),
+        f"/usr/local/share/hashcat/{subdir}",
+        f"/usr/local/share/doc/hashcat/{subdir}",
+        f"/usr/share/hashcat/{subdir}",
+        f"/usr/share/doc/hashcat/{subdir}",
+    ]
+    seen: set[str] = set()
+    out: list[str] = []
+    for directory in candidates:
+        real = os.path.realpath(directory)
+        if real in seen:
+            continue
+        seen.add(real)
+        out.append(directory)
+    return out
 
 
 def hashcat_major_version(hcat_bin: str = "hashcat") -> Optional[int]:
@@ -106,6 +197,74 @@ def hashcat_major_version(hcat_bin: str = "hashcat") -> Optional[int]:
 
     _version_cache[hcat_bin] = major
     return major
+
+
+def hashcat_version(hcat_bin: str = "hashcat") -> str:
+    """``hashcat --version`` as printed (``v8.0.0-255-g01bcc9677``), or ``""``.
+
+    The coverage store records this with every run so coverage from a build
+    that predates a parser fix can be recognised later. Memoized per binary,
+    like :func:`hashcat_major_version`. ``""`` means the build could not be
+    asked: a missing binary, a timeout or a non-zero exit.
+    """
+    if hcat_bin in _version_string_cache:
+        return _version_string_cache[hcat_bin]
+
+    version = ""
+    try:
+        proc = subprocess.run(  # nosec B603 - hcat_bin is the configured hashcat
+            [hcat_bin, "--version"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=15,
+            check=False,
+        )
+        if proc.returncode == 0:
+            lines = proc.stdout.decode("utf-8", "replace").strip().splitlines()
+            version = lines[0].strip() if lines else ""
+    except (OSError, subprocess.SubprocessError):
+        version = ""
+
+    _version_string_cache[hcat_bin] = version
+    return version
+
+
+def probe_options(hcat_bin: str, tokens: Sequence[str]) -> tuple[bool, str]:
+    """Does this hashcat accept ``tokens`` on its command line?
+
+    Runs ``hashcat <tokens> --version``. hashcat parses every option, and its
+    value, before it acts on ``--version`` (7.x and 8.x alike), so exit 0 means
+    the options are accepted and a refusal carries hashcat's own reason on
+    stderr. Unlike :func:`help_mentions` this also covers options hashcat
+    accepts but leaves out of ``--help`` (``--workload-profile``) and catches a
+    malformed value. Returns ``(accepted, reason)``; not cached, because it
+    runs once at startup.
+
+    Options such as ``--stdout`` or ``--show`` are refused with "cannot be
+    combined with --version". hashcat runs its mutual-exclusion checks before
+    it acts on ``--version``, so that refusal proves the option was parsed and
+    is reported as accepted.
+    """
+    try:
+        proc = subprocess.run(  # nosec B603 - hcat_bin is the configured hashcat
+            [hcat_bin, *tokens, "--version"],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, str(exc) or type(exc).__name__
+    if proc.returncode == 0:
+        return True, ""
+    for stream in (proc.stderr, proc.stdout):
+        for line in (stream or "").splitlines():
+            if line.strip():
+                if "cannot be combined with --version" in line:
+                    return True, ""
+                return False, line.strip()
+    return False, f"exit {proc.returncode}"
 
 
 def legacy_data_dir() -> str:

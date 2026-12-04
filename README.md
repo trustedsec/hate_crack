@@ -205,11 +205,17 @@ hate_crack quick hashes.txt 1000 --wordlist rockyou.txt --rules best64.rule+d3ad
 # Run two rules as two separate passes
 hate_crack quick hashes.txt 1000 --wordlist rockyou.txt --rules best64.rule d3ad0ne.rule
 
+# Join two rule files into one list (rule counts add; hashcat --rules-concat)
+hate_crack quick hashes.txt 1000 --wordlist rockyou.txt --rules 'best64.rule&d3ad0ne.rule'
+
 # Canned dictionary methodology (uses your configured wordlists)
 hate_crack dict hashes.txt 1000
 
 # Brute force lengths 1-8
 hate_crack brute hashes.txt 1000 --min 1 --max 8
+
+# Length 10 or more needs --force-long (it would take years on any hardware)
+hate_crack brute hashes.txt 1000 --min 1 --max 10 --force-long
 
 # Top-mask attack targeting ~4 hours
 hate_crack topmask hashes.txt 1000 --target-time 4
@@ -237,9 +243,9 @@ hate_crack hybrid      hashes.txt 1000     # configured wordlists
 Each also accepts the settings its menu entry prompts for:
 
 ```bash
-# Fingerprint, tuned: escalate to 24-character fragments and cap the keyspace
+# Fingerprint, tuned: escalate to 24-character fragments, cap the keyspace, and skip any step hashcat estimates over 15 minutes
 hate_crack fingerprint hashes.txt 1000 --max-expander-len 24 \
-    --run-hybrid-on-expanded --keyspace-limit 50000000000
+    --run-hybrid-on-expanded --keyspace-limit 50000000000 --max-runtime 900
 
 # Skip the fragment/wordlist combination step entirely
 hate_crack fingerprint hashes.txt 1000 --no-dictionary-wordlist
@@ -251,6 +257,9 @@ hate_crack combinator hashes.txt 1000 --wordlist first.txt second.txt
 hate_crack combinator hashes.txt 1000 --wordlist a.txt b.txt c.txt
 hate_crack combinator hashes.txt 1000 --wordlist a.txt b.txt --separator -
 hate_crack hybrid     hashes.txt 1000 --wordlist rockyou.txt
+# One rule file over every hybrid or corporate candidate (hashcat master after 2026-09-20)
+hate_crack hybrid     hashes.txt 1000 --wordlist rockyou.txt --rule best66.rule
+hate_crack corporate  hashes.txt 1000 --min 8 --max 10 --rule best66.rule
 
 # Corporate masks, lengths 8-12 only
 hate_crack corporate hashes.txt 1000 --min 8 --max 12
@@ -274,6 +283,21 @@ hate_crack adhocmask hashes.txt 1000 --mask masks/corporate.hcmask
 hate_crack adhocmask hashes.txt 1000 --mask '?a?a?a?a?a?a?a?a' \
     --increment-min 4 --increment-max 8
 hate_crack adhocmask hashes.txt 1000 --mask '?a?a?a?a' --increment
+
+# Token mask: ?1 is a tokenset (a name, a file, or an inline charset).
+# Names need hashcat's tokensets installed; a name that is not found warns and
+# is then used as an inline charset of its literal bytes.
+hate_crack tokenmask hashes.txt 1000 --mask '?1?1?1?d' -1 cyrillic
+hate_crack tokenmask hashes.txt 1000 --mask '?1?1?1?d' -1 german --ascii 1
+
+# Association: each hash tried only with words from its own account name.
+# Salted modes only (NetNTLM 5500/5600, Kerberos, WPA 22000); NTLM is refused.
+hate_crack association hashes.txt 5600
+hate_crack association hashes.txt 13100 --phases words,rules --rule best66.rule --rule-max 500
+
+# Table attack: leetspeak/case/emoji tables, or a keyboard layout conversion
+hate_crack table hashes.txt 1000 --wordlist rockyou.txt --table leetspeak-common --table toggle --cap 8
+hate_crack table hashes.txt 1000 --wordlist russian.txt --table layouts/ru --no-identity
 
 # N-gram candidates from a corpus
 hate_crack ngram hashes.txt 1000 --corpus corpus.txt --group-size 3
@@ -318,6 +342,25 @@ Exit `2` and exit `3` are what let a scripted driver tell "this version cannot
 run that attack" and "it was redundant" apart from "it ran and found nothing".
 `--exit-code-on-skip` is opt-in so that enabling coverage does not start
 failing harnesses that predate it.
+
+### Kerberos hash modes
+
+hashcat 8 added and renamed several Kerberos modes. hate_crack passes any mode number straight to hashcat, so these work as the hash type of any attack, provided the hashcat build has them (`hashcat -m <mode> --hash-info` says whether it does). 13150 and 18250 were renamed to 35300 and 35400 in hashcat v8.0.0; the old numbers no longer exist, so a script using them gets an unknown-hash-mode error.
+
+| Mode | What it is |
+|---|---|
+| 13100, 19600, 19700 | TGS-REP (Kerberoasting), etype 23, 17, 18 |
+| 18200, 32100, 32200 | AS-REP (AS-REP roasting), etype 23, 17, 18 |
+| 7500, 19800, 19900 | AS-REQ Pre-Auth, etype 23, 17, 18 |
+| 35300, 35400, 39400 | TGS-REP, AS-REP and Pre-Auth, etype 23, with an NT hash as the candidate instead of a password |
+| 38500, 38600, 39000 | TGS-REP, AS-REP and Pre-Auth, etype 3 (DES) |
+| 39100, 39200, 39300 | TGS-REP, AS-REP and Pre-Auth, etype 1 (DES) |
+
+39000-39400 need hashcat master after 2026-11-03.
+
+The Hashview "all common types" listing sweeps every mode above.
+
+hashcat also ships `tools/krb5db2hashcat.py`, which turns the Kerberos keys in a domain database dump into hashcat lines for modes 28800 (etype 17), 28900 (etype 18) and 38400 (etype 1/2/3). It reads mimikatz `lsadump::dcsync` / `lsadump::lsa /inject` output, impacket `secretsdump.py` and `gosecretsdump` key lines (pass `--realm`, since those carry no salt), and DSInternals `Get-ADDBAccount` / `Get-ADReplAccount` output. Run it from a hashcat source checkout or install, then feed its output to hate_crack as a normal hash file.
 
 -------------------------------------------------------------------
 ## Troubleshooting
@@ -378,7 +421,7 @@ Most users can use defaults without customization:
 - `hcatWordlists`: `./wordlists` (relative to repo root or HOME/.hate_crack)
 - `hcatOptimizedWordlists`: `./optimized_wordlists` (directory used by Quick Crack; falls back to `hcatWordlists` if not found)
 - `rules_directory`: `./hashcat/rules` (includes submodule rules)
-- `hcatTuning`: `` (empty string - no default tuning flags)
+- `hcatTuning`: `` (empty string - no default tuning flags). At startup hate_crack asks the installed hashcat whether it accepts the options in `hcatTuning`. If it refuses them, hate_crack narrows the refusal down per `--long` option and drops the refused ones with a `[!]` warning (for example `--spin-damp`, which hashcat removed), so one stale option cannot make every attack fail. If only a short option such as `-w 3` is at fault, it warns without dropping anything, and if hashcat cannot be run the tuning is left untouched.
 
 **Example config.json customizations:**
 ```json
@@ -759,6 +802,7 @@ The PCFG Attack (option 20) uses hashcat's built-in attack mode 4 when the hashc
 {
   "pcfgEngine": "auto",
   "pcfgNativeRuleset": "default-passwords",
+  "pcfgNativeLimit": 0,
   "pcfgRuleset": "Default",
   "pcfgMaxCandidates": 50000000,
   "pcfgPrinceLingMaxCandidates": 10000000,
@@ -770,6 +814,7 @@ The PCFG Attack (option 20) uses hashcat's built-in attack mode 4 when the hashc
 
 - **`pcfgEngine`** — Which engine menu 20 uses: `auto` (default: native `-a 4` when the hashcat build has it, otherwise the `pcfg_guesser.py` pipe), `native` or `legacy` (always the pipe).
 - **`pcfgNativeRuleset`** — Ruleset for the native engine (default: `default-passwords`): a hashcat ruleset name, a ruleset directory, or a `.tar.xz`. Rulesets are looked up in `~/.local/share/hashcat/pcfg/` or the shared hashcat install directory; hashcat ships `default-passwords` and `hints`.
+- **`pcfgNativeLimit`** — Native engine only. Passes hashcat's `-l` to every PCFG and PCFG Hints run (default: `0`, no cap; must be `0` or greater, a negative value is refused). It counts hashcat's base words, not candidates: each base word expands to many guesses on the device, so `-l 1000` tried about 181,000 candidates with the `default-passwords` ruleset. Use it to bound a run's length; `pcfgMaxCandidates` is the pipe's equivalent and is ignored by the native engine.
 - **`pcfgRuleset`** — Pipe only (and PRINCE-LING). Name of the trained grammar to use (default: `Default`), resolved to `pcfg_cracker/Rules/<name>/`. Train your own with pcfg_cracker's `trainer.py` and set this to the ruleset name.
 - **`pcfgMaxCandidates`** — Maximum candidates `pcfg_guesser.py` emits for the PCFG attack (default: `50000000`).
 - **`pcfgPrinceLingMaxCandidates`** — Maximum base words `prince_ling.py` writes into the cached PRINCE base wordlist (default: `10000000`).
@@ -807,6 +852,43 @@ rather than ignored. Note that attacks which delegate to another attack are
 controlled by the attack they delegate to, not by their own name: PRINCE-LING
 follows `hcatPrince`, while Spoonman, Rosetta, and the LLM pattern-rule modes
 follow `hcatQuickDictionary`.
+
+### Bypassing slow mask-queue items (`bypass_eta_seconds`)
+
+`bypass_eta_seconds` in `config.json`, default `0` (off). When set above 0, attacks that hand hashcat a queue of masks pass `--bypass-eta=<n>`, so hashcat skips any queue item it estimates will take longer than that many seconds and moves on to the next. That covers Brute Force, Markov Brute Force, Top Mask, Rosetta Mask, Smart Mask's widened pass, Corporate Masks, Pathwell and Bandrel, plus ad-hoc masks run with `--increment` or from a mask file. A single ad-hoc mask, Token Mask, and LM-to-NT never bypass: each is one queue item, so a bypass would skip the whole attack (LM-to-NT also has to enumerate both LM halves completely).
+
+**Hybrid is the exception to watch.** Each Hybrid pass is a single mask, so a pass whose estimate is above the value is skipped entirely rather than shortened, and `--bypass-eta` takes precedence over the pass's `--runtime` share of `hcatHybridMaxRuntime`. Set the value at or above the time you expect a pass to need, or Hybrid can skip every pass. Each skipped pass prints a `[!] hashcat bypassed part of Hybrid` warning; the end-of-attack budget summary counts only passes the budget never reached, not bypassed ones.
+
+A run in which anything was bypassed is never recorded as covered (see coverage tracking below), so the skipped masks are offered again next time. The setting needs a hashcat build with `--bypass-eta`; on one without it, the setting is ignored with a one-time warning. An `--bypass-eta` you put in `hcatTuning` takes precedence, but `hcatTuning` applies to every hashcat run, including LM-to-NT, so prefer this setting.
+
+### Plateau stop (`plateau_stop`)
+
+Recent hashcat builds project, while an attack runs, how many hashes it will
+recover in the next hour and how many it would recover if it ran forever
+(`Recovered.Limit`). Set `plateau_stop` in `config.json` to use that:
+
+- `off` (default) — hashcat's output is left exactly as it is.
+- `notify` — hate_crack runs hashcat with `--status --status-json
+  --status-timer=30`, passes all its other output through, prints one status
+  line per tick, and when the attack has recovered as many hashes as hashcat
+  projected for it, prints a hint to press `q` and move on.
+- `stop` — as `notify`, but hate_crack stops hashcat itself at that point,
+  gracefully (SIGTERM: hashcat writes its restore point first), and the next
+  attack starts.
+
+To read those ticks without losing hashcat's keys, hate_crack runs hashcat on
+a pseudo-terminal of its own and forwards your keystrokes to it, so `s`, `p`,
+`c`, `q` and the rest work as usual; hashcat's status block (`s`) appears as
+the one-line summary. When hashcat reads candidates from a generator (PRINCE,
+PCFG and the like) or hate_crack is not attached to a terminal, hashcat has no
+keypress menu anyway, and the hint says ctrl-C instead. A stopped attack is
+never recorded as covered. The Pushover job-done notification gains hashcat's
+next-hour outlook and projected ceiling when it had them. hashcat builds
+without `--status-json` are never watched; builds without the projection
+fields are watched but never trigger a stop. An `--status-timer` you set in
+`hcatTuning` is kept. For attacks fed by a generator, hashcat's output reaches
+your terminal through a pipe while watched, so it is not laid out as for a
+terminal.
 
 ### Attack coverage tracking (`coverage_enabled`)
 
@@ -856,10 +938,16 @@ when the rules on it have all run against a different one.
 Three deliberate limits:
 
 - **Coverage is recorded only when hashcat exhausts the keyspace** (exit 1). A
-  ctrl-C or an error records nothing, and neither does exit 0 — that means every
-  hash cracked, which hashcat reports *without* finishing the keyspace, and in
-  the degenerate "all hashes found as potfile entries" case without trying a
-  single candidate. Under-recording only costs a redundant run later.
+  ctrl-C or an error records nothing (ctrl-C asks hashcat to stop with SIGTERM,
+  so it saves its restore point first), and neither does exit 0 — that means
+  every hash cracked, which hashcat reports *without* finishing the keyspace,
+  and in the degenerate "all hashes found as potfile entries" case without
+  trying a single candidate. Nor does a run in which hashcat **bypassed** a
+  queue item — pressing `b`, `--bypass-eta`/`--bypass-threshold` in
+  `hcatTuning`, or a mask too long for the kernel. hashcat still exits 1 for
+  those, so hate_crack reads the `status-after-work` lines its session log
+  gained during the run; when that log cannot be read, it falls back to the exit
+  code alone. Under-recording only costs a redundant run later.
 - **Dynamic candidate generators are never filtered.** PRINCE, PCFG, OMEN,
   Markov brute force and the LLM modes have no fixed set to diff, so they are
   logged as having run and otherwise left alone. Chained rule files (`-r a -r b`)
@@ -879,7 +967,7 @@ Set `coverage_enabled` to `false` in `config.json` to turn this off, or pass
 #### Inspecting and resetting coverage
 
 Main-menu option **85 — Attack Coverage** shows what has been run against the
-loaded hash file, its run history, and can clear it. The same three actions are
+loaded hash file, its run history, and can reset or clear it. The same four actions are
 scriptable:
 
 ```bash
@@ -891,12 +979,41 @@ hate_crack coverage history --hashfile hashes.txt
 
 # Start over for this hash file only (prompts unless --yes)
 hate_crack coverage forget --hashfile hashes.txt --yes
+
+# Re-run everything against this hash file, keeping the record of generator runs (prompts unless --yes)
+hate_crack coverage reset --hashfile hashes.txt --yes
 ```
 
 The hash file is identified by content, so these work regardless of where it has
-been moved since. `forget` affects only that one target — the store lives in
-`~/.hate_crack/coverage/attack_coverage.sqlite3`, and deleting the file resets
-coverage for *every* target.
+been moved since. `forget` and `reset` affect only that one target. The store is
+`<hashfile>.coverage.sqlite3` beside the hash file; deleting it resets coverage for
+every target that file has held.
+
+**Coverage from an older hashcat is dropped automatically for some modes.**
+Every run records the hashcat build (`hashcat --version`) and hash mode. For
+modes a later hashcat fixed — Kerberos 7500, 13100, 18200, 19600, 19700,
+35300, 35400, 38500 and 39400; 7-Zip 11600; 17240 and 23800; 2300; IKE-PSK
+5300 and 5400 — coverage recorded by an older build, or by a hate_crack
+version that did not record the build, is dropped the first time you attack
+that hash file with a build that has the fix, with a `[!]` line naming the
+hashcat change. Builds are ordered by `git describe` (`v8.0.0-255-g…`), which
+is reliable for release and master builds but not for a fork. Opening a store
+with an older hate_crack disables coverage for that hash file
+(`unknown schema version 2`). For IKE-PSK (5300 and 5400), dropping coverage
+makes those attacks run again but does not repair potfile entries an older
+hashcat wrote; those older entries may stop matching in `--show`.
+
+#### Stopping an attack
+
+Ctrl-C asks hashcat to stop (SIGTERM) rather than killing it, so it writes its
+restore point and flushes `<hashfile>.out` and the potfile before it exits.
+hate_crack waits up to 10 seconds and kills hashcat if it is still running
+then; press ctrl-C again to kill it at once.
+hashcat builds older than v8.0.0-198 have no SIGTERM handler and stop
+immediately, as before. A local brain server started by hate_crack is stopped
+the same way, so it writes its databases out. Top Mask's PACK steps and Markov
+training are signalled this way only where hate_crack itself stops them (for
+example the `hcstat2gen` timeout); on ctrl-C they die of the terminal's SIGINT.
 
 #### Scripted runs
 
@@ -928,6 +1045,14 @@ keeps hashcat's device generator and does not force `-S`); set
 fast mode is left alone, unless its mode number is listed in `brain_modes_force`, and a mode
 listed in `brain_modes_exclude` never engages brain regardless of hashcat's
 own verdict — exclude always wins.
+
+Native PRINCE (`-a 10`) is the one exception to features 2: hashcat cannot
+compute its keyspace up front, so it cannot reserve attack positions and
+refuses to start ("The keyspace is unknown and can pass 2^64 positions").
+hate_crack therefore runs PRINCE without brain on a fast mode, and with
+`--brain-client-features=1` instead of 2 on a slow mode; features 1 makes
+hashcat generate candidates on the host (`-S`), which matters little when the
+hash is the bottleneck.
 
 **Brain is not the same thing as attack coverage, and the two are
 complementary rather than redundant.** Coverage (above) de-duplicates at the
@@ -1276,6 +1401,9 @@ All tests use mocked API calls, so they can run without connectivity to a Hashvi
   (24) Corporate Masks Brute Force
   (25) Smart Mask Attack
   (26) PCFG Hints
+  (27) Token Mask Attack
+  (28) Association Attack
+  (29) Table Attack
 
   (80) Wordlist Tools
   (81) Rule File Tools
@@ -1298,7 +1426,7 @@ Option `94 — Hashview API` is only listed when `HASHVIEW_API_KEY` is set in `.
 The YOLO, Middle, and Thorough Combinator attacks were previously at keys 10-12. They now live in the Combinator Attacks submenu (option 6) along with Combinator3 and CombinatorX.
 -------------------------------------------------------------------
 #### Quick Crack
-Runs a dictionary attack against wordlists in your `hcatOptimizedWordlists` directory (falls back to `hcatWordlists` if not configured) and optionally applies rules. Multiple rules can be selected by comma-separated list, and chains can be created with the '+' symbol. Pressing Enter at the wordlist prompt uses the configured optimized wordlists directory as the default.
+Runs a dictionary attack against wordlists in your `hcatOptimizedWordlists` directory (falls back to `hcatWordlists` if not configured) and optionally applies rules. Multiple rules can be selected by comma-separated list, chains can be created with the '+' symbol (every rule of the first file combined with every rule of the second: the counts multiply), and files can be joined into one list with '&' (the counts add). '&' uses hashcat's `--rules-concat` (master after 2026-09-10); on an older hashcat the joined files run one after another, which tries the same candidates. Coverage records a joined list line by line, so a line already run from either file on its own is recognized, and the joined run is skipped once every line is covered. A joined run that is only partly covered runs in full. '+' and '&' cannot be mixed in one entry; `--rules` rejects it and the menu skips that entry with a warning. Pressing Enter at the wordlist prompt uses the configured optimized wordlists directory as the default.
 
 Selecting a directory — including that default — expands to the wordlists
 directly inside it before hashcat runs. Subdirectories are not searched,
@@ -1318,8 +1446,8 @@ Which rule(s) would you like to run?
 (3) T0XlC.rule
 (4) dive.rule
 (99) YOLO...run all of the rules
-Enter Comma separated list of rules you would like to run. To run rules chained use the + symbol.
-For example 1+1 will run best64.rule chained twice and 1,2 would run best64.rule and then d3ad0ne.rule sequentially.
+Enter Comma separated list of rules you would like to run. To run rules chained use the + symbol, or & to join them into one list.
+For example 1+1 will run best64.rule chained twice, 1,2 would run best64.rule and then d3ad0ne.rule sequentially, and 1&2 runs both as one list (rule counts add instead of multiply).
 Choose wisely:
 ```
 
@@ -1342,7 +1470,7 @@ Runs several attack methods provided by Martin Bos (formerly known as pure_hate)
     - Runs a dictionary attack using `rockyou.txt` with chained `combinator.rule` and `InsidePro-PasswordsPro.rule` rules
 
 #### Brute Force Attack
-Brute forces all characters with the choice of a minimum and maximum password length.
+Brute forces all characters with the choice of a minimum and maximum password length. A maximum length of 10 or more asks for confirmation first: `?a` at length 10 is past 2^64 candidates, which hashcat used to refuse and now (since v8.0.0-194) starts. A scripted `brute` run refuses it with exit 1 unless `--force-long` is passed.
 
 #### Top Mask Attack
 Uses StatsGen and MaskGen from PACK (https://thesprawl.org/projects/pack/) to perform a top mask attack using passwords already cracked for the current session.
@@ -1352,6 +1480,11 @@ Presents the user a choice of target cracking time to spend (default 4 hours).
 https://hashcat.net/wiki/doku.php?id=fingerprint_attack
 
 Runs a fingerprint attack using passwords already cracked for the current session. Expander substring length escalates automatically (7, 14, 21, ... up to the chosen ceiling), and an optional wordlist can be combined against the expanded fragments in addition to self-combination. Set `hcatFingerprintWordlist` in `config.json` to a default wordlist path so the prompt offers it instead of asking for a path every time; leave it as `""` to always ask (or skip).
+
+Two guardrails decide whether a combination step runs; neither ever prompts, because Fingerprint runs unattended:
+
+* **Candidates** — `--keyspace-limit` / the menu prompt (default 50,000,000,000). A step whose `left × right` candidate count is larger is skipped.
+* **Time** — `hcatFingerprintMaxRuntime` in `config.json` or `--max-runtime` on the `fingerprint` subcommand, in seconds (default `0`, off). hate_crack runs the step's exact hashcat command with `--progress-only --status-json` first and skips it when hashcat's `estimated_runtime` is over the budget. A dictionary step runs both orders (expanded fragments + wordlist, then wordlist + expanded fragments) on one estimate, so it can take about twice that. That accounts for the hash mode's real speed on your hardware, which a candidate count cannot. Each check costs one hashcat start-up, usually a few seconds; the first check against a large wordlist can take longer while hashcat counts it, and a check that takes over two minutes is abandoned and the step runs. On a hashcat build that cannot estimate, the step runs and only the candidate guard applies. The estimate is approximate on salted slow modes: hashcat measures it against the whole hash list, ignoring hashes already in the potfile, and without the brain client flags hate_crack adds to the real run. A negative value is ignored with a warning; Ctrl-C during a check skips that step.
 
 #### Smart Mask Attack
 Looks for literal "skeleton" patterns shared by 3+ already-cracked passwords for the current session -- e.g. a fixed stem like `CrawlingHorse` followed by a run of digits, or `ChangeMe2day` followed by digits and symbols drawn from a consistent charset. Every qualifying pattern runs against the full remaining hash list, so other accounts sharing a stem get swept up even though brute-forcing the stem itself was never tried.
@@ -1392,6 +1525,8 @@ https://hashcat.net/wiki/doku.php?id=hybrid_attack
     rather than skipped quietly. Set it to `0` for no limit, which runs every
     pass to exhaustion.
 
+  - `bypass_eta_seconds` also applies to each Hybrid pass, and can skip a pass outright — see [Bypassing slow mask-queue items](#bypassing-slow-mask-queue-items-bypass_eta_seconds).
+
   Within each group the order is by mask length across every wordlist rather
   than all lengths of one wordlist and then the next, so a budget that runs out
   has still given every wordlist its cheap passes.
@@ -1406,6 +1541,9 @@ https://hashcat.net/wiki/doku.php?id=hybrid_attack
   download leaves archives in the wordlists directory and hashcat would
   otherwise try to read them.
 
+* On a hashcat that applies rules outside `-a 0` (master after 2026-09-20), the menu asks for one optional rule file, and `hate_crack hybrid --rule FILE` takes one. hashcat applies the rules to the word before joining the mask (`password` + `c` + `?d` gives `Password1`). Coverage keys each pass by its mask *and* the rule file's content, so the same masks with the same rules are a repeat, while other rules, an edited rule file, or no rules are new ground. A rule file with no rule lines (empty or comments only), or one that cannot be read, still runs, but that run records no coverage. On older builds the prompt is not shown and `--rule` exits 1.
+* These rule runs write no `--debug-mode` log. hashcat before `3a475696` (2026-11-27) credited the wrong wordlist in hybrid-with-rules debug logs, and the Rosetta attack mines those logs.
+
 #### Pathwell Top 100 Mask Brute Force Crack
 Runs a brute force attack using the top 100 masks from KoreLogic:
 https://blog.korelogic.com/blog/2014/04/04/pathwell_topologies
@@ -1413,7 +1551,11 @@ https://blog.korelogic.com/blog/2014/04/04/pathwell_topologies
 #### PRINCE Attack
 https://hashcat.net/events/p14-trondheim/prince-attack.pdf
 
-Runs a PRINCE attack using wordlists/rockyou.txt
+Runs a PRINCE attack over `hcatPrinceBaseList` (default `rockyou.txt`) with `prince_optimized.rule`.
+
+When the hashcat build has attack mode 10 (checked by probing `hashcat --help`), hate_crack runs hashcat's built-in PRINCE engine: no `pp64.bin` pipe, a real keyspace and progress bar, and hashcat writes its own session restore file. princeprocessor's `--case-permute` is reproduced by expanding the base list once (the first letter of each word in both cases) into `hcatOptimizedWordlists/prince_casepermute_v2_<name>_<key>.txt`; the file is reused until the base list changes. The expansion loads the same words princeprocessor loads: the same 10,000,000 source-word cap (blank lines and words over 16 characters are not counted), the case variants, and the same duplicate removal, which hashcat's feed does (hate_crack leaves duplicates in the file). The one exception to equivalence is the chain cap below. Native runs pass no `-O` (the engine refuses it), cap chains at 8 elements (the pipe allowed 16; with the default 16-character maximum, a chain of nine or more words fits only if its words average under two characters, so few candidates are lost), and use the hashcat session label `<attack> native`.
+
+Set `princeEngine` in `config.json` to `legacy` to force the princeprocessor pipe, or `native` to require the built-in engine. The default, `auto`, uses the pipe on any hashcat without mode 10. PRINCE-LING (option 21) follows the same setting.
 
 #### YOLO Combinator Attack
 Runs a continuous combinator attack using random wordlists from the configured wordlists directory for the left and right sides.
@@ -1427,6 +1569,8 @@ wordlists/rockyou.txt + masks + worklists/rockyou.txt
 Where the masks are some of the most commonly used separator characters:
 2 4 <space> - _ , + . &
 
+On a hashcat with attack mode 12 (master after 2026-08-11), the whole separator list runs as one `-a 12` invocation over a temporary `.middle.hcmask` file beside the hash file of `?w<separator>?q` lines instead of one `-a 1 -j` run per separator. The candidates are identical. Each line is recorded in the attack-coverage store, so a rerun skips separators already tried against the same base list, and adding a separator to `hcatMiddleCombinatorMasks` runs only the new one. Older hashcat builds keep the per-separator loop, with no coverage.
+
 #### Thorough Combinator Attack
 https://jeffh.net/2018/04/26/combinator_methods/
 
@@ -1438,6 +1582,8 @@ https://jeffh.net/2018/04/26/combinator_methods/
   - End Combinator attack: rockyou.txt + rockyou.txt + ?s
   - Hybrid middle/end attack: rockyou.txt + ?n + rockyou.txt + ?n
   - Hybrid middle/end attack: rockyou.txt + ?s + rockyou.txt + ?s
+
+On a hashcat with attack mode 12, all four passes run as one `-a 12` invocation over a temporary `.thorough.hcmask` file beside the hash file: `?w?q`, then `?w<separator>?q`, `?w?q<separator>` and `?w<separator>?q<separator>` for every separator, in that order. Coverage is recorded per line, and the Middle Combinator's lines are the same keys, so separators Middle already ran over the same base list are skipped here. Older builds keep the `-a 1 -j/-k` loops.
 
 
 #### Bandrel Methodology
@@ -1472,6 +1618,7 @@ Uses a local LLM — Ollama by default, or a vLLM / OpenAI-compatible server via
 * **You are not asked to pick a rule file.** The model writes one, from the same corpus statistics — a stock rule file encodes the internet's habits, and the point of spending a model round trip is to encode *this* organization's
 * Basewords are normalized to lowercase letters only, discarding anything under 3 characters, so the generated rules supply case, digits, and punctuation exactly once
 * Generated rules are validated before hashcat sees them, and anything using an op hashcat does not have, a position argument outside `0-9A-Z`, more than 31 functions, or a stray comment or non-ASCII character is discarded. hashcat drops an invalid rule *silently* when valid rules share the file, so an unscreened line would become missing coverage rather than an error. The op table was established by testing hashcat itself, not from its rule documentation, which lists ops hashcat will not actually run
+* On a hashcat newer than 8.0.0 that runs them, the model is also offered `AN"STR"` (insert a whole string, e.g. `Az"2025"` to append 2025) and `NnXY` (replace only occurrence *n* of a character), and rules using them are kept. hate_crack checks once per session by running one known-answer rule per function through `hashcat --stdout` against a literal word; on any other hashcat the prompt and the validation are unchanged, because an older build drops these rules silently. Each character of an `A` string still counts as one of the 31 functions
 * Local-model yield varies a lot run to run, so a thin answer is asked again once and the two rounds are merged — a handful of rules would waste the pass they are spent on
 * If no rule survives validation the basewords still run, unmutated, rather than throwing away the expensive half of the run
 * Output lands in `<hashfile>.llm_patterns/` as `basewords.txt` and `rules.rule` — per-run scratch, laid out like `.spoonman/` and removed on exit
@@ -1516,6 +1663,7 @@ Generates password candidates using Markov chain statistical models. Similar to 
   - Can use cracked passwords from current session (`.out` file) as training data
   - Or select any wordlist from configured directory or custom path
 * Interactive menu: choose minimum and maximum password length
+* A maximum length of 10 or more asks for confirmation first, as Brute Force does
 * Uses `--increment` flag to test lengths in sequence
 * Markov table persists with hash file (filename.out.hcstat2) for fast subsequent runs
 * Faster than OMEN for general-purpose brute forcing
@@ -1582,6 +1730,42 @@ Menu option 26. Runs hashcat's bundled `hints` ruleset, which models structure o
 
 Non-interactively: `hate_crack pcfghints <hashfile> <hashtype> (--hintwords a,b | --hintfile FILE) [--hintrank zipf|linear|flat] [--hintrepeat] [--mask M] [--contains S ...] [--pwmin N] [--pwmax N] [--costmax N]`. Native engine only; exits 1 otherwise or when hashcat refuses the run.
 
+#### Token Mask Attack
+Menu option 27. Runs hashcat's token mask attack (`-a 13`), where a custom charset slot holds multi-byte tokens instead of single bytes, so `?1?1?1` over a tokenset of accented or non-Latin characters builds candidates a byte-wise mask cannot express. Tokensets are the `.tokenset` files that ship with hashcat.
+
+* Needs a hashcat build with attack mode 13 (master after 2026-11-26); the menu and the `tokenmask` subcommand refuse, with a message, when `hashcat --help` does not list it
+* Prompts for one mask. A mask file is not accepted, only a literal mask
+* For each `?N` slot in the mask, shows a numbered list of the tokensets found and accepts a number, a file path, or an inline charset
+* Tokensets are searched for, in order, in `<hcatPath>/tokensets`, `tokensets` beside the resolved hashcat binary, `share/hashcat/tokensets` and `share/doc/hashcat/tokensets` under that binary's install prefix (where `make install` puts them), `$XDG_DATA_HOME/hashcat/tokensets` (default `~/.local/share/hashcat/tokensets`), then `share/hashcat/tokensets` and `share/doc/hashcat/tokensets` under `/usr/local` and `/usr`. A tokenset may be given with or without the `.tokenset` suffix
+* When a slot holds an accent-only Latin set, the menu offers (default yes) to add `a-z` and `A-Z` by moving the tokenset file to a free slot `J` and setting the original slot's charset to `?l?u?J`; the mask itself is unchanged, and plain letters mix with the accented ones
+* The increment prompt counts token positions, not bytes, because each position is one token
+* No attack-coverage tracking, and hate_crack never adds `-O` to this attack. An `-O` in `hcatTuning` is passed through, though: depending on the hash mode hashcat then either refuses the run ("The device engine has no optimized kernel for this hash-mode. Run this without -O.") or lowers the maximum candidate length and skips longer token candidates without an error. Leave `-O` out of `hcatTuning` for this attack
+
+Non-interactively: `hate_crack tokenmask <hashfile> <hashtype> --mask M [-1 .. -8 TOKENSET] [--ascii N ...] [--increment] [--increment-min N] [--increment-max N]`. `-1` through `-8` take a tokenset name, a file, or an inline charset. `--ascii N` (repeatable) adds `a-z` and `A-Z` to slot `N`, which must hold a tokenset file. Either increment bound implies `--increment`. Exits 1 on bad input or a hashcat without mode 13.
+
+#### Association Attack
+Menu option 28. Runs hashcat's account-aware association attack (`-a 9` with no wordlist). hashcat splits each hash's account name into words (`j.smith` gives `smith`, `jsmith` and `j.smith`) and tries candidates built from them against that one hash only, so a list of 20,000 accounts is 20,000 small attacks rather than one large one.
+
+* Needs a hashcat built from master after 2026-09-12 (the `phases` setting); the menu and the `association` subcommand refuse, with a message, when `hashcat --help` lacks the hash-file-only `-a 9` usage line
+* Salted modes only, because hashcat pairs a candidate with one hash through its salt. NetNTLMv1/v2 (5500, 5600) and the Kerberos modes (7500, 13100, 18200, 19600, 19700, 19800, 19900, 32100, 32200, 35300, 35400, 38500, 38600, 39000-39400) carry the username inside the hash, where hashcat does not look, so hate_crack writes `<hash file>.assoc` with `user:` in front of each line, attacks it, and deletes it. Lines with no username (an empty NetNTLMv1 user, the user-less Kerberos forms) are left out and counted. WPA (22000) supplies its own hints (network name and MACs) and runs on the hash file as is. NTLM (1000) and other unsalted modes are refused
+* Phases: `words` (the account's words as they stand), `rules` (the words through `rules/rockyou-30000.rule`, first 1000 rules, or a rule file and count you choose), and `pcfg` (a grammar around the words; it never ends, so stop it with ctrl-C). The default is `words,rules`
+* hashcat turns the potfile off for `-a 9`, so cracks go only to `<hash file>.out`, and the hashcat brain is never added to this attack (hashcat refuses it)
+* No attack-coverage tracking: the candidates come from the hash file, not from a wordlist or mask
+
+Non-interactively: `hate_crack association <hashfile> <hashtype> [--phases words,rules,pcfg] [--rule FILE] [--rule-max N]`. `--rule` takes a name in the rules directory or a path, and with `--rule-max` needs the rules phase. Exits 1 on an unsupported mode, a hashcat without the account-aware form, or bad input.
+
+#### Table Attack
+Menu option 29. Runs hashcat's table attack (`-a 5`) over one wordlist: each character or token of each word is replaced from one or more tables, choosing independently at every position, so `example` reaches `3x@mpl3` and not only the all-or-nothing substitutions a rule makes. Several tables merge into one set (leetspeak plus case in one run).
+
+* Needs a hashcat build with attack mode 5 (master after 2026-09-10); the menu and the `table` subcommand refuse, with a message, when `hashcat --help` does not list it
+* Lists the tables found, including `layouts/<lang>` and `layouts/<lang>-reverse`, and accepts numbers, names or a path to your own table. Tables are searched for in the same places as token mask tokensets, under `tables/` instead of `tokensets/`: `<hcatPath>/tables`, beside the hashcat binary, `share/hashcat/tables` and `share/doc/hashcat/tables` under its install prefix, `$XDG_DATA_HOME/hashcat/tables`, then `/usr/local` and `/usr`
+* A layout table converts a whole word typed on the wrong keyboard layout, so the menu offers `identity=0` (default yes) when one is picked; without it a word of n mapped letters gives 2^n mixtures
+* `cap=N` keeps the first N replacements of each source, which matters most on slow hashes; `single=1` makes each candidate carry one substitution. `template=1` and `maxperm=N` are on the command line only. See hashcat's `docs/hashcat-table.md`
+* Coverage: a run is recorded against the wordlist under the tables' contents and the settings, so the same wordlist, tables and settings are skipped next time, while another cap, another table, or an edited table is new ground
+* hate_crack never adds `-O` to this attack
+
+Non-interactively: `hate_crack table <hashfile> <hashtype> --wordlist W --table T [--table T ...] [--cap N] [--single] [--no-identity] [--template] [--maxperm N]`. Exits 1 on an unknown table, `--single` with `--no-identity`, or a hashcat without mode 5.
+
 #### PRINCE-LING Attack
 Uses pcfg_cracker's `prince_ling.py` to derive an optimized PRINCE base wordlist from a trained grammar, then hands it to the existing PRINCE attack. PRINCE-LING picks base words the grammar says are actually productive, so the PRINCE combination space is far less wasteful than pointing PRINCE at a generic wordlist.
 
@@ -1601,6 +1785,7 @@ Each password is split into its letters-only lowercased core (the baseword) plus
 * Rules are sorted by how many passwords each one rebuilds, so a truncated file keeps the most productive rules. Coverage is extremely long-tailed: on a 98.2M-password sample, 50% coverage needed 4,120 rules while 95% needed 16,119,661 and 100% needed 21,029,696 — the last few percent typically costs orders of magnitude more rules than the first half, which is why the smallest tier is listed first and is usually the right choice
 * Output is written beside the hash file in `<hash file>.spoonman/`, alongside the other ephemeral wordlists: `basewords.txt`, `rules.full.rule`, the capped rule files, and `coverage.txt` with per-milestone rule counts. Derivation is skipped on later runs of the same hash file unless the corpus has been modified since, and the directory is removed on exit by the temp-file cleanup
 * Derivation is bounded in memory. Both counters would otherwise grow for the whole read with nothing written until the end, so a corpus large enough to exhaust RAM lost the entire pass to an OOM kill and produced no output; a measured run against a 31 GB corpus reached 14.1 GB resident at 11% of the file and was still accelerating. Each counter is now capped at 20 million distinct keys (about 1.6 GB apiece), and the lowest-frequency keys are discarded once it is exceeded. If that happens, the run says so on the console and in `coverage.txt`, the output reconstructs the retained keys rather than 100% of the corpus, and the coverage percentages are relative to those. Corpora below the cap are unaffected
+* Spoonman never writes `AN"STR"` or `NnXY`, so its rule files run on any hashcat 7.x or later
 * Passwords that cannot be expressed as a rule are written verbatim as their own baseword with a `:` no-op, so coverage stays complete. This covers two hashcat limits: rule positions cannot address past index 35, and hashcat rejects any rule with more than 31 functions — silently, when valid rules share the file
 * A password carrying a literal CR or LF (which arrives hex-wrapped, as `$HEX[...0a]`) cannot go in a baseword at all, because a wordlist line has no escape syntax for one. The break is lifted out into an insert op instead, spelled `\x0a`/`\x0d` in the rule, which hashcat decodes to the byte. When the break sits past addressable index 35 the rule reverses the word first, inserts from the other end, and reverses back. One frame has to hold every break in the password, so what is still skipped is a password with one break outside the first 36 characters *and* another outside the last 36, or one needing more inserts than the 31-function cap leaves room for. Those are counted as `unwritable basewords` in `coverage.txt` and reported, never dropped silently
 * The derivation self-checks every password by reconstructing it in-process, and reports any failures rather than reporting success
@@ -1620,7 +1805,7 @@ The menu first asks how to rank rules — choices 1-3 below, plus a fourth, unre
 * Prompts for how many top rules to keep and how many top basewords. Both default to all — a blank answer keeps every winning rule the logs contain, and zero means the same thing. Enter a number to cap either. The keyspace is the product of the two and is printed before hashcat starts
 * Output is written beside the hash file in `<hash file>.rosetta/` as `basewords.txt` and `rules.rule`, alongside the other ephemeral wordlists, and the directory is removed on exit by the temp-file cleanup
 * Reading stops at 1,000,000 debug lines, since the analyzer needs the whole batch in memory at once. Truncation is reported on the console rather than assumed harmless — logs from a long run routinely exceed this, in which case the newest log is the one worth selecting
-* **LLM Mask Attack** (4) - a different mode entirely, and the only one that needs no debug logs. Prompts for a natural-language description of the passwords you expect (length, character patterns, symbols, etc.), sends it to the locally configured Ollama model, writes the returned masks to `<hash file>.hcmask`, and runs a `-a 3` hashcat mask attack against them
+* **LLM Mask Attack** (4) - a different mode entirely, and the only one that needs no debug logs. Prompts for a natural-language description of the passwords you expect (length, character patterns, symbols, etc.), sends it to the locally configured Ollama model, writes the returned masks to `<hash file>.hcmask`, and runs a `-a 3` hashcat mask attack against them. On a hashcat that applies rules in mask attacks, it also asks for one optional rule file to apply to every candidate. These runs write no rule-debug log.
 
 #### Corporate Masks Brute Force
 Statistical masks (8-14 characters) derived from analysis of 3.2M NTLM hashes cracked on real engagements. Powered by [Corporate_Masks](https://github.com/golem445/Corporate_Masks), these masks encode realistic password patterns from successful penetration tests.
@@ -1631,6 +1816,7 @@ Statistical masks (8-14 characters) derived from analysis of 3.2M NTLM hashes cr
 * Gracefully handles missing mask files (skips them) and absent submodule (prints warning and returns)
 * Supports optimized kernels (`-O` flag) for faster cracking
 * Ctrl-C during one length aborts remaining lengths
+* On a hashcat that applies rules in mask attacks (master after 2026-09-20), asks for one optional rule file (`--rule FILE` non-interactively), applied to every candidate of every mask. Coverage is still per mask line, keyed by the rule file's content as well (a rule file with no rule lines, or one that cannot be read, still runs but records no coverage), and these runs write no debug log
 
 #### Wordlist Tools (option 80)
 A submenu of wordlist preprocessing utilities using hashcat-utils binaries. All tools read from and write to files on disk. All file and directory path prompts support tab completion.

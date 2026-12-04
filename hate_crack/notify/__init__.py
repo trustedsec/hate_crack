@@ -249,8 +249,13 @@ def notify_job_done(
     attack_name: str,
     cracked_count: int,
     hash_file: str | None = None,
+    *,
+    outlook: str | None = None,
 ) -> None:
     """Fire a single "attack complete" notification.
+
+    ``outlook`` is hashcat's own projection for the attack (next-hour total
+    and ceiling, from its --status-json ticks), appended when known.
 
     No-op when suppressed, disabled, or the user declined at the prompt.
     """
@@ -266,6 +271,8 @@ def notify_job_done(
         )
     else:
         message = f"Attack '{attack_name}' finished.\nCracked so far: {cracked_count}"
+    if outlook:
+        message = f"{message}\n{outlook}"
     _send_pushover(settings.pushover_token, settings.pushover_user, title, message)
 
 

@@ -516,7 +516,7 @@ class TestRunHcatCmd:
                 b"Brain server 127.0.0.1:6863 is not reachable: Connection refused\n"
             )
 
-            def raise_interrupt():
+            def raise_interrupt(*args, **kwargs):
                 raise KeyboardInterrupt()
 
             proc.wait.side_effect = raise_interrupt

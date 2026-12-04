@@ -258,3 +258,50 @@ def test_main_debug_flag_before_subcommand(monkeypatch, tmp_path):
     )
     assert code == 0
     assert len(calls) == 1
+
+
+def test_build_rule_chains_concat_token(tmp_path, monkeypatch):
+    from hate_crack import rule_concat
+
+    ctx = _ctx_with_rules(tmp_path, "best64.rule", "d3ad0ne.rule")
+    ctx.hcatBin = "hashcat"
+    monkeypatch.setattr(rule_concat, "supports_rules_concat", lambda b: True)
+    a = os.path.join(ctx.rulesDirectory, "best64.rule")
+    b = os.path.join(ctx.rulesDirectory, "d3ad0ne.rule")
+    assert ni.build_rule_chains(ctx, ["best64.rule&d3ad0ne.rule"]) == [
+        f"-r {a} -r {b} --rules-concat"
+    ]
+
+
+def test_build_rule_chains_concat_falls_back_to_separate_runs(
+    tmp_path, monkeypatch, capsys
+):
+    from hate_crack import rule_concat
+
+    ctx = _ctx_with_rules(tmp_path, "best64.rule", "d3ad0ne.rule")
+    ctx.hcatBin = "hashcat"
+    monkeypatch.setattr(rule_concat, "supports_rules_concat", lambda b: False)
+    a = os.path.join(ctx.rulesDirectory, "best64.rule")
+    b = os.path.join(ctx.rulesDirectory, "d3ad0ne.rule")
+    assert ni.build_rule_chains(ctx, ["best64.rule&d3ad0ne.rule"]) == [
+        f"-r {a}",
+        f"-r {b}",
+    ]
+    assert "--rules-concat" in capsys.readouterr().out
+
+
+def test_build_rule_chains_rejects_mixed_plus_and_amp(tmp_path):
+    ctx = _ctx_with_rules(tmp_path, "best64.rule", "d3ad0ne.rule")
+    ctx.hcatBin = "hashcat"
+    with pytest.raises(ValueError, match="both"):
+        ni.build_rule_chains(ctx, ["best64.rule+d3ad0ne.rule&best64.rule"])
+
+
+def test_build_rule_chains_concat_missing_file_raises(tmp_path, monkeypatch):
+    from hate_crack import rule_concat
+
+    ctx = _ctx_with_rules(tmp_path, "best64.rule")
+    ctx.hcatBin = "hashcat"
+    monkeypatch.setattr(rule_concat, "supports_rules_concat", lambda b: True)
+    with pytest.raises(FileNotFoundError, match="nope.rule"):
+        ni.build_rule_chains(ctx, ["best64.rule&nope.rule"])

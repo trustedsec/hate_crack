@@ -17,10 +17,15 @@ def _reset(monkeypatch):
 class _FakeProc:
     def __init__(self):
         self.killed = False
+        self.terminated = False
         self.returncode = None
 
     def poll(self):
         return self.returncode
+
+    def terminate(self):
+        self.terminated = True
+        self.returncode = -15
 
     def kill(self):
         self.killed = True
@@ -28,6 +33,10 @@ class _FakeProc:
 
     def wait(self, timeout=None):
         return self.returncode
+
+    @property
+    def stopped(self):
+        return self.killed or self.terminated
 
 
 def test_no_spawn_when_something_already_answers_an_explicit_loopback_host(monkeypatch):
@@ -85,7 +94,7 @@ def test_spawns_when_the_port_is_closed(monkeypatch):
     assert server is not None and server.spawned is True
     assert server.password, "an empty configured password must be generated"
     brain.shutdown()
-    assert proc.killed is True
+    assert proc.stopped is True
 
 
 def test_never_spawns_for_a_remote_host(monkeypatch):
@@ -198,7 +207,7 @@ def test_stale_spawned_server_is_killed_not_merely_forgotten(monkeypatch):
     )
 
     assert server is None
-    assert proc.killed is True
+    assert proc.stopped is True
     assert brain._SERVER is None
     assert brain._PROC is None
 
@@ -333,7 +342,7 @@ def test_spawn_waits_for_the_port_before_reporting_success(monkeypatch, tmp_path
 
     assert result is proc
     assert calls["n"] == 3
-    assert proc.killed is False
+    assert proc.stopped is False
 
 
 def test_spawn_gives_up_if_the_port_never_opens(monkeypatch, tmp_path):
@@ -346,7 +355,7 @@ def test_spawn_gives_up_if_the_port_never_opens(monkeypatch, tmp_path):
     result = brain._spawn_server("hashcat", 6863, "pw", 300)
 
     assert result is None
-    assert proc.killed is True
+    assert proc.stopped is True
 
 
 def test_keyboard_interrupt_during_spawn_kills_the_child_and_yields_no_brain(
@@ -369,7 +378,7 @@ def test_keyboard_interrupt_during_spawn_kills_the_child_and_yields_no_brain(
     result = brain._spawn_server("hashcat", 6863, "pw", 300)
 
     assert result is None
-    assert proc.killed is True
+    assert proc.stopped is True
 
 
 def _capture_spawn(monkeypatch, tmp_path):

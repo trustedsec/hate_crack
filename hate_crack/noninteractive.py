@@ -15,6 +15,7 @@ interactive prompt still live, waiting on a stdin nobody is attached to.
 
 import os
 from typing import Any, Callable, NamedTuple
+from hate_crack import association, mask_rules, rule_concat, table_attack, tokenmask
 from hate_crack.pipal_hints import pipal_hint_words
 from hate_crack.ui import get_ui
 
@@ -37,26 +38,52 @@ def build_rule_chains(ctx: Any, rule_tokens: list[str] | None) -> list[str]:
     """Convert CLI ``--rules`` tokens into hashcat ``-r`` chain strings.
 
     Each token becomes one attack pass. A token may chain multiple rule files
-    with ``+`` (mirroring the interactive rule selector). Filenames resolve
-    against ``ctx.rulesDirectory``. Returns ``[""]`` when no rules are given
-    (equivalent to the interactive "run without rules" choice).
+    with ``+`` (mirroring the interactive rule selector), or join them into
+    one list with ``&`` (``--rules-concat``: rule counts add rather than
+    multiply). Filenames resolve against ``ctx.rulesDirectory``. Returns
+    ``[""]`` when no rules are given (equivalent to the interactive "run
+    without rules" choice). On a hashcat without ``--rules-concat`` an ``&``
+    token becomes one pass per file, which tries the same candidates.
 
     Raises ``FileNotFoundError`` (with the offending filename as its argument)
-    if any named rule file is missing.
+    if any named rule file is missing, and ``ValueError`` for a token that
+    names no file or mixes ``+`` and ``&``.
     """
     if not rule_tokens:
         return [""]
-    chains = []
+
+    def _path(name: str) -> str:
+        path = os.path.join(ctx.rulesDirectory, name)
+        if not os.path.isfile(path):
+            raise FileNotFoundError(name)
+        return path
+
+    chains: list[str] = []
+    warned = False
     for token in rule_tokens:
+        if "&" in token:
+            if "+" in token:
+                raise ValueError(
+                    f"Rule token {token!r} uses both + and &; use one per token"
+                )
+            paths = [_path(n.strip()) for n in token.split("&") if n.strip()]
+            if not paths:
+                raise ValueError(f"Rule token {token!r} resolved to no rule files")
+            supported = rule_concat.supports_rules_concat(ctx.hcatBin)
+            if not supported and len(paths) > 1 and not warned:
+                get_ui().warn(
+                    "[!] This hashcat has no --rules-concat; running the "
+                    "&-joined rule files one after another instead."
+                )
+                warned = True
+            chains.extend(rule_concat.chains_for(paths, supported))
+            continue
         chain = ""
         for name in token.split("+"):
             name = name.strip()
             if not name:
                 continue
-            path = os.path.join(ctx.rulesDirectory, name)
-            if not os.path.isfile(path):
-                raise FileNotFoundError(name)
-            chain = f"{chain} -r {path}".strip()
+            chain = f"{chain} -r {_path(name)}".strip()
         if not chain:
             raise ValueError(f"Rule token {token!r} resolved to no rule files")
         chains.append(chain)
@@ -164,6 +191,21 @@ def _target(ctx: Any) -> tuple[Any, Any]:
     return ctx.hcatHashType, ctx.hcatHashFile
 
 
+def _mask_rule_file(ctx: Any, raw: str | None) -> str | None:
+    """Resolve ``--rule`` for a mask attack, or refuse it on an old hashcat."""
+    if not raw:
+        return None
+    if not mask_rules.supports_mask_rules(ctx.hcatBin):
+        raise _BadInput(
+            "this hashcat build cannot apply rules outside -a 0; --rule needs a "
+            "hashcat built from master after 2026-09-20"
+        )
+    in_rules_dir = os.path.join(ctx.rulesDirectory, raw)
+    if os.path.isfile(in_rules_dir):
+        return in_rules_dir
+    return _existing_file(ctx, raw, "rule file")
+
+
 # ---------------------------------------------------------------------------
 # Runners -- the original four
 # ---------------------------------------------------------------------------
@@ -185,7 +227,10 @@ def _run_dict(ctx: Any, args: Any) -> int:
 
 
 def _run_brute(ctx: Any, args: Any) -> int:
-    ctx.hcatBruteForce(*_target(ctx), args.min_len, args.max_len)
+    # force_long is passed only when set, so the plain call keeps its shape.
+    kwargs = {"force_long": True} if getattr(args, "force_long", False) else {}
+    if ctx.hcatBruteForce(*_target(ctx), args.min_len, args.max_len, **kwargs) is False:
+        return 1
     return 0
 
 
@@ -208,6 +253,8 @@ def _run_fingerprint(ctx: Any, args: Any) -> int:
         raise _BadInput("--max-expander-len must be between 7 and 36")
     if args.keyspace_limit is not None and args.keyspace_limit < 0:
         raise _BadInput("--keyspace-limit must be zero (no limit) or greater")
+    if args.max_runtime is not None and args.max_runtime < 0:
+        raise _BadInput("--max-runtime must be zero (no limit) or greater")
 
     if args.no_dictionary_wordlist:
         # "" means skip, which is distinct from None ("fall back to config").
@@ -225,6 +272,7 @@ def _run_fingerprint(ctx: Any, args: Any) -> int:
         run_hybrid_on_expanded=args.run_hybrid_on_expanded,
         dictionary_wordlist=dictionary_wordlist,
         keyspace_limit=args.keyspace_limit,
+        runtime_limit=args.max_runtime,
     )
     return 0
 
@@ -239,6 +287,21 @@ def _run_bare(func_name: str) -> Callable[[Any, Any], int]:
     return _run
 
 
+def _run_prince(func_name: str) -> Callable[[Any, Any], int]:
+    """Runner for the PRINCE attacks: exit 1 when the attack was refused.
+
+    hcatPrince returns False when the base list is missing or a pinned native
+    engine is unsupported; a scripted caller must not read that as success.
+    """
+
+    def _run(ctx: Any, args: Any) -> int:
+        if getattr(ctx, func_name)(*_target(ctx)) is False:
+            return 1
+        return 0
+
+    return _run
+
+
 def _run_smartmask(ctx: Any, args: Any) -> int:
     if args.keyspace_limit is not None and args.keyspace_limit < 0:
         get_ui().error("Error: --keyspace-limit must be zero (no limit) or greater")
@@ -247,40 +310,37 @@ def _run_smartmask(ctx: Any, args: Any) -> int:
     return 0
 
 
+@_validated
 def _run_corporate(ctx: Any, args: Any) -> int:
     # Passed only when set, so hcatCorporateMasks applies its own documented
     # defaults (and its own clamping to the 8-14 corporate range) rather than
     # this module duplicating those constants.
-    kwargs = {}
+    kwargs: dict[str, Any] = {}
     if args.min_len is not None:
         kwargs["minLen"] = args.min_len
     if args.max_len is not None:
         kwargs["maxLen"] = args.max_len
+    rule_file = _mask_rule_file(ctx, args.rule_file)
+    if rule_file:
+        kwargs["rule_file"] = rule_file
     ctx.hcatCorporateMasks(*_target(ctx), **kwargs)
     return 0
 
 
-def _wordlist_runner(func_name: str, minimum: int) -> Callable[[Any, Any], int]:
-    """Runner for an attack whose wordlists default to a configured list.
-
-    ``None`` is the sentinel both hcatCombination and hcatHybrid use for "fall
-    back to config", so an unset --wordlist must pass None rather than [].
-    """
-
-    @_validated
-    def _run(ctx: Any, args: Any) -> int:
-        if not args.wordlists:
-            wordlists = None
-        else:
-            if len(args.wordlists) < minimum:
-                raise _BadInput(
-                    f"--wordlist needs at least {minimum} entries for this attack"
-                )
-            wordlists = [_existing_file(ctx, w, "wordlist") for w in args.wordlists]
-        getattr(ctx, func_name)(*_target(ctx), wordlists=wordlists)
-        return 0
-
-    return _run
+@_validated
+def _run_hybrid(ctx: Any, args: Any) -> int:
+    """``wordlists=None`` is hcatHybrid's "use the configured list"."""
+    wordlists = (
+        [_existing_file(ctx, w, "wordlist") for w in args.wordlists]
+        if args.wordlists
+        else None
+    )
+    kwargs: dict[str, Any] = {"wordlists": wordlists}
+    rule_file = _mask_rule_file(ctx, args.rule_file)
+    if rule_file:
+        kwargs["rule_file"] = rule_file
+    ctx.hcatHybrid(*_target(ctx), **kwargs)
+    return 0
 
 
 @_validated
@@ -390,6 +450,139 @@ def _run_adhocmask(ctx: Any, args: Any) -> int:
 
 
 @_validated
+def _run_tokenmask(ctx: Any, args: Any) -> int:
+    if not tokenmask.supports_tokenmask(ctx.hcatBin):
+        raise _BadInput(
+            "this hashcat build has no attack mode 13 (Token Mask); it needs a "
+            "hashcat built from master after 2026-11-26"
+        )
+    mask = args.mask
+    if os.path.isfile(mask):
+        raise _BadInput("-a 13 takes one literal mask; mask files are not supported")
+    slots = tokenmask.custom_charset_slots(mask)
+    if not slots:
+        raise _BadInput(
+            "this mask uses no ?1-?8 slot, so it is an ordinary byte mask; "
+            "use adhocmask"
+        )
+    tokensets = tokenmask.list_tokensets(
+        tokenmask.tokenset_search_dirs(ctx.hcatBin, getattr(ctx, "hcatPath", ""))
+    )
+    charsets: dict[int, str] = {}
+    for slot in slots:
+        raw = getattr(args, f"charset{slot}", None)
+        if raw is None:
+            raise _BadInput(f"?{slot} is used by the mask but -{slot} was not given")
+        try:
+            charsets[slot] = tokenmask.resolve_charset(raw, tokensets)
+        except ValueError:
+            raise _BadInput(f"-{slot} must not be blank") from None
+        if tokenmask.looks_like_missing_tokenset(raw, charsets[slot]):
+            get_ui().warn(
+                f"[!] No tokenset named '{charsets[slot]}' was found; using it "
+                "as an inline charset of its literal bytes."
+            )
+    for slot in args.ascii or []:
+        value = charsets.get(slot)
+        if value is None or not os.path.isfile(value):
+            raise _BadInput(f"--ascii {slot} needs -{slot} to be a tokenset file")
+        try:
+            charsets = tokenmask.widen_with_ascii(charsets, slot, value, slots)
+        except ValueError as exc:
+            raise _BadInput(f"--ascii {slot}: {exc}") from exc
+    inc_min = _increment_bound(args.increment_min, "--increment-min")
+    inc_max = _increment_bound(args.increment_max, "--increment-max")
+    increment = bool(args.increment or inc_min or inc_max)
+    if inc_min and inc_max and int(inc_min) > int(inc_max):
+        raise _BadInput("--increment-min must not exceed --increment-max")
+    launched = ctx.hcatTokenMask(
+        *_target(ctx),
+        mask,
+        charsets,
+        increment=increment,
+        increment_min=inc_min or "",
+        increment_max=inc_max or "",
+    )
+    return 1 if launched is False else 0
+
+
+@_validated
+def _run_association(ctx: Any, args: Any) -> int:
+    if not association.supports_association(ctx.hcatBin):
+        raise _BadInput(
+            "this hashcat build has no account-aware association attack (-a 9 "
+            "without a wordlist); it needs a hashcat built from master after "
+            "2026-09-12"
+        )
+    hash_type = str(ctx.hcatHashType)
+    if association.association_kind(hash_type) is None:
+        raise _BadInput(association.refusal_reason(hash_type))
+    phases = tuple(p.strip() for p in args.phases.split(",") if p.strip())
+    rule_file = None
+    if args.rule_file:
+        in_rules_dir = os.path.join(ctx.rulesDirectory, args.rule_file)
+        rule_file = (
+            in_rules_dir
+            if os.path.isfile(in_rules_dir)
+            else _existing_file(ctx, args.rule_file, "rule file")
+        )
+    rule_max = (
+        _positive_int(args.rule_max, "--rule-max")
+        if args.rule_max is not None
+        else None
+    )
+    try:
+        association.build_settings(phases, rule_file, rule_max)
+    except ValueError as exc:
+        raise _BadInput(str(exc)) from None
+    launched = ctx.hcatAssociation(
+        *_target(ctx), phases=phases, rule_file=rule_file, rule_max=rule_max
+    )
+    return 1 if launched is False else 0
+
+
+@_validated
+def _run_table(ctx: Any, args: Any) -> int:
+    if not table_attack.supports_table(ctx.hcatBin):
+        raise _BadInput(
+            "this hashcat build has no attack mode 5 (Table); it needs a "
+            "hashcat built from master after 2026-09-10"
+        )
+    wordlist = _existing_file(ctx, args.wordlist, "wordlist")
+    known = table_attack.list_tables(
+        table_attack.table_search_dirs(ctx.hcatBin, getattr(ctx, "hcatPath", ""))
+    )
+    tables = []
+    for raw in args.tables:
+        path = table_attack.resolve_table(raw, known)
+        if path is None:
+            raise _BadInput(f"no table named or found at {raw!r}")
+        tables.append(path)
+    identity = not args.no_identity
+    try:
+        table_attack.build_settings(
+            cap=args.cap,
+            single=args.single,
+            identity=identity,
+            template=args.template,
+            maxperm=args.maxperm,
+        )
+    except ValueError as exc:
+        raise _BadInput(str(exc)) from None
+    launched = ctx.hcatTable(
+        *_target(ctx),
+        wordlist,
+        tables,
+        cap=args.cap,
+        single=args.single,
+        identity=identity,
+        template=args.template,
+        maxperm=args.maxperm,
+    )
+    return 1 if launched is False else 0
+
+
+@_validated
 def _run_ngram(ctx: Any, args: Any) -> int:
     corpus = _existing_file(ctx, args.corpus, "corpus")
     ctx.hcatNgramX(
@@ -495,7 +688,9 @@ def _add_rules(p) -> None:
         dest="rule_files",
         metavar="RULE",
         help="Rule filename(s) from the rules directory. Chain with '+' "
-        "(e.g. best64.rule+d3ad0ne.rule). Omit to run without rules.",
+        "(e.g. best64.rule+d3ad0ne.rule, counts multiply) or join into one "
+        "list with '&' (e.g. 'best64.rule&d3ad0ne.rule', quote it for the "
+        "shell; counts add; needs hashcat --rules-concat). Omit to run without rules.",
     )
 
 
@@ -540,6 +735,21 @@ def _add_wordlists(p, subject: str) -> None:
     )
 
 
+def _add_mask_rule(p) -> None:
+    p.add_argument(
+        "--rule",
+        default=None,
+        dest="rule_file",
+        help="One rule file applied to every candidate (a name in the rules "
+        "directory or a path). Needs a hashcat that applies rules outside -a 0.",
+    )
+
+
+def _hybrid_args(p) -> None:
+    _add_wordlists(p, "hybrid attack")
+    _add_mask_rule(p)
+
+
 def _quick_args(p) -> None:
     p.add_argument("--wordlist", required=True, help="Path to wordlist file")
     _add_rules(p)
@@ -551,6 +761,15 @@ def _brute_args(p) -> None:
     )
     p.add_argument(
         "--max", type=int, default=7, dest="max_len", help="Maximum length (default 7)"
+    )
+    p.add_argument(
+        "--force-long",
+        action="store_true",
+        dest="force_long",
+        help=(
+            "Allow --max 10 or more. ?a at length 10 is past 2^64 candidates; "
+            "hashcat now accepts it, so it is refused without this flag."
+        ),
     )
 
 
@@ -596,6 +815,16 @@ def _fingerprint_args(p) -> None:
         "than falling back to the configured wordlist.",
     )
     _add_keyspace_limit(p, "combination step")
+    p.add_argument(
+        "--max-runtime",
+        type=int,
+        default=None,
+        dest="max_runtime",
+        help="Skip a combination step hashcat estimates will take longer than "
+        "this many seconds (0 for no limit; omit to use "
+        "hcatFingerprintMaxRuntime). Needs a hashcat with --progress-only "
+        "estimates; otherwise only --keyspace-limit applies.",
+    )
 
 
 def _smartmask_args(p) -> None:
@@ -617,6 +846,7 @@ def _corporate_args(p) -> None:
         dest="max_len",
         help="Maximum mask length (clamped to the corporate 8-14 range)",
     )
+    _add_mask_rule(p)
 
 
 def _bandrel_args(p) -> None:
@@ -647,6 +877,113 @@ def _adhocmask_args(p) -> None:
         dest="increment",
         help="Increment the mask length. Implied by either bound below; pass "
         "it alone to increment over the full keyspace of the mask.",
+    )
+    p.add_argument(
+        "--increment-min",
+        default="",
+        dest="increment_min",
+        help="Enable mask increment starting at this length",
+    )
+    p.add_argument(
+        "--increment-max",
+        default="",
+        dest="increment_max",
+        help="Enable mask increment stopping at this length",
+    )
+
+
+def _association_args(p) -> None:
+    p.add_argument(
+        "--phases",
+        default="words,rules",
+        help="Comma-separated phases: words, rules, pcfg (pcfg never ends). "
+        "Default: words,rules",
+    )
+    p.add_argument(
+        "--rule",
+        default=None,
+        dest="rule_file",
+        help="Rule file for the rules phase: a name in the rules directory or a "
+        "path. Default: hashcat's rules/rockyou-30000.rule",
+    )
+    p.add_argument(
+        "--rule-max",
+        type=int,
+        default=None,
+        dest="rule_max",
+        help="How many rules of the rule file to use (hashcat default 1000)",
+    )
+
+
+def _table_args(p) -> None:
+    p.add_argument(
+        "--wordlist", required=True, help="Wordlist whose words are rewritten"
+    )
+    p.add_argument(
+        "--table",
+        action="append",
+        required=True,
+        dest="tables",
+        metavar="TABLE",
+        help="A table name (toggle, leetspeak-common, layouts/ru, ...) or a "
+        "table file; repeatable, merged by hashcat",
+    )
+    p.add_argument(
+        "--cap", type=int, default=None, help="Keep at most N replacements per source"
+    )
+    p.add_argument(
+        "--single",
+        action="store_true",
+        help="One substitution per candidate (single=1)",
+    )
+    p.add_argument(
+        "--no-identity",
+        action="store_true",
+        dest="no_identity",
+        help="Convert every matching token (identity=0), for layout tables",
+    )
+    p.add_argument(
+        "--template",
+        action="store_true",
+        help="Never try a word unchanged; drop words no table entry matches (template=1)",
+    )
+    p.add_argument(
+        "--maxperm",
+        type=int,
+        default=None,
+        help="Host budget for one word's cross product (hashcat default 1048576, "
+        "0 = no limit)",
+    )
+
+
+def _tokenmask_args(p) -> None:
+    p.add_argument(
+        "--mask",
+        required=True,
+        help="A token mask, e.g. ?1?1?d. Mask files are not supported.",
+    )
+    for n in range(1, 9):
+        p.add_argument(
+            f"-{n}",
+            default=None,
+            dest=f"charset{n}",
+            help=f"Charset for ?{n}: a tokenset name (e.g. cyrillic), a file "
+            "of tokens, or an inline charset",
+        )
+    p.add_argument(
+        "--ascii",
+        action="append",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Widen slot N (a tokenset file) with a-z and A-Z; repeatable",
+    )
+    p.add_argument(
+        "--increment",
+        action="store_true",
+        dest="increment",
+        help="Increment the mask length in token positions. Implied by "
+        "either bound below.",
     )
     p.add_argument(
         "--increment-min",
@@ -952,8 +1289,8 @@ ATTACK_SPECS: tuple[AttackSpec, ...] = (
     AttackSpec(
         "hybrid",
         "Hybrid attack (wordlist + mask, hashcat modes 6 and 7)",
-        lambda p: _add_wordlists(p, "hybrid attack"),
-        _wordlist_runner("hcatHybrid", minimum=1),
+        _hybrid_args,
+        _run_hybrid,
     ),
     AttackSpec(
         "pathwell",
@@ -961,12 +1298,12 @@ ATTACK_SPECS: tuple[AttackSpec, ...] = (
         None,
         _run_bare("hcatPathwellBruteForce"),
     ),
-    AttackSpec("prince", "PRINCE attack", None, _run_bare("hcatPrince")),
+    AttackSpec("prince", "PRINCE attack", None, _run_prince("hcatPrince")),
     AttackSpec("pcfg", "PCFG attack", _add_pcfg_arguments, _run_pcfg),
     AttackSpec(
         "pcfghints", "PCFG hints attack", _add_pcfghints_arguments, _run_pcfghints
     ),
-    AttackSpec("princeling", "PRINCE-LING attack", None, _run_bare("hcatPrinceLing")),
+    AttackSpec("princeling", "PRINCE-LING attack", None, _run_prince("hcatPrinceLing")),
     AttackSpec(
         "smartmask",
         "Smart mask attack (masks derived from cracked plaintext patterns)",
@@ -993,6 +1330,24 @@ ATTACK_SPECS: tuple[AttackSpec, ...] = (
         _run_permute,
     ),
     AttackSpec("adhocmask", "Ad-hoc mask attack", _adhocmask_args, _run_adhocmask),
+    AttackSpec(
+        "tokenmask",
+        "Token mask attack (hashcat -a 13)",
+        _tokenmask_args,
+        _run_tokenmask,
+    ),
+    AttackSpec(
+        "association",
+        "Association attack (hashcat -a 9, candidates from each hash's account name)",
+        _association_args,
+        _run_association,
+    ),
+    AttackSpec(
+        "table",
+        "Table attack (hashcat -a 5: leetspeak, case, keyboard-layout tables)",
+        _table_args,
+        _run_table,
+    ),
     AttackSpec(
         "ngram",
         "N-gram attack (candidates generated from a corpus)",

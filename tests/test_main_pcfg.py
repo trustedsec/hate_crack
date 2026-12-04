@@ -657,6 +657,72 @@ class TestHcatPCFGNative:
         cmd = run.call_args.args[0]
         assert cmd[-2:] == ["default-passwords", "weights=1"]
 
+    def _run_with_limit(self, main_module, tmp_path, configured, **kwargs):
+        with patch.object(main_module, "pcfgNativeLimit", configured):
+            return self._run(main_module, tmp_path, **kwargs)
+
+    def test_no_limit_by_default(self, main_module, tmp_path):
+        run, _ = self._run_with_limit(main_module, tmp_path, 0)
+        assert "-l" not in run.call_args.args[0]
+
+    def test_configured_limit_appends_dash_l(self, main_module, tmp_path):
+        run, _ = self._run_with_limit(main_module, tmp_path, 5000)
+        cmd = run.call_args.args[0]
+        assert cmd[cmd.index("-l") + 1] == "5000"
+        # an option, not mixed into the key=value settings at the end
+        assert cmd.index("-l") < cmd.index("default-passwords")
+
+    def test_explicit_limit_overrides_config(self, main_module, tmp_path):
+        run, _ = self._run_with_limit(main_module, tmp_path, 5000, limit=10)
+        cmd = run.call_args.args[0]
+        assert cmd[cmd.index("-l") + 1] == "10"
+
+    def test_explicit_zero_disables_a_configured_limit(self, main_module, tmp_path):
+        run, _ = self._run_with_limit(main_module, tmp_path, 5000, limit=0)
+        assert "-l" not in run.call_args.args[0]
+
+    def test_negative_limit_is_refused(self, main_module, tmp_path):
+        hash_file = str(tmp_path / "hashes.txt")
+        Path(hash_file).write_text("dummy")
+        with (
+            patch("hate_crack.main._run_hcat_cmd") as run,
+            patch("hate_crack.main.get_ui") as get_ui,
+            patch("hate_crack.main.pcfg_native.supports_pcfg", return_value=True),
+        ):
+            result = main_module.hcatPCFGNative("0", hash_file, limit=-1)
+        assert result is False
+        run.assert_not_called()
+        msg = get_ui.return_value.error.call_args.args[0]
+        assert "pcfgNativeLimit" in msg
+        assert "-1" in msg
+
+    def test_configured_limit_is_announced(self, main_module, tmp_path):
+        with patch("hate_crack.main.get_ui") as get_ui:
+            self._run_with_limit(main_module, tmp_path, 5000)
+        msgs = [c.args[0] for c in get_ui.return_value.say.call_args_list]
+        assert any("5000" in m and "pcfgNativeLimit" in m for m in msgs)
+
+    def test_no_limit_is_not_announced(self, main_module, tmp_path):
+        with patch("hate_crack.main.get_ui") as get_ui:
+            self._run_with_limit(main_module, tmp_path, 0)
+        get_ui.return_value.say.assert_not_called()
+
+    def test_hints_inherit_the_configured_limit(self, main_module, tmp_path):
+        hash_file = str(tmp_path / "hashes.txt")
+        Path(hash_file).write_text("dummy")
+        with (
+            patch("hate_crack.main._run_hcat_cmd") as run,
+            patch.object(main_module, "hcatBin", "hashcat"),
+            patch.object(main_module, "hcatTuning", ""),
+            patch.object(main_module, "hcatPotfilePath", ""),
+            patch.object(main_module, "pcfgNativeLimit", 777),
+            patch("hate_crack.main.pcfg_native.supports_pcfg", return_value=True),
+            patch("hate_crack.main.pcfg_native.list_rulesets", return_value=["hints"]),
+        ):
+            main_module.hcatPCFGHints("0", hash_file, hintwords=["acme"])
+        cmd = run.call_args.args[0]
+        assert cmd[cmd.index("-l") + 1] == "777"
+
 
 class TestHcatPCFGHints:
     def test_delegates_with_hints_ruleset(self, main_module):
@@ -759,3 +825,15 @@ class TestPcfgEngine:
             assert "pcfg_guesser.py" in msg
         else:
             get_ui.return_value.say.assert_not_called()
+
+
+def test_pcfg_native_limit_config_key():
+    from hate_crack.config_schema import CONFIG_SCHEMA
+
+    row = next(e for e in CONFIG_SCHEMA if e.legacy == "pcfgNativeLimit")
+    assert (row.env, row.type, row.default, row.home) == (
+        "PCFG_NATIVE_LIMIT",
+        "int",
+        0,
+        "json",
+    )

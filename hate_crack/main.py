@@ -11,6 +11,7 @@ import os
 import json
 import shutil
 import logging
+import math
 import binascii
 import glob
 import random
@@ -19,6 +20,7 @@ import readline
 import signal
 import subprocess
 import shlex
+import threading
 import time
 import argparse
 import contextlib
@@ -60,7 +62,7 @@ from hate_crack.api import (  # noqa: E402
     _fetch_all_weakpass_wordlists,
 )
 from hate_crack.cli import (  # noqa: E402
-    configure_completion,
+    path_completion,
     preserve_tty,
     prompt_int,
     resolve_path,
@@ -71,7 +73,19 @@ from hate_crack.menu_registry import menu_items, menu_options  # noqa: E402
 from hate_crack import config_loader as _config_loader  # noqa: E402
 from hate_crack import config_schema as _config_schema  # noqa: E402
 from hate_crack import pcfg_native  # noqa: E402
+from hate_crack import prince_native  # noqa: E402
+from hate_crack import tokenmask  # noqa: E402
+from hate_crack import table_attack  # noqa: E402
+from hate_crack import mask_rules  # noqa: E402
+from hate_crack import rule_concat  # noqa: E402
+from hate_crack import mask_hybrid  # noqa: E402
+from hate_crack import association  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
+from hate_crack import session_log as _session_log  # noqa: E402
+from hate_crack import eta_probe  # noqa: E402
+from hate_crack import process_control as _process_control  # noqa: E402
+from hate_crack import status_watch as _status_watch  # noqa: E402
+from hate_crack import terminal_proxy as _terminal_proxy  # noqa: E402
 from hate_crack import config_writer as _config_writer  # noqa: E402
 from hate_crack import llm  # noqa: E402
 from hate_crack import noninteractive as _noninteractive  # noqa: E402
@@ -79,7 +93,9 @@ from hate_crack.progress import spinner  # noqa: E402
 from hate_crack import corpus_stats as _corpus_stats  # noqa: E402
 from hate_crack import plaintext as _plaintext  # noqa: E402
 from hate_crack import rulegen as _rulegen  # noqa: E402
+from hate_crack import rule_probe as _rule_probe  # noqa: E402
 from hate_crack import attack_coverage as _coverage  # noqa: E402
+from hate_crack import coverage_staleness as _coverage_staleness  # noqa: E402
 from hate_crack import brain as _brain  # noqa: E402
 from hate_crack import ui as _ui  # noqa: E402
 from hate_crack.menu import interactive_menu  # noqa: E402
@@ -335,6 +351,87 @@ def disable_optimized_kernel():
     hcatTuning = _strip_optimized_flags(hcatTuning)
 
 
+def _tuning_option_groups(tokens: list[str]) -> list[list[str]]:
+    """Split ``hcatTuning`` tokens so each ``--long`` option travels with its value.
+
+    ``--opt value`` becomes one group when the next token does not start with
+    ``-``; ``--opt=value``, bare flags and short options (with or without a
+    value) are single-token groups and keep their order.
+    """
+    groups: list[list[str]] = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if (
+            token.startswith("--")
+            and "=" not in token
+            and index + 1 < len(tokens)
+            and not tokens[index + 1].startswith("-")
+        ):
+            groups.append([token, tokens[index + 1]])
+            index += 2
+        else:
+            groups.append([token])
+            index += 1
+    return groups
+
+
+def _drop_unsupported_tuning_flags(tuning: str, hcat_bin: str) -> str:
+    """``tuning`` without the ``--long`` options this hashcat refuses.
+
+    One refused option makes hashcat exit 254 before trying a candidate, so a
+    flag hashcat removed (``--spin-damp``, gone since 056ccc42) would fail
+    every attack. Asks hashcat once about the whole string; only when that
+    fails does it ask about each ``--long`` group. Short options are never
+    dropped. If hashcat cannot be run at all, nothing changes.
+    """
+    try:
+        tokens = shlex.split(tuning or "")
+    except ValueError as exc:
+        get_ui().warn(
+            f"[!] hcatTuning cannot be parsed ({exc}); leaving it unchanged. "
+            "Fix hcatTuning in config.json."
+        )
+        return tuning
+    if not any(token.startswith("--") for token in tokens):
+        return tuning
+    runnable, _ = _hashcat_paths.probe_options(hcat_bin, ())
+    if not runnable:
+        return tuning
+    accepted, whole_reason = _hashcat_paths.probe_options(hcat_bin, tokens)
+    if accepted:
+        return tuning
+
+    kept: list[str] = []
+    dropped = False
+    for group in _tuning_option_groups(tokens):
+        if group[0].startswith("--"):
+            ok, reason = _hashcat_paths.probe_options(hcat_bin, group)
+            if not ok:
+                dropped = True
+                get_ui().warn(
+                    f"[!] hcatTuning: this hashcat refuses {' '.join(group)} "
+                    f"({reason.rstrip('.')}). Dropping it for this run; remove it from "
+                    "hcatTuning in config.json."
+                )
+                continue
+        kept.extend(group)
+    if not dropped:
+        get_ui().warn(
+            "[!] hcatTuning: this hashcat refuses the value "
+            f"({whole_reason.rstrip('.')}), but no --long option is at fault. "
+            "Attacks will fail until you fix hcatTuning in config.json."
+        )
+        return tuning
+    return " ".join(shlex.quote(token) for token in kept)
+
+
+def check_tuning_flags():
+    """Drop ``--long`` options in ``hcatTuning`` that this hashcat refuses."""
+    global hcatTuning
+    hcatTuning = _drop_unsupported_tuning_flags(hcatTuning, hcatBin)
+
+
 class FlagOverrides(NamedTuple):
     """The per-run effective value of every schema-backed preference flag."""
 
@@ -475,6 +572,32 @@ def _insert_optimized_flag(cmd):
     """Insert -O into *cmd* if not already present (from hcatTuning or elsewhere)."""
     if "-O" not in cmd and "--optimized-kernel-enable" not in cmd:
         cmd.append("-O")
+
+
+def _bypass_eta_args(cmd):
+    """``["--bypass-eta=N"]`` for a command that queues masks, or ``[]``.
+
+    Empty when ``bypass_eta_seconds`` is 0, when *cmd* already carries a
+    ``--bypass-eta`` (an operator's own value in hcatTuning wins), or when the
+    build has no such flag -- the last case warns once per run, since the
+    operator asked for something this hashcat cannot do. Coverage needs no
+    help here: _run_hcat_cmd already refuses to record a run whose session
+    log shows a bypassed queue item.
+    """
+    global _bypass_eta_warned
+    if bypass_eta_seconds <= 0:
+        return []
+    if any(arg == "--bypass-eta" or arg.startswith("--bypass-eta=") for arg in cmd):
+        return []
+    if not _hashcat_paths.help_mentions(hcatBin, r"--bypass-eta\b"):
+        if not _bypass_eta_warned:
+            get_ui().warn(
+                f"[!] bypass_eta_seconds is set, but {hcatBin} has no "
+                "--bypass-eta; mask queues run without it."
+            )
+            _bypass_eta_warned = True
+        return []
+    return [f"--bypass-eta={bypass_eta_seconds}"]
 
 
 _DOUBLE_INTERRUPT_WINDOW = 2.0
@@ -1110,7 +1233,9 @@ pcfgRuleset = config_parser.get("pcfgRuleset", "Default")
 pcfgMaxCandidates = int(config_parser.get("pcfgMaxCandidates", 50000000))
 pcfgMode = config_parser.get("pcfgMode", "true_prob_order")
 pcfgEngine = config_parser.get("pcfgEngine", "auto")
+princeEngine = config_parser.get("princeEngine", "auto")
 pcfgNativeRuleset = config_parser.get("pcfgNativeRuleset", "default-passwords")
+pcfgNativeLimit = int(config_parser.get("pcfgNativeLimit", 0))
 pcfgSkipBrute = config_parser.get("pcfgSkipBrute", False)
 pcfgAllLower = config_parser.get("pcfgAllLower", False)
 pcfgPrinceLingMaxCandidates = int(
@@ -1118,6 +1243,11 @@ pcfgPrinceLingMaxCandidates = int(
 )
 hcatSmartMaskMinClusterSize = int(config_parser.get("hcatSmartMaskMinClusterSize", 3))
 hcatHybridMaxRuntime = int(config_parser.get("hcatHybridMaxRuntime", 3600))
+bypass_eta_seconds = int(config_parser.get("bypass_eta_seconds", 0))
+hcatFingerprintMaxRuntime = int(config_parser.get("hcatFingerprintMaxRuntime", 0))
+_fingerprint_runtime_warned = False
+plateau_stop = config_parser.get("plateau_stop", "off")
+_bypass_eta_warned = False
 
 try:
     _cfg_optimized = config_parser["optimizedKernelAttacks"]
@@ -1650,7 +1780,8 @@ def _coverage_spec_label(spec) -> str:
     which file it is about.
     """
     if spec.rule_files:
-        return " + ".join(os.path.basename(path) for path in spec.rule_files)
+        joiner = " & " if spec.rules_concat else " + "
+        return joiner.join(os.path.basename(path) for path in spec.rule_files)
     if spec.mask_files:
         return " + ".join(os.path.basename(path) for path in spec.mask_files)
     if spec.masks:
@@ -1741,14 +1872,25 @@ def _apply_coverage(cmd, spec, attack_name: str, decision_cache: dict | None = N
     if not plan.has_overlap:
         return cmd, plan, []
 
+    label = _coverage_spec_label(spec)
+
+    if not plan.skip and not plan.filtered_entries:
+        # Overlap exists but this run shape cannot be split (a concat or
+        # chained rule run, a multi-source mask run). Asking "skip them?"
+        # would promise something that cannot be honoured, so say so and run.
+        get_ui().say(
+            f"[*] Coverage ({label}): {plan.covered_count} of "
+            f"{plan.total_count} {_plural(plan.kind or 'entry', plan.total_count)} "
+            "already run, but this run cannot be split, so all of it runs."
+        )
+        return cmd, plan, []
+
     if decision_cache is not None and "apply_filtering" in decision_cache:
         apply_filtering = decision_cache["apply_filtering"]
     else:
         apply_filtering = _prompt_coverage_filter(plan, attack_name, spec)
         if decision_cache is not None:
             decision_cache["apply_filtering"] = apply_filtering
-
-    label = _coverage_spec_label(spec)
 
     if not apply_filtering:
         get_ui().say(f"[*] Running everything in {label}, as requested.")
@@ -1849,11 +1991,23 @@ def _coverage_forget(hash_file: str) -> str:
     )
 
 
+def _coverage_reset(hash_file: str) -> str:
+    target = _coverage.target_id(hash_file)
+    if target is None:
+        return f"[!] Cannot read {hash_file}."
+    dropped = _coverage_store(hash_file).reset_coverage(target, reason="manual reset")
+    return (
+        f"Dropped {dropped} covered entr{'y' if dropped == 1 else 'ies'} for "
+        f"{os.path.basename(hash_file)}. Every rule, mask and wordlist will run "
+        "again; the log of generator runs is kept."
+    )
+
+
 def _run_coverage_command(args) -> int:
-    """`hate_crack coverage status|history|forget --hashfile X`."""
+    """`hate_crack coverage status|history|forget|reset --hashfile X`."""
     command = getattr(args, "coverage_command", None)
     if not command:
-        get_ui().error("Error: coverage needs one of: status, history, forget")
+        get_ui().error("Error: coverage needs one of: status, history, forget, reset")
         return 2
 
     hash_file = resolve_path(args.hashfile)
@@ -1878,12 +2032,35 @@ def _run_coverage_command(args) -> int:
                 return 0
         get_ui().say(_coverage_forget(hash_file))
         return 0
+    if command == "reset":
+        if not args.yes:
+            get_ui().say(_coverage_report(hash_file))
+            answer = (
+                get_ui()
+                .ask("\n[?] Drop the covered entries and re-run everything? [y/N]: ")
+                .strip()
+            )
+            if answer.lower() not in ("y", "yes"):
+                get_ui().say("Left unchanged.")
+                return 0
+        get_ui().say(_coverage_reset(hash_file))
+        return 0
 
     get_ui().error(f"Error: unknown coverage command: {command}")
     return 2
 
 
-_BRAIN_REFUSED_ATTACK_MODES = frozenset({6, 7})
+# 6 and 7: refused by hashcat 7.1.2 ("Invalid attack mode (-a) value specified
+# in brain-client mode."). 9: refused by hashcat 8 ("--brain-client cannot be
+# used with attack mode 9.", exit 254).
+_BRAIN_REFUSED_ATTACK_MODES = frozenset({6, 7, 9})
+
+# Attack modes whose keyspace hashcat cannot compute up front (PRINCE, -a 10).
+# hashcat cannot reserve brain positions for them: with
+# --brain-client-features 2 it exits 254, "The keyspace is unknown and can
+# pass 2^64 positions, which a brain cannot reserve. Use
+# --brain-client-features 1." (verified on v8.0.0-255). Features 1 and 3 run.
+_BRAIN_UNKNOWN_KEYSPACE_ATTACK_MODES = frozenset({10})
 
 
 class _NoAttackModeOperand:
@@ -1901,6 +2078,58 @@ class _NoAttackModeOperand:
 
 
 _NO_ATTACK_MODE = _NoAttackModeOperand()
+
+
+def _cmd_hash_mode(cmd) -> str:
+    """The ``-m`` / ``--hash-type`` operand as written, or ``""`` when absent."""
+    args = [str(arg) for arg in cmd]
+    for index, arg in enumerate(args):
+        if arg in ("-m", "--hash-type"):
+            return args[index + 1] if index + 1 < len(args) else ""
+        if arg.startswith("--hash-type="):
+            return arg.split("=", 1)[1]
+    return ""
+
+
+def _reset_stale_coverage(hash_file: str, hash_mode: str) -> None:
+    """Drop coverage an older hashcat recorded for a mode it has since fixed.
+
+    Only modes in ``coverage_staleness.PARSER_FIXES`` are checked, so every
+    other run costs nothing here. See that module for the policy.
+    """
+    fix = _coverage_staleness.PARSER_FIXES.get(hash_mode)
+    if fix is None:
+        return
+    target = _coverage.target_id(hash_file)
+    if target is None:
+        return
+    store = _coverage_store(hash_file)
+    stale = _coverage_staleness.stale_versions(
+        store.coverage_builds(target),
+        hash_mode,
+        _hashcat_paths.hashcat_version(hcatBin),
+    )
+    if not stale:
+        return
+    known = sorted(version for version in stale if version)
+    if known and "" in stale:
+        phrase = (
+            f"was recorded by hashcat {', '.join(known)} and by a hashcat "
+            "build hate_crack did not record"
+        )
+    elif known:
+        phrase = f"was recorded by hashcat {', '.join(known)}"
+    else:
+        phrase = "was recorded before hate_crack tracked the hashcat build"
+    dropped = store.reset_coverage(
+        target,
+        reason=f"mode {hash_mode}: hashcat {fix.commit} ({fix.summary}); {phrase}",
+    )
+    get_ui().warn(
+        f"[!] Coverage for {os.path.basename(hash_file)} {phrase}, before {fix.commit} fixed mode {hash_mode} "
+        f"({fix.summary}). Dropped {dropped} covered "
+        f"entr{'y' if dropped == 1 else 'ies'} so they run again."
+    )
 
 
 def _cmd_attack_mode(cmd) -> int | _NoAttackModeOperand | None:
@@ -1964,7 +2193,8 @@ def _maybe_add_brain(cmd, hash_file, stdin):
     Hybrid attack modes (``-a 6``/``-a 7``; verified on hashcat v7.1.2 --
     "Invalid attack mode (-a) value specified in brain-client mode.", exit
     255) -- adding the flags there would not degrade the run, it would fail
-    it.
+    it. The same holds for association (``-a 9``), which hashcat also refuses
+    with ``--brain-client``.
     """
     global _brain_notice_ok_printed, _brain_notice_fail_printed
 
@@ -2003,6 +2233,19 @@ def _maybe_add_brain(cmd, hash_file, stdin):
         fast = True
     else:
         return cmd
+
+    if attack_mode in _BRAIN_UNKNOWN_KEYSPACE_ATTACK_MODES and features in (
+        2,
+        2.0,
+        "2",
+    ):
+        # Features 1 is what hashcat suggests, but it means host generation
+        # (-S) and a server entry per candidate: fine on a slow hash, where
+        # the hash is the bottleneck, but a slowdown and unbounded server RAM
+        # on a fast one, so a fast hash runs PRINCE without brain instead.
+        if fast:
+            return cmd
+        features = 1
 
     session = _brain.session_id(hash_file)
     if session is None:
@@ -2169,7 +2412,10 @@ def _run_hcat_cmd(
 
     global _hcat_launch_count, _coverage_skip_count
 
+    hash_mode = _cmd_hash_mode(cmd)
+
     if coverage is not None and _coverage_enabled:
+        _reset_stale_coverage(coverage.hash_file, hash_mode)
         applied = _apply_coverage(cmd, coverage, attack_name, coverage_decision)
         if applied is None:
             _coverage_skip_count += 1
@@ -2177,6 +2423,20 @@ def _run_hcat_cmd(
         cmd, plan, temp_paths = applied
 
     cmd = _maybe_add_brain(cmd, hash_file, stdin)
+
+    # hashcat exits 1 for a queue whose last item was bypassed (b1b1f3ea), so
+    # the exit code alone cannot prove the keyspace was enumerated. Snapshot
+    # the session log now; only lines appended during this run count. The one
+    # snapshot spans any debug-mode/brain fallback re-run inside
+    # _run_hcat_cmd_uncovered, and two hate_crack instances running the same
+    # attack on one hash file share a session log; in both cases a bypass seen
+    # in the log demotes the run, which under-records (the safe direction).
+    log_offsets: dict[str, int] = {}
+    session = _session_log.session_name(cmd)
+    if session and _coverage_enabled:
+        log_offsets = _session_log.snapshot(
+            _session_log.candidate_log_paths(session, hcatBin)
+        )
 
     _hcat_launch_count += 1
     try:
@@ -2194,6 +2454,13 @@ def _run_hcat_cmd(
             with contextlib.suppress(OSError):
                 os.unlink(path)
 
+    if completed and log_offsets and _session_log.bypassed_since(log_offsets):
+        get_ui().warn(
+            f"[!] hashcat bypassed part of {attack_name or 'this attack'}; "
+            "not recording it as covered."
+        )
+        completed = False
+
     if plan is not None and completed:
         _coverage_store(coverage.hash_file).record(
             target=plan.target,
@@ -2202,6 +2469,8 @@ def _run_hcat_cmd(
             attack=attack_name,
             wordlist_ids=plan.wordlist_ids,
             rows=plan.record_rows,
+            hashcat_version=_hashcat_paths.hashcat_version(hcatBin),
+            hash_mode=hash_mode,
         )
     elif completed and _coverage_enabled and attack_name and hash_file:
         # Attacks that carry no spec are never filtered, but the issue asks for
@@ -2210,7 +2479,106 @@ def _run_hcat_cmd(
         # no fixed keyspace to diff. One row, no keys.
         target = _coverage.target_id(hash_file)
         if target:
-            _coverage_store(hash_file).log_run(target, attack=attack_name)
+            _coverage_store(hash_file).log_run(
+                target,
+                attack=attack_name,
+                hashcat_version=_hashcat_paths.hashcat_version(hcatBin),
+                hash_mode=hash_mode,
+            )
+
+
+# Commands that print something other than an attack's status, or never run
+# one, are never watched.
+_UNWATCHED_FLAGS = frozenset(
+    {"--stdout", "--show", "--left", "--keyspace", "--progress-only"}
+)
+
+
+def _status_watch_for(cmd, hash_file):
+    """Return (cmd, watcher): cmd with status-JSON flags when watching.
+
+    Watching is opt-in (plateau_stop), probe-gated (--status-json) and only
+    for an attack against a hash file. Idempotent: a cmd that already has
+    the flags (an operator's hcatTuning, or a fallback re-run) keeps them.
+    """
+    if plateau_stop not in ("notify", "stop") or not hash_file:
+        return cmd, None
+    if any(arg in _UNWATCHED_FLAGS for arg in cmd):
+        return cmd, None
+    if not _status_watch.supports_status_json(hcatBin):
+        return cmd, None
+    cmd = list(cmd)
+    if "--status" not in cmd:
+        cmd.append("--status")
+    if "--status-json" not in cmd:
+        cmd.append("--status-json")
+    if not any(arg.startswith("--status-timer") for arg in cmd):
+        cmd.append(f"--status-timer={_status_watch.STATUS_TIMER_SECONDS}")
+    return cmd, _status_watch.PlateauWatcher()
+
+
+def _on_plateau(proc, watcher, attack_name, keys):
+    """React once to an attack reaching its projected recovery ceiling.
+
+    *keys* is True when hashcat's keypress menu works (the pty proxy), so
+    the hint can name ``q``; otherwise only ctrl-C stops it.
+    """
+    tick = watcher.last
+    label = attack_name or "this attack"
+    reached = f"{tick.recovered}/{tick.total}" if tick else str(watcher.ceiling)
+    get_ui().warn(
+        f"[!] {label}: {reached} recovered, the most hashcat projects this "
+        "attack will ever find."
+    )
+    if plateau_stop == "stop":
+        get_ui().warn(
+            '[!] Stopping it (plateau_stop is "stop"); it will not be recorded '
+            "as covered."
+        )
+        # Never on this (the reader) thread: stop_process waits for hashcat to
+        # exit, and hashcat's shutdown output needs the reader draining its
+        # pty meanwhile, or it blocks and is SIGKILLed without a restore point.
+        threading.Thread(
+            target=_process_control.stop_process, args=(proc,), daemon=True
+        ).start()
+    else:
+        key = "q" if keys else "ctrl-C"
+        get_ui().warn(
+            f"[!] Press {key} to stop it and move on; it will not be recorded "
+            "as covered."
+        )
+
+
+def _start_status_reader(stream, proc, watcher, attack_name, keys):
+    """Pump hashcat's output *stream* on a daemon thread.
+
+    hashcat's own bytes go to sys.stdout unchanged (that is where they went
+    before); each status tick becomes one get_ui() line.
+    """
+
+    def on_text(text):
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+    def on_tick(tick):
+        get_ui().say(_status_watch.format_tick(tick))
+        if watcher.feed(tick):
+            _on_plateau(proc, watcher, attack_name, keys)
+
+    def run():
+        try:
+            _status_watch.pump(stream, on_text, on_tick)
+        except Exception:
+            # Keep hashcat writable even if rendering failed: stop parsing,
+            # keep draining to EOF.
+            with contextlib.suppress(Exception):
+                read = getattr(stream, "read1", stream.read)
+                while read(4096):
+                    pass
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    return thread
 
 
 def _run_hcat_cmd_uncovered(
@@ -2259,6 +2627,7 @@ def _run_hcat_cmd_uncovered(
     global hcatProcess, _debug_mode_level, _brain_enabled
 
     companions = list(companion_procs) if companion_procs else []
+    cmd, watcher = _status_watch_for(cmd, hash_file)
 
     # Resolve the output file path used for the tailer and cracked-count
     # readback.  Most hashcat calls write to ``{hash_file}.out``; a few
@@ -2286,16 +2655,49 @@ def _run_hcat_cmd_uncovered(
     if stderr_capture is not None:
         popen_kwargs["stderr"] = stderr_capture
 
+    # Watching needs hashcat's stdout. In an interactive terminal (and with
+    # no generator on stdin) hashcat runs on a pty hate_crack owns, so its
+    # keypress menu keeps working; otherwise stdout is simply piped.
+    proxy_fds = None
+    if watcher is not None:
+        if stdin is None and _terminal_proxy.proxy_available():
+            proxy_fds = _terminal_proxy.open_pty()
+            popen_kwargs["stdin"] = proxy_fds[1]
+            popen_kwargs["stdout"] = proxy_fds[1]
+            popen_kwargs.setdefault("stderr", proxy_fds[1])
+        else:
+            popen_kwargs["stdout"] = subprocess.PIPE
+
     def _run_hashcat() -> "tuple[subprocess.Popen[Any], bool]":
         """Spawn and await hashcat; returns (process, was_interrupted)."""
         global hcatProcess
         interrupted = False
+        stopped = False
+        exited = False
+        proc = None
+        reader = forwarder = stream = None
         # hashcat leaves the tty in no-echo/non-canonical mode when killed, so
         # restore it however this block exits.
         with preserve_tty():
-            hcatProcess = subprocess.Popen(cmd, **popen_kwargs)
             try:
-                hcatProcess.wait()
+                # Ignored SIGINT survives exec: ctrl-C then reaches only us,
+                # and we ask hashcat to stop with SIGTERM so it saves its
+                # restore point. See hate_crack.process_control.
+                with _process_control.child_ignores_sigint():
+                    hcatProcess = proc = subprocess.Popen(cmd, **popen_kwargs)
+                if watcher is not None:
+                    if proxy_fds is not None:
+                        os.close(proxy_fds[1])
+                        stream = os.fdopen(proxy_fds[0], "rb", buffering=0)
+                        forwarder = _terminal_proxy.KeyForwarder(proxy_fds[0])
+                        forwarder.start()
+                    else:
+                        stream = proc.stdout
+                    reader = _start_status_reader(
+                        stream, proc, watcher, attack_name, keys=proxy_fds is not None
+                    )
+                proc.wait()
+                exited = True
                 for gen in companions:
                     try:
                         gen.wait()
@@ -2303,16 +2705,44 @@ def _run_hcat_cmd_uncovered(
                         pass
             except KeyboardInterrupt:
                 interrupted = True
-                get_ui().say("Killing PID {0}...".format(str(hcatProcess.pid)))
-                hcatProcess.kill()
+                if proc is not None:
+                    get_ui().say(
+                        "Stopping PID {0} so hashcat can save its restore point "
+                        "(ctrl-C again to kill it now)...".format(str(proc.pid))
+                    )
+                    _process_control.stop_process(proc)
+                stopped = True
                 for gen in companions:
                     try:
                         gen.kill()
                     except Exception:
                         pass
             finally:
+                # hashcat ignores SIGINT, so a ctrl-C that escapes the handler
+                # above (e.g. a second one while it prints) would otherwise
+                # leave it running with nobody to stop it.
+                if not (stopped or exited) and proc is not None:
+                    _process_control.stop_process(proc)
                 _notify.stop_tailer(tailer)
-        return hcatProcess, interrupted
+                if forwarder is not None:
+                    forwarder.stop()
+                if reader is not None:
+                    reader.join(timeout=5)
+                if proxy_fds is not None:
+                    if stream is not None:
+                        # The stream owns the master; the slave was closed
+                        # right after Popen.
+                        with contextlib.suppress(OSError):
+                            stream.close()
+                    else:
+                        # Popen failed, or an interrupt landed before the
+                        # handoff: close whatever is still open.
+                        for fd in proxy_fds:
+                            with contextlib.suppress(OSError):
+                                os.close(fd)
+        if proc is None:
+            raise RuntimeError("hashcat was not started")
+        return proc, interrupted
 
     finished_process, interrupted = _run_hashcat()
 
@@ -2409,7 +2839,11 @@ def _run_hcat_cmd_uncovered(
         and _notify.get_settings().enabled
     ):
         cracked = lineCount(resolved_out)
-        _notify.notify_job_done(attack_name, cracked, hash_file or resolved_out)
+        outlook = watcher.outlook() if watcher is not None else None
+        extra = {"outlook": outlook} if outlook else {}
+        _notify.notify_job_done(
+            attack_name, cracked, hash_file or resolved_out, **extra
+        )
 
     if interrupted and reraise_interrupt:
         raise KeyboardInterrupt
@@ -2860,15 +3294,20 @@ def check_for_updates():
 
 # File selector with tab autocomplete
 def select_file_with_autocomplete(
-    prompt, default=None, allow_multiple=False, base_dir=None
+    prompt, *, base_dir, default=None, allow_multiple=False, file_filter=None
 ):
     """
     Interactive file selector with tab autocomplete functionality.
 
     Args:
         prompt: The prompt to display to the user
+        base_dir: Completion anchor (required; pass ``None`` for a cwd-rooted
+            prompt such as an output path). Keyword-only and without a default
+            so a picker cannot silently fall back to the current directory.
         default: Optional default value if user presses Enter
         allow_multiple: If True, allows comma-separated file list
+        file_filter: Optional file-suffix filter (e.g. ``".rule"``) passed to
+            the completer; directories are always offered.
 
     Returns:
         A path string, "" if the user entered nothing, or a list of paths when
@@ -2876,40 +3315,11 @@ def select_file_with_autocomplete(
         pass allow_multiple must handle both str and list.
     """
 
-    def path_completer(text, state):
-        """Tab completion function for file paths"""
-        if not text:
-            if base_dir:
-                pattern = os.path.join(base_dir, "*")
-                matches = glob.glob(pattern)
-            else:
-                matches = glob.glob("./*")
-        else:
-            text = os.path.expanduser(text)
-            if text.startswith(("/", "./", "../", "~")):
-                matches = glob.glob(text + "*")
-            elif base_dir:
-                pattern = os.path.join(base_dir, text + "*")
-                matches = glob.glob(pattern)
-            else:
-                matches = glob.glob("./" + text + "*")
-                matches = [m[2:] if m.startswith("./") else m for m in matches]
-
-        matches = [m + "/" if os.path.isdir(m) else m for m in matches]
-
-        try:
-            return matches[state]
-        except IndexError:
-            return None
-
     def display_matches(substitution, matches, longest_match_length):
         get_ui().say()
         for match in matches:
             get_ui().say(f"  {match}")
         readline.redisplay()
-
-    # Configure readline for tab completion
-    configure_completion(path_completer, display_matches_hook=display_matches)
 
     # Build prompt
     full_prompt = f"\n{prompt}"
@@ -2917,12 +3327,12 @@ def select_file_with_autocomplete(
         full_prompt += f" (default: {default})"
     full_prompt += ": "
 
-    try:
+    # path_completion drops the completer on the way out, so a later numeric
+    # or y/n prompt never inherits stale file-path tab completion.
+    with path_completion(
+        base_dir, file_filter=file_filter, display_hook=display_matches
+    ):
         result = get_ui().ask(full_prompt).strip()
-    finally:
-        # Drop the path completer so later plain prompts (numeric menus, y/n)
-        # don't inherit stale file-path tab completion.
-        readline.set_completer(None)
     if not result and base_dir:
         result = base_dir
 
@@ -3274,10 +3684,76 @@ def _run_hashcat_show(hash_type, hash_file, output_path, force_overwrite=False):
     return True
 
 
+# ``?a`` at length 10 is 95**10 (about 6e19) candidates, past 2**64. hashcat
+# used to refuse that with a keyspace overflow; since 1dc64653 (v8.0.0-194) it
+# counts in 128 bits and starts a run that cannot finish.
+LONG_BRUTE_FORCE_LEN = 10
+
+
+def _confirm_long_brute_force(
+    attack_name: str,
+    max_len,
+    force_long: bool = False,
+    force_flag: str | None = "--force-long",
+) -> bool:
+    """May a ``?a`` brute force up to ``max_len`` start?
+
+    Always below ``LONG_BRUTE_FORCE_LEN`` or with ``force_long``. Otherwise ask
+    (default No; a closed stdin counts as No), or, in a non-interactive run,
+    refuse and name ``force_flag`` when the attack has one. A length that is
+    not a number is left for hashcat to reject.
+    """
+    try:
+        length = int(max_len)
+    except (TypeError, ValueError):
+        return True
+    if length < LONG_BRUTE_FORCE_LEN or force_long:
+        return True
+    if length > 1000:
+        # log10 of the size would overflow a float near 309 digits; a length
+        # this large needs no estimate to be refused.
+        size = f"95^{length}"
+    else:
+        exponent = length * math.log10(95)
+        power = int(exponent)
+        mantissa = 10 ** (exponent - power)
+        if round(mantissa, 1) >= 10:
+            mantissa /= 10
+            power += 1
+        size = f"95^{length} (about {mantissa:.1f}e{power})"
+    explanation = (
+        f"[!] {attack_name} up to length {length} tries {size} candidates "
+        "at its longest length, which takes years even on fast hashes."
+    )
+    if non_interactive:
+        hint = (
+            f"pass {force_flag} to run it anyway."
+            if force_flag
+            else "it is refused in a non-interactive run."
+        )
+        get_ui().error(f"{explanation} Refusing; {hint}")
+        return False
+    # The explanation is printed apart from the prompt: readline measures the
+    # whole prompt string, and a long one breaks line editing.
+    get_ui().warn(f"\n{explanation}")
+    try:
+        answer = get_ui().ask("Run it anyway? [y/N]: ").strip().lower()
+    except EOFError:
+        answer = ""
+    if answer in ("y", "yes"):
+        return True
+    get_ui().say(f"[*] {attack_name} cancelled.")
+    return False
+
+
 # Brute Force Attack
-def hcatBruteForce(hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen):
+def hcatBruteForce(
+    hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen, force_long: bool = False
+) -> bool:
     global hcatBruteCount
     global hcatProcess
+    if not _confirm_long_brute_force("Brute Force", hcatMaxLen, force_long):
+        return False
     cmd = [
         hcatBin,
         "-m",
@@ -3297,10 +3773,12 @@ def hcatBruteForce(hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen):
     if _should_use_optimized_kernel("hcatBruteForce"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Brute Force", hash_file=hcatHashFile)
 
     hcatBruteCount = lineCount(hcatHashFile + ".out")
+    return True
 
 
 # Dictionary Attack
@@ -3529,6 +4007,7 @@ def _quick_dictionary_coverage(hash_file, chains, wordlists, loopback):
         wordlists=lists,
         rule_files=rule_files,
         record_only=bool(loopback),
+        rules_concat=rule_concat.CONCAT_FLAG in args,
     )
 
 
@@ -3713,7 +4192,7 @@ def hcatTopMask(hcatHashType, hcatHashFile, hcatTargetTime):
             hcatProcess.wait()
         except KeyboardInterrupt:
             get_ui().say("Killing PID {0}...".format(str(hcatProcess.pid)))
-            hcatProcess.kill()
+            _process_control.stop_process(hcatProcess)
 
     _run_statsgen()
 
@@ -3739,7 +4218,7 @@ def hcatTopMask(hcatHashType, hcatHashFile, hcatTargetTime):
             hcatProcess.wait()
         except KeyboardInterrupt:
             get_ui().say("Killing PID {0}...".format(str(hcatProcess.pid)))
-            hcatProcess.kill()
+            _process_control.stop_process(hcatProcess)
 
     _run_maskgen()
 
@@ -3759,6 +4238,7 @@ def hcatTopMask(hcatHashType, hcatHashFile, hcatTargetTime):
     if _should_use_optimized_kernel("hcatTopMask"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(
         cmd,
@@ -3801,7 +4281,7 @@ def _llm_connection_help() -> str:
 
 
 # Rosetta Mask Attack: natural-language description -> hashcat masks
-def hcatRosettaMask(hcatHashType, hcatHashFile, description):
+def hcatRosettaMask(hcatHashType, hcatHashFile, description, rule_file=None):
     """Turn a plain-English description into hashcat masks and run them.
 
     Asks the configured LLM backend (via ``llm.generate_masks``) for masks
@@ -3891,14 +4371,21 @@ def hcatRosettaMask(hcatHashType, hcatHashFile, description):
         "3",
         hcmask_path,
     ]
+    rule_file, _ = _mask_rule_args(rule_file, "mask attacks")
+    if rule_file:
+        cmd.extend(["-r", rule_file])
     if _should_use_optimized_kernel("hcatRosettaMask"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Rosetta Mask", hash_file=hcatHashFile)
 
 
 _FINGERPRINT_KEYSPACE_LIMIT = 50_000_000_000
+# A probe that cannot answer in two minutes (e.g. hashcat counting a large
+# wordlist for the first time) falls back to running the step.
+_FINGERPRINT_PROBE_TIMEOUT = 120
 
 
 def _fingerprint_expander_chain(max_expander_len):
@@ -3997,11 +4484,12 @@ def _fingerprint_expand_new(expander_len, hcatHashFile, new_plaintexts):
             f.write(fragment + "\n")
 
 
-def _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right):
-    """Run a -a1 combination of left+right (no guardrail check — caller's job).
+def _fingerprint_combine_cmd(hcatHashType, hcatHashFile, left, right):
+    """The exact -a1 command Fingerprint runs for left+right.
 
     Every side gets a cheap -j/-k capitalize rule for free Capitalized
-    coverage of the raw fragments/dictionary words.
+    coverage of the raw fragments/dictionary words. Built separately so the
+    runtime guard can ask hashcat about the very command that would run.
     """
     cmd = [
         hcatBin,
@@ -4025,14 +4513,73 @@ def _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
     _append_potfile_arg(cmd)
+    return cmd
+
+
+def _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right, cmd=None):
+    """Run a -a1 combination of left+right (no guardrail check — caller's job)."""
+    if cmd is None:
+        cmd = _fingerprint_combine_cmd(hcatHashType, hcatHashFile, left, right)
     _run_hcat_cmd(cmd, attack_name="Fingerprint", hash_file=hcatHashFile)
 
 
-def _fingerprint_combine(hcatHashType, hcatHashFile, left, right, *, label, limit):
-    """Run a -a1 combination of left+right, gated by the keyspace guardrail."""
+def _fingerprint_runtime_guard(cmd, label, runtime_limit):
+    """Return True if hashcat's own estimate for *cmd* fits *runtime_limit*.
+
+    Runs after the candidate guard. None, 0 or a negative value means no time
+    budget (a negative one warns once); there is no probe and no cost. A
+    Ctrl-C during the probe skips the step rather than quitting. When the
+    build cannot estimate (no --progress-only/--status-json, or no
+    ``estimated_runtime`` in its answer) the step runs, exactly as it did
+    before this guard existed. Like the candidate guard, it never
+    prompts: Fingerprint runs unattended.
+    """
+    global _fingerprint_runtime_warned
+    if runtime_limit is None or runtime_limit <= 0:
+        if (
+            runtime_limit is not None
+            and runtime_limit < 0
+            and not _fingerprint_runtime_warned
+        ):
+            get_ui().warn(
+                "[!] hcatFingerprintMaxRuntime must be zero (no limit) or "
+                f"greater; got {runtime_limit}. Ignoring it."
+            )
+            _fingerprint_runtime_warned = True
+        return True
+    if not eta_probe.supports_eta(hcatBin):
+        return True
+    try:
+        estimate = eta_probe.estimate_runtime(cmd, timeout=_FINGERPRINT_PROBE_TIMEOUT)
+    except KeyboardInterrupt:
+        get_ui().warn(f"[!] {label}: runtime probe interrupted; skipping this step.")
+        return False
+    if estimate is None:
+        get_ui().say(
+            f"[*] {label}: hashcat gave no runtime estimate; "
+            "using the candidate guard only."
+        )
+        return True
+    if estimate > runtime_limit:
+        get_ui().warn(
+            f"[!] {label}: hashcat estimates {estimate:,.0f}s, over the "
+            f"{runtime_limit:,}s budget. Skipping."
+        )
+        return False
+    get_ui().say(f"[*] {label}: hashcat estimates {estimate:,.0f}s.")
+    return True
+
+
+def _fingerprint_combine(
+    hcatHashType, hcatHashFile, left, right, *, label, limit, runtime_limit=0
+):
+    """Run a -a1 combination of left+right, gated by both guardrails."""
     if not _fingerprint_keyspace_guard(left, right, label, limit):
         return
-    _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right)
+    cmd = _fingerprint_combine_cmd(hcatHashType, hcatHashFile, left, right)
+    if not _fingerprint_runtime_guard(cmd, label, runtime_limit):
+        return
+    _fingerprint_run_combine(hcatHashType, hcatHashFile, left, right, cmd=cmd)
 
 
 # Fingerprint Attack
@@ -4043,6 +4590,7 @@ def hcatFingerprint(
     run_hybrid_on_expanded: bool = False,
     dictionary_wordlist: str | None = None,
     keyspace_limit: int | None = None,
+    runtime_limit: int | None = None,
 ):
     global hcatFingerprintCount
 
@@ -4055,6 +4603,8 @@ def hcatFingerprint(
 
     if keyspace_limit is None:
         keyspace_limit = _FINGERPRINT_KEYSPACE_LIMIT
+    if runtime_limit is None:
+        runtime_limit = hcatFingerprintMaxRuntime
 
     # No explicit choice from the caller falls back to the configured
     # default (if any); an explicit "" (declined at the prompt) does not,
@@ -4109,6 +4659,7 @@ def hcatFingerprint(
                 expanded_path,
                 label=f"Fingerprint self-combination (length {expander_len})",
                 limit=keyspace_limit,
+                runtime_limit=runtime_limit,
             )
             if resolved_dict:
                 # Both orders share the same candidate count (len(a)*len(b)
@@ -4117,11 +4668,18 @@ def hcatFingerprint(
                 dict_label = (
                     f"Fingerprint dictionary-combination (length {expander_len})"
                 )
+                dict_cmd = _fingerprint_combine_cmd(
+                    hcatHashType, hcatHashFile, expanded_path, resolved_dict
+                )
                 if _fingerprint_keyspace_guard(
                     expanded_path, resolved_dict, dict_label, keyspace_limit
-                ):
+                ) and _fingerprint_runtime_guard(dict_cmd, dict_label, runtime_limit):
                     _fingerprint_run_combine(
-                        hcatHashType, hcatHashFile, expanded_path, resolved_dict
+                        hcatHashType,
+                        hcatHashFile,
+                        expanded_path,
+                        resolved_dict,
+                        cmd=dict_cmd,
                     )
                     _fingerprint_run_combine(
                         hcatHashType, hcatHashFile, resolved_dict, expanded_path
@@ -4998,6 +5556,7 @@ def hcatSmartMask(
             if _should_use_optimized_kernel("hcatSmartMask"):
                 _insert_optimized_flag(cmd)
             cmd.extend(shlex.split(hcatTuning))
+            cmd.extend(_bypass_eta_args(cmd))
             _append_potfile_arg(cmd)
             get_ui().say(
                 f"[*] Smart Mask: -a 3 over {len(residual_lines)} pattern(s) "
@@ -5261,7 +5820,7 @@ def _hybrid_passes(wordlists):
                     yield wordlist, mode, slot * length, charset
 
 
-def _hybrid_coverage(hash_file, wordlist, mode, mask, charset=""):
+def _hybrid_coverage(hash_file, wordlist, mode, mask, charset="", rules_key=""):
     """Build the coverage spec for one hcatHybrid pass.
 
     A ``?1`` mask is recorded in hcmask inline form (``?s?d,?1?1``) rather than
@@ -5279,17 +5838,31 @@ def _hybrid_coverage(hash_file, wordlist, mode, mask, charset=""):
     The runtime cap deliberately stays out of the key. A pass that completes
     covered its whole declared keyspace whatever cap it ran under, and one that
     did not complete is never recorded at all.
+
+    ``rules_key`` (from ``attack_coverage.rules_identity``) is appended to the
+    variant when the pass applies a rule file. hashcat applies the rules to
+    the word before joining the mask, so the rule set changes every
+    candidate and must be part of the key; with it fixed, each mask stays an
+    independent unit.
     """
     return _coverage.CoverageSpec(
         hash_file=hash_file,
         wordlists=(wordlist,),
         masks=(f"{charset},{mask}" if charset else mask,),
-        variant=f"hybrid:a{mode}",
+        variant=f"hybrid:a{mode}" + (f"|{rules_key}" if rules_key else ""),
     )
 
 
 def _run_hybrid_pass(
-    hcatHashType, hcatHashFile, wordlist, mode, mask, charset="", runtime=0
+    hcatHashType,
+    hcatHashFile,
+    wordlist,
+    mode,
+    mask,
+    charset="",
+    runtime=0,
+    rule_file=None,
+    rules_key="",
 ):
     """Assemble and run one hybrid pass, appending or prepending *mask*."""
     positional = [wordlist, mask] if mode == "6" else [mask, wordlist]
@@ -5310,21 +5883,30 @@ def _run_hybrid_pass(
         cmd.extend(["-1", charset])
     if runtime:
         cmd.extend(["--runtime", str(runtime)])
+    if rule_file:
+        cmd.extend(["-r", rule_file])
     cmd.extend(positional)
     if _should_use_optimized_kernel("hcatHybrid"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(
         cmd,
         attack_name="Hybrid",
         hash_file=hcatHashFile,
         reraise_interrupt=True,
-        coverage=_hybrid_coverage(hcatHashFile, wordlist, mode, mask, charset),
+        coverage=(
+            None
+            if rule_file and not rules_key
+            else _hybrid_coverage(
+                hcatHashFile, wordlist, mode, mask, charset, rules_key=rules_key
+            )
+        ),
     )
 
 
-def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None):
+def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None, rule_file=None):
     global hcatHybridCount
     global hcatProcess
 
@@ -5398,6 +5980,19 @@ def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None):
         get_ui().warn("[!] No valid wordlists found. Aborting hybrid attack.")
         return
 
+    rules_key = ""
+    if rule_file:
+        if not mask_rules.supports_mask_rules(hcatBin):
+            get_ui().warn(
+                "[!] This hashcat build cannot apply rules in hybrid attacks "
+                "(needs master after 2026-09-20); running without the rule file."
+            )
+            rule_file = None
+        else:
+            # None (unreadable or empty rule file) leaves rules_key empty,
+            # which _run_hybrid_pass reads as "no coverage for this run".
+            rules_key = _coverage.rules_identity((rule_file,)) or ""
+
     # One deadline for the whole attack, not one per pass. hashcat's --runtime
     # bounds a single invocation, so handing every pass the configured value
     # would multiply the cap by the number of passes -- sixteen of them for a
@@ -5435,6 +6030,8 @@ def hcatHybrid(hcatHashType, hcatHashFile, wordlists=None):
                 mask,
                 charset=charset,
                 runtime=runtime,
+                rule_file=rule_file,
+                rules_key=rules_key,
             )
     except KeyboardInterrupt:
         # One ctrl-C abandons the whole attack, not just the current pass.
@@ -5540,6 +6137,7 @@ def hcatBandrel(hcatHashType, hcatHashFile, company_name=None):
         if _should_use_optimized_kernel("hcatBandrel"):
             _insert_optimized_flag(cmd)
         cmd.extend(shlex.split(hcatTuning))
+        cmd.extend(_bypass_eta_args(cmd))
         _append_potfile_arg(cmd)
         _run_hcat_cmd(cmd, attack_name="Bandrel", hash_file=hcatHashFile)
     get_ui().say(
@@ -5577,6 +6175,7 @@ def hcatBandrel(hcatHashType, hcatHashFile, company_name=None):
         if _should_use_optimized_kernel("hcatBandrel"):
             _insert_optimized_flag(cmd)
         cmd.extend(shlex.split(hcatTuning))
+        cmd.extend(_bypass_eta_args(cmd))
         _append_potfile_arg(cmd)
         _run_hcat_cmd(cmd, attack_name="Bandrel", hash_file=hcatHashFile)
 
@@ -6017,6 +6616,10 @@ def _llm_pattern_rules(gen_context):
     file also holds valid ones, so an unscreened bad line becomes missing
     coverage the operator never hears about rather than an error.
 
+    The rule ops newer than hashcat 8.0.0 (``AN"STR"``, ``NnXY``) are offered
+    to the model and accepted from it only when ``rule_probe`` finds that
+    ``hcatBin`` runs them, so a 7.x install keeps exactly the old screen.
+
     Not a standalone operator entry point -- only ``hcatOllamaPatterns`` calls
     this, and it has already printed ``llm.offsite_destination_warning`` once
     for the whole (patterns + rules) request pair, so this function does not
@@ -6025,6 +6628,7 @@ def _llm_pattern_rules(gen_context):
     rules = []
     seen = set()
     discarded = 0
+    extra_ops = _rule_probe.supported_rule_ops(hcatBin)
     for attempt in range(1, MAX_RULE_REQUESTS + 1):
         label = f"Inferring hashcat rules via {_llm_backend_label()} ({ollamaModel})"
         if attempt > 1:
@@ -6040,6 +6644,7 @@ def _llm_pattern_rules(gen_context):
                     no_cloud=ollamaNoCloud,
                     backend=llmBackend,
                     api_key=llmApiKey,
+                    extra_ops=extra_ops,
                 )
         except llm.LLMTimeoutError:
             get_ui().error(
@@ -6057,7 +6662,7 @@ def _llm_pattern_rules(gen_context):
             return (None, 0) if attempt == 1 else (rules, discarded)
 
         for raw in raw_rules:
-            if not _rulegen.validate_rule(raw):
+            if not _rulegen.validate_rule(raw, extra_ops=extra_ops):
                 discarded += 1
             elif raw not in seen:
                 seen.add(raw)
@@ -6213,8 +6818,84 @@ def hcatOllamaPatterns(hcatHashType, hcatHashFile, source_path):
 
 
 # Middle fast Combinator Attack
+def _run_mask_hybrid_combinator(
+    hcatHashType, hcatHashFile, lines, base_list, label, opt_attack, slug
+):
+    """Run a separator combinator as one ``-a 12`` over an ``.hcmask``.
+
+    Each line is ``?w<separator>?q`` (or the right/both form), so the coverage store
+    keys every separator and position separately: a later run with one more
+    separator in config.json runs only that one. ``?q`` reads the same base
+    list as ``?w``, which ``SAME_WORDLIST_VARIANT`` records.
+    """
+    if not lines:
+        get_ui().warn(f"[!] {label}: no usable separators configured.")
+        return
+    hcmask_path = None
+    try:
+        fd, hcmask_path = tempfile.mkstemp(
+            prefix=f"{os.path.basename(hcatHashFile)}.",
+            suffix=f".{slug}.hcmask",
+            dir=os.path.dirname(os.path.abspath(hcatHashFile)),
+        )
+        os.close(fd)
+        mask_hybrid.write_hcmask(lines, hcmask_path)
+    except OSError as exc:
+        if hcmask_path:
+            with contextlib.suppress(OSError):
+                os.unlink(hcmask_path)
+        get_ui().error(f"[!] {label}: could not write the mask file: {exc}")
+        return
+    try:
+        cmd = [
+            hcatBin,
+            "-m",
+            hcatHashType,
+            hcatHashFile,
+            "--session",
+            generate_session_id(hcatHashFile, label),
+            "-o",
+            f"{hcatHashFile}.out",
+            "-a",
+            "12",
+            hcmask_path,
+            base_list,
+            base_list,
+        ]
+        if _should_use_optimized_kernel(opt_attack):
+            _insert_optimized_flag(cmd)
+        cmd.extend(shlex.split(hcatTuning))
+        cmd.extend(_bypass_eta_args(cmd))
+        _append_potfile_arg(cmd)
+        _run_hcat_cmd(
+            cmd,
+            attack_name=label,
+            hash_file=hcatHashFile,
+            coverage=_coverage.CoverageSpec(
+                hash_file=hcatHashFile,
+                wordlists=(base_list,),
+                mask_files=(hcmask_path,),
+                variant=mask_hybrid.SAME_WORDLIST_VARIANT,
+            ),
+        )
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(hcmask_path)
+
+
 def hcatMiddleCombinator(hcatHashType, hcatHashFile):
     global hcatProcess
+    if mask_hybrid.supports_mask_hybrid(hcatBin):
+        _run_mask_hybrid_combinator(
+            hcatHashType,
+            hcatHashFile,
+            mask_hybrid.middle_lines(hcatMiddleCombinatorMasks),
+            hcatMiddleBaseList,
+            "Middle Combinator",
+            "hcatMiddleCombinator",
+            "middle",
+        )
+        return
     masks = hcatMiddleCombinatorMasks
     # Added support for multiple character masks
     new_masks = []
@@ -6263,6 +6944,17 @@ def hcatMiddleCombinator(hcatHashType, hcatHashFile):
 # Middle thorough Combinator Attack
 def hcatThoroughCombinator(hcatHashType, hcatHashFile):
     global hcatProcess
+    if mask_hybrid.supports_mask_hybrid(hcatBin):
+        _run_mask_hybrid_combinator(
+            hcatHashType,
+            hcatHashFile,
+            mask_hybrid.thorough_lines(hcatThoroughCombinatorMasks),
+            hcatThoroughBaseList,
+            "Thorough Combinator",
+            "hcatThoroughCombinator",
+            "thorough",
+        )
+        return
     masks = hcatThoroughCombinatorMasks
     # Added support for multiple character masks
     new_masks = []
@@ -6409,8 +7101,30 @@ def hcatPathwellBruteForce(hcatHashType, hcatHashFile):
     if _should_use_optimized_kernel("hcatPathwellBruteForce"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Pathwell Brute Force", hash_file=hcatHashFile)
+
+
+def _mask_rule_args(rule_file, attack):
+    """Resolve an optional rule file for a mask attack.
+
+    Returns ``(rule_file, rules_key)``. ``rule_file`` is None when none was
+    given or this hashcat cannot apply rules outside ``-a 0`` (which is said
+    once). ``rules_key`` has three values: ``""`` when no rule is in use
+    (callers keep today's coverage key), ``None`` when a rule file was given
+    but cannot be identified (callers pass no coverage spec), and otherwise
+    the coverage-variant fragment.
+    """
+    if not rule_file:
+        return None, ""
+    if not mask_rules.supports_mask_rules(hcatBin):
+        get_ui().warn(
+            f"[!] This hashcat build cannot apply rules in {attack} (needs "
+            "master after 2026-09-20); running without the rule file."
+        )
+        return None, ""
+    return rule_file, _coverage.rules_identity((rule_file,))
 
 
 # Corporate Masks Attack
@@ -6419,6 +7133,7 @@ def hcatCorporateMasks(
     hcatHashFile,
     minLen=CORPORATE_MASK_MIN_LEN,
     maxLen=CORPORATE_MASK_DEFAULT_MAX_LEN,
+    rule_file=None,
 ):
     """Run hashcat with corporate mask files for the given length range.
 
@@ -6432,6 +7147,8 @@ def hcatCorporateMasks(
     maxLen = max(CORPORATE_MASK_MIN_LEN, min(maxLen, CORPORATE_MASK_MAX_LEN))
     if minLen > maxLen:
         minLen, maxLen = maxLen, minLen
+
+    rule_file, rules_key = _mask_rule_args(rule_file, "mask attacks")
 
     # Build list of mask files that exist
     mask_files = []
@@ -6469,18 +7186,26 @@ def hcatCorporateMasks(
                 "3",
                 mask_path,
             ]
+            if rule_file:
+                cmd.extend(["-r", rule_file])
             if _should_use_optimized_kernel("hcatCorporateMasks"):
                 _insert_optimized_flag(cmd)
             cmd.extend(shlex.split(hcatTuning))
+            cmd.extend(_bypass_eta_args(cmd))
             _append_potfile_arg(cmd)
             _run_hcat_cmd(
                 cmd,
                 attack_name=f"Corporate Masks (len {n})",
                 hash_file=hcatHashFile,
                 reraise_interrupt=True,
-                coverage=_coverage.CoverageSpec(
-                    hash_file=hcatHashFile,
-                    mask_files=(mask_path,),
+                coverage=(
+                    None
+                    if rules_key is None
+                    else _coverage.CoverageSpec(
+                        hash_file=hcatHashFile,
+                        mask_files=(mask_path,),
+                        variant=rules_key,
+                    )
                 ),
             )
     except KeyboardInterrupt:
@@ -6523,6 +7248,10 @@ def hcatAdHocMask(
     if _should_use_optimized_kernel("hcatAdHocMask"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    # One literal mask is one queue item: bypassing it would skip the very
+    # attack the operator typed. Only a range or a mask file is a queue.
+    if increment or os.path.isfile(mask):
+        cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(
         cmd,
@@ -6532,6 +7261,239 @@ def hcatAdHocMask(
             hcatHashFile, mask, custom_charsets, increment, increment_min, increment_max
         ),
     )
+
+
+def hcatTokenMask(
+    hcatHashType,
+    hcatHashFile,
+    mask,
+    charsets=None,
+    increment=False,
+    increment_min="",
+    increment_max="",
+):
+    """Run hashcat's Token Mask attack (``-a 13``).
+
+    Each ``?1``-``?8`` mask position draws a whole token: a line of a tokenset
+    file or an inline charset. ``charsets`` maps slot number to that value.
+
+    hate_crack never adds ``-O`` here, but an ``-O`` in ``hcatTuning`` is
+    passed through (the operator owns tuning). Depending on the hash mode
+    hashcat then either refuses the run or lowers the maximum candidate
+    length, and longer token candidates are skipped without an error, so
+    leave ``-O`` out of ``hcatTuning`` for this attack. No coverage tracking: coverage keys are built from byte masks
+    and custom-charset strings, and a token file's contents are not part of
+    that identity, so a recorded run could wrongly filter a later one.
+
+    Returns True when hashcat was launched, False when it was refused (the
+    build has no mode 13, or a charset slot is invalid).
+    """
+    if not tokenmask.supports_tokenmask(hcatBin):
+        get_ui().error(
+            "[!] The configured hashcat build has no attack mode 13 (Token "
+            "Mask). Use a hashcat built from master after 2026-11-26."
+        )
+        return False
+    try:
+        charset_args = tokenmask.build_charset_args(charsets or {})
+    except ValueError as exc:
+        get_ui().error(f"[!] {exc}")
+        return False
+    cmd = [
+        hcatBin,
+        "-m",
+        hcatHashType,
+        hcatHashFile,
+        "--session",
+        generate_session_id(hcatHashFile, "Token Mask"),
+        "-o",
+        f"{hcatHashFile}.out",
+        "-a",
+        "13",
+    ]
+    cmd.extend(charset_args)
+    if increment:
+        cmd.append("--increment")
+        if increment_min:
+            cmd.append(f"--increment-min={increment_min}")
+        if increment_max:
+            cmd.append(f"--increment-max={increment_max}")
+    cmd.append(mask)
+    cmd.extend(shlex.split(hcatTuning))
+    _append_potfile_arg(cmd)
+    _run_hcat_cmd(cmd, attack_name="Token Mask", hash_file=hcatHashFile)
+    return True
+
+
+def hcatTable(
+    hcatHashType,
+    hcatHashFile,
+    wordlist,
+    tables,
+    cap=None,
+    single=False,
+    identity=True,
+    template=False,
+    maxperm=None,
+):
+    """Run hashcat's table attack (``-a 5``) over one wordlist.
+
+    Each token of each word is replaced from the tables, choosing
+    independently at every position. Settings follow the tables as
+    ``key=value``. hate_crack adds no ``-O`` here.
+
+    Coverage keys the wordlist under a variant made of each table's content
+    hash and the settings, so the same wordlist, tables and settings are a
+    repeat; an unreadable table means no coverage for the run.
+
+    Returns True when hashcat was launched, False when the run was refused.
+    """
+    if not table_attack.supports_table(hcatBin):
+        get_ui().error(
+            "[!] The configured hashcat build has no attack mode 5 (Table). "
+            "Use a hashcat built from master after 2026-09-10."
+        )
+        return False
+    if not tables:
+        get_ui().error("[!] The table attack needs at least one table.")
+        return False
+    try:
+        settings = table_attack.build_settings(
+            cap=cap,
+            single=single,
+            identity=identity,
+            template=template,
+            maxperm=maxperm,
+        )
+    except ValueError as exc:
+        get_ui().error(f"[!] {exc}")
+        return False
+    cmd = [
+        hcatBin,
+        "-m",
+        hcatHashType,
+        hcatHashFile,
+        "--session",
+        generate_session_id(hcatHashFile, "Table"),
+        "-o",
+        f"{hcatHashFile}.out",
+        "-a",
+        "5",
+        wordlist,
+        *tables,
+        *settings,
+    ]
+    cmd.extend(shlex.split(hcatTuning))
+    _append_potfile_arg(cmd)
+    variant = table_attack.coverage_variant(list(tables), settings)
+    _run_hcat_cmd(
+        cmd,
+        attack_name="Table",
+        hash_file=hcatHashFile,
+        coverage=(
+            None
+            if variant is None
+            else _coverage.CoverageSpec(
+                hash_file=hcatHashFile, wordlists=(wordlist,), variant=variant
+            )
+        ),
+    )
+    return True
+
+
+def hcatAssociation(
+    hcatHashType,
+    hcatHashFile,
+    phases=association.DEFAULT_PHASES,
+    rule_file=None,
+    rule_max=None,
+):
+    """Run hashcat's account-aware association attack (``-a 9``).
+
+    Each hash is attacked only with candidates hashcat builds from its own
+    account name. NetNTLM and Kerberos hashes carry the name inside the hash,
+    where hashcat's splitter does not look, so a ``<hash file>.assoc`` copy
+    with ``user:`` prefixed is written, attacked, and removed. hashcat turns
+    the potfile off for ``-a 9``, so cracks land in ``<hash file>.out`` only.
+    No coverage: the candidates come from the hash file, not a fixed keyspace.
+
+    Returns True when hashcat was launched, False when the run was refused.
+    """
+    hash_type = str(hcatHashType)
+    if not association.supports_association(hcatBin):
+        get_ui().error(
+            "[!] The configured hashcat build has no account-aware association "
+            "attack (-a 9 without a wordlist). Use a hashcat built from master "
+            "after 2026-09-12."
+        )
+        return False
+    kind = association.association_kind(hash_type)
+    if kind is None:
+        get_ui().error(f"[!] {association.refusal_reason(hash_type)}")
+        return False
+    try:
+        settings = association.build_settings(phases, rule_file, rule_max)
+    except ValueError as exc:
+        get_ui().error(f"[!] {exc}")
+        return False
+
+    target = hcatHashFile
+    temp_path = None
+    if kind == "extract":
+        temp_path = f"{hcatHashFile}.assoc"
+        try:
+            written, skipped = association.write_account_file(
+                hash_type, hcatHashFile, temp_path
+            )
+        except OSError as exc:
+            with contextlib.suppress(OSError):
+                os.unlink(temp_path)
+            get_ui().error(f"[!] Could not write {temp_path}: {exc}")
+            return False
+        if skipped:
+            get_ui().warn(
+                f"[!] {skipped} hash(es) carry no username and are left out of "
+                "the association attack."
+            )
+        if not written:
+            with contextlib.suppress(OSError):
+                os.unlink(temp_path)
+            get_ui().error(
+                "[!] No hash in the file carries a username to attack. If the "
+                "file is already in user:hash form, hashcat reads that prefix "
+                "directly: run hashcat -a 9 on it, or strip the prefix to let "
+                "hate_crack add it."
+            )
+            return False
+        target = temp_path
+
+    cmd = [
+        hcatBin,
+        "-m",
+        hash_type,
+        target,
+        "--session",
+        generate_session_id(hcatHashFile, "Association"),
+        "-o",
+        f"{hcatHashFile}.out",
+        "-a",
+        "9",
+        *settings,
+    ]
+    cmd.extend(shlex.split(hcatTuning))
+    # hashcat refuses --potfile-path with -a 9 (exit 254).
+    _append_potfile_arg(cmd, use_potfile_path=False)
+    get_ui().say(
+        "[*] hashcat keeps the potfile off for -a 9; cracks are written to "
+        f"{hcatHashFile}.out only."
+    )
+    try:
+        _run_hcat_cmd(cmd, attack_name="Association", hash_file=hcatHashFile)
+    finally:
+        if temp_path is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(temp_path)
+    return True
 
 
 def _adhoc_mask_coverage(
@@ -6604,11 +7566,11 @@ def hcatMarkovTrain(source_file, hcatHashFile):
                         return False
                 except subprocess.TimeoutExpired:
                     get_ui().warn("[!] hcstat2gen.bin timed out after 300 seconds")
-                    hcatProcess.kill()
+                    _process_control.stop_process(hcatProcess)
                     return False
                 except KeyboardInterrupt:
                     get_ui().say("Killing PID {0}...".format(str(hcatProcess.pid)))
-                    hcatProcess.kill()
+                    _process_control.stop_process(hcatProcess)
                     return False
         except Exception as e:
             get_ui().warn(f"[!] Failed to run hcstat2gen.bin: {e}")
@@ -6645,8 +7607,14 @@ def hcatMarkovTrain(source_file, hcatHashFile):
     return True
 
 
-def hcatMarkovBruteForce(hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen):
+def hcatMarkovBruteForce(
+    hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen, force_long: bool = False
+) -> bool:
     global hcatProcess
+    if not _confirm_long_brute_force(
+        "Markov Brute Force", hcatMaxLen, force_long, force_flag=None
+    ):
+        return False
     hcstat2_path = f"{hcatHashFile}.hcstat2"
     cmd = [
         hcatBin,
@@ -6669,8 +7637,10 @@ def hcatMarkovBruteForce(hcatHashType, hcatHashFile, hcatMinLen, hcatMaxLen):
     if _should_use_optimized_kernel("hcatMarkovBruteForce"):
         _insert_optimized_flag(cmd)
     cmd.extend(shlex.split(hcatTuning))
+    cmd.extend(_bypass_eta_args(cmd))
     _append_potfile_arg(cmd)
     _run_hcat_cmd(cmd, attack_name="Markov Brute Force", hash_file=hcatHashFile)
+    return True
 
 
 # Combipow Passphrase Attack
@@ -6719,6 +7689,92 @@ def hcatCombipow(hcatHashType, hcatHashFile, wordlist, use_space_sep=True):
             generator_proc.stdout.close()
 
 
+def prince_engine():
+    """Which PRINCE implementation menu 9 should use: ``native`` or ``legacy``.
+
+    ``auto`` falls back to the princeprocessor pipe silently: that pipe is
+    exactly what every build without attack mode 10 ran before.
+    """
+    if princeEngine == "legacy":
+        return "legacy"
+    if princeEngine == "native":
+        return "native"
+    return "native" if prince_native.supports_prince(hcatBin) else "legacy"
+
+
+def _prince_case_permuted_base(prince_base):
+    """Path to *prince_base* expanded the way ``pp64.bin --case-permute`` would.
+
+    Cached in hcatOptimizedWordlists and keyed on the base list's identity, so
+    a later run, or a restore of the session, still finds its wordlist. Returns
+    None, after saying why, when the cache cannot be built.
+    """
+    cache_dir = (
+        hcatOptimizedWordlists
+        if isinstance(hcatOptimizedWordlists, str)
+        else str(hcatOptimizedWordlists)
+    )
+    cache_path = prince_native.case_permuted_path(prince_base, cache_dir)
+    if cache_path is None:
+        get_ui().error(f"[!] Cannot read the PRINCE base list: {prince_base}")
+        return None
+    if os.path.isfile(cache_path):
+        return cache_path
+    get_ui().say(f"[*] Building the case-permuted PRINCE base list -> {cache_path}")
+    try:
+        os.makedirs(cache_dir, exist_ok=True)
+        with _wordlist_path(prince_base) as resolved_base:
+            prince_native.write_case_permuted(resolved_base, cache_path)
+    except KeyboardInterrupt:
+        get_ui().say("\n[*] Cancelled building the PRINCE base list.")
+        return None
+    except OSError as exc:
+        get_ui().error(f"[!] Could not build {cache_path}: {exc}")
+        return None
+    return cache_path
+
+
+def _hcatPrinceNative(
+    hcatHashType, hcatHashFile, prince_base, prince_rule, attack_name
+):
+    """Attack mode 10: hashcat's built-in PRINCE over the case-permuted list.
+
+    No ``-O`` (the device engine refuses it, and a ``-O`` in hcatTuning is
+    stripped here for the same reason), no stdin pipe, no ``coverage=``:
+    PRINCE is a dynamic generator. Returns False when the run was refused.
+    """
+    if not prince_native.supports_prince(hcatBin):
+        get_ui().error(
+            f"[!] {hcatBin} does not support attack mode 10 (PRINCE). "
+            'Set "princeEngine" to "auto" or "legacy" to use princeprocessor.'
+        )
+        return False
+    base = _prince_case_permuted_base(prince_base)
+    if base is None:
+        return False
+    cmd = [
+        hcatBin,
+        "-m",
+        hcatHashType,
+        hcatHashFile,
+        "-a",
+        "10",
+        "--session",
+        generate_session_id(hcatHashFile, f"{attack_name} native"),
+        "-o",
+        f"{hcatHashFile}.out",
+        "-r",
+        prince_rule,
+    ]
+    cmd.extend(shlex.split(_strip_optimized_flags(hcatTuning)))
+    _append_potfile_arg(cmd)
+    cmd = _add_debug_mode_for_rules(cmd)
+    cmd.append(base)
+    cmd.extend(prince_native.build_settings())
+    _run_hcat_cmd(cmd, attack_name=attack_name, hash_file=hcatHashFile)
+    return True
+
+
 # PRINCE Attack
 def hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE"):
     global hcatProcess
@@ -6731,7 +7787,11 @@ def hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE"):
     )
     if not prince_base or not os.path.isfile(prince_base):
         get_ui().say(f"Prince base list not found: {prince_base}")
-        return
+        return False
+    if prince_engine() == "native":
+        return _hcatPrinceNative(
+            hcatHashType, hcatHashFile, prince_base, prince_rule, attack_name
+        )
     prince_cmd = [
         os.path.join(hate_path, "princeprocessor", hcatPrinceBin),
         "--case-permute",
@@ -6771,6 +7831,7 @@ def hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE"):
         )
         if prince_proc.stdout:
             prince_proc.stdout.close()
+    return True
 
 
 def _resolve_pcfg_ruleset_dir(pcfg_root, ruleset_name):
@@ -6876,7 +7937,13 @@ def pcfg_engine():
 
 
 def hcatPCFGNative(
-    hcatHashType, hcatHashFile, rulesets=None, *, attack_name="PCFG", **settings
+    hcatHashType,
+    hcatHashFile,
+    rulesets=None,
+    *,
+    attack_name="PCFG",
+    limit=None,
+    **settings,
 ):
     """Attack mode 4: hashcat's built-in PCFG engine.
 
@@ -6884,7 +7951,9 @@ def hcatPCFGNative(
     ``key=value`` options of :func:`pcfg_native.build_settings`. ``attack_name``
     is the label the notification consent and history row use. No ``-O``: the
     engine refuses it on modes with only a pure kernel. No ``coverage=``: PCFG
-    is a dynamic generator and is never filtered.
+    is a dynamic generator and is never filtered. ``limit`` is hashcat's ``-l``
+    in base words (keyspace units, not candidates); ``None`` uses
+    ``pcfgNativeLimit`` and ``0`` means no cap.
 
     Returns ``True`` when hashcat was launched and ``False`` when the run was
     refused (the build has no ``-a 4``, or a setting is invalid); the refusal
@@ -6904,6 +7973,13 @@ def hcatPCFGNative(
     except ValueError as exc:
         get_ui().error(f"[!] {exc}")
         return False
+    if limit is None:
+        limit = pcfgNativeLimit
+    if limit < 0:
+        get_ui().error(
+            f"[!] pcfgNativeLimit must be zero (no limit) or greater; got {limit}."
+        )
+        return False
     cmd = [
         hcatBin,
         "-m",
@@ -6918,6 +7994,11 @@ def hcatPCFGNative(
     ]
     cmd.extend(shlex.split(hcatTuning))
     _append_potfile_arg(cmd)
+    if limit:
+        cmd.extend(["-l", str(limit)])
+        get_ui().say(
+            f"[*] PCFG: capping the run at {limit} base words (pcfgNativeLimit)."
+        )
     # An empty default adds no positional; hashcat then uses its own ruleset.
     cmd.extend(rulesets or ([pcfgNativeRuleset] if pcfgNativeRuleset else []))
     cmd.extend(setting_args)
@@ -7034,7 +8115,7 @@ def hcatPrinceLing(hcatHashType, hcatHashFile):
     original_base = hcatPrinceBaseList
     hcatPrinceBaseList = [cache_path]
     try:
-        hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE-LING")
+        return hcatPrince(hcatHashType, hcatHashFile, attack_name="PRINCE-LING")
     finally:
         hcatPrinceBaseList = original_base
 
@@ -8319,7 +9400,7 @@ def _list_hashfiles_for_customer(api_harness, customer_id, debug=False):
     ``exhaustive`` is True only when the listing covers every hashfile the
     customer has, which only the customer-scoped route guarantees. A per-type
     sweep covers the types it was asked for and nothing else -- even the
-    all-types answer sweeps 26 curated modes, not every mode hashcat knows --
+    all-types answer sweeps a curated list of modes, not every mode hashcat knows --
     so its result must not be treated as the complete set. See
     :func:`_prompt_hashfile_id`, which is where that distinction is load-bearing.
 
@@ -8332,7 +9413,7 @@ def _list_hashfiles_for_customer(api_harness, customer_id, debug=False):
     That fallback is expensive: the server computes total/cracked counts per
     hashfile, so a single type costs O(hashes of that type) across all
     customers. Measured against a populated instance, listing NTLM took 9
-    minutes to produce 13 KB of JSON. Sweeping all 26 common types
+    minutes to produce 13 KB of JSON. Sweeping every common type
     unconditionally therefore spent the listing timeout on every populated type
     and, because the busiest type is the one that times out, returned a list
     missing exactly the files being looked for. So the sweep is now a choice:
@@ -8555,7 +9636,8 @@ def hashview_api():
 
                 if not cracked_file:
                     cracked_file = select_file_with_autocomplete(
-                        f"Enter path to cracked hashes file (.out format) [hash type: {hcatHashType}] (TAB to autocomplete)"
+                        f"Enter path to cracked hashes file (.out format) [hash type: {hcatHashType}] (TAB to autocomplete)",
+                        base_dir=None,
                     )
                     # select_file_with_autocomplete may return a list if allow_multiple=True, but we expect a string
                     if isinstance(cracked_file, list):
@@ -8883,7 +9965,8 @@ def hashview_api():
                 )
                 if not hashfile_path or not os.path.exists(hashfile_path):
                     hashfile_path = select_file_with_autocomplete(
-                        "Enter path to hashfile (TAB to autocomplete)"
+                        "Enter path to hashfile (TAB to autocomplete)",
+                        base_dir=None,
                     )
                     # Handle list return from autocomplete
                     if isinstance(hashfile_path, list):
@@ -9333,6 +10416,18 @@ def adhoc_mask_crack():
     return _attacks.adhoc_mask_crack(_attack_ctx())
 
 
+def token_mask_crack():
+    return _attacks.token_mask_crack(_attack_ctx())
+
+
+def association_crack():
+    return _attacks.association_crack(_attack_ctx())
+
+
+def table_crack():
+    return _attacks.table_crack(_attack_ctx())
+
+
 def markov_brute_force():
     return _attacks.markov_brute_force(_attack_ctx())
 
@@ -9565,6 +10660,10 @@ def coverage_submenu():
             ("1", "Show coverage for this hash file"),
             ("2", "Show run history for this hash file"),
             ("3", "Forget all coverage for this hash file"),
+            (
+                "4",
+                "Reset coverage (re-run everything, keep the record of generator runs)",
+            ),
             ("99", "Back to main menu"),
         ]
         choice = interactive_menu(items, title="\nAttack Coverage:")
@@ -9584,6 +10683,18 @@ def coverage_submenu():
             )
             if answer.lower() in ("y", "yes"):
                 get_ui().say(_coverage_forget(hcatHashFile))
+            else:
+                get_ui().say("Left unchanged.")
+        elif choice == "4":
+            get_ui().say()
+            get_ui().say(_coverage_report(hcatHashFile))
+            answer = (
+                get_ui()
+                .ask("\n[?] Drop the covered entries and re-run everything? [y/N]: ")
+                .strip()
+            )
+            if answer.lower() in ("y", "yes"):
+                get_ui().say(_coverage_reset(hcatHashFile))
             else:
                 get_ui().say("Left unchanged.")
 
@@ -9701,16 +10812,32 @@ def pipal():
                 hcatHashFilePipal + ".pipal",
             ]
 
-            def _run_pipal() -> None:
+            def _run_pipal() -> int | None:
                 pipalProcess = subprocess.Popen(pipal_cmd)
                 try:
-                    pipalProcess.wait()
+                    return pipalProcess.wait()
                 except KeyboardInterrupt:
                     get_ui().say("Killing PID {0}...".format(str(pipalProcess.pid)))
                     pipalProcess.kill()
+                    return None
 
-            _run_pipal()
-            get_ui().say("Pipal file is at " + hcatHashFilePipal + ".pipal\n")
+            pipal_rc = _run_pipal()
+            # Pipal can die before writing its report -- a common cause is a
+            # Ruby-version incompatibility in the (unmaintained) pipal.rb, e.g.
+            # "undefined method 'exists?' for class File" on Ruby >= 3.2. When
+            # that happens there is no .pipal file, so opening it below would
+            # raise a raw FileNotFoundError. Fail cleanly instead.
+            pipal_out = hcatHashFilePipal + ".pipal"
+            if pipal_rc not in (0, None) or not os.path.isfile(pipal_out):
+                get_ui().warn(
+                    "\n[!] Pipal did not produce a report (exit code "
+                    f"{pipal_rc}); no output at {pipal_out}. Check that Pipal "
+                    "runs on its own -- an unmaintained pipal.rb can fail on "
+                    "newer Ruby (File.exists? was removed in Ruby 3.2+; use "
+                    "File.exist?). PIPAL_PATH may also point at the wrong file."
+                )
+                return []
+            get_ui().say("Pipal file is at " + pipal_out + "\n")
             import sys
 
             if not sys.stdin.isatty() or non_interactive:
@@ -9846,8 +10973,11 @@ def analyze_rules():
     get_ui().say("Rule Opcode Analyzer")
     get_ui().say("=" * 60)
 
-    # Get rule file path from user with tab completion
-    rule_file = select_file_with_autocomplete("Enter path to rule file")
+    # Get rule file path from user with tab completion. Anchor completion to
+    # the rules directory: rule files live there, not in the operator's cwd.
+    rule_file = select_file_with_autocomplete(
+        "Enter path to rule file", base_dir=rulesDirectory
+    )
 
     if not rule_file:
         get_ui().say("No rule file specified.")
@@ -10209,6 +11339,10 @@ def main():
             ("status", "Show what has already been run against a hash file"),
             ("history", "List every attack run against a hash file"),
             ("forget", "Drop all coverage for a hash file so it can be re-attacked"),
+            (
+                "reset",
+                "Drop covered entries so everything re-runs, keeping the record of generator runs",
+            ),
         ):
             sub = coverage_subparsers.add_parser(name, help=blurb)
             sub.add_argument(
@@ -10216,7 +11350,7 @@ def main():
                 required=True,
                 help="Hash file whose coverage to act on (identified by content)",
             )
-            if name == "forget":
+            if name in ("forget", "reset"):
                 sub.add_argument(
                     "--yes",
                     action="store_true",
@@ -10403,6 +11537,8 @@ def main():
     if flags.optimized_kernel_disabled:
         disable_optimized_kernel()
         get_ui().say("[*] Optimized kernels (-O) disabled for this run")
+    if not SKIP_INIT:
+        check_tuning_flags()
     hcatPotfilePath = flags.potfile_path
 
     setup_logging(logger, hate_path, debug_mode)

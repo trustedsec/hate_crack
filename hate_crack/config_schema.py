@@ -183,6 +183,10 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
     ),
     ConfigKey("HCAT_HYBRIDLIST", "hcatHybridlist", "csv_list", ["rockyou.txt"]),
     ConfigKey("HCAT_FINGERPRINT_WORDLIST", "hcatFingerprintWordlist", "csv_list", []),
+    # Seconds a single Fingerprint combination step may take, by hashcat's own
+    # --progress-only estimate. 0 (default) means no time budget; the
+    # candidate-count guardrail still applies either way.
+    ConfigKey("HCAT_FINGERPRINT_MAX_RUNTIME", "hcatFingerprintMaxRuntime", "int", 0),
     ConfigKey(
         "HCAT_MIDDLE_COMBINATOR_MASKS",
         "hcatMiddleCombinatorMasks",
@@ -357,7 +361,22 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
         "auto",
         choices=("auto", "native", "legacy"),
     ),
+    # Which PRINCE engine menu 9 uses: hashcat's attack mode 10 when the build
+    # has it (auto), always that (native), or the princeprocessor pipe
+    # (legacy). Mirrors pcfgEngine.
+    ConfigKey(
+        "PRINCE_ENGINE",
+        "princeEngine",
+        "str",
+        "auto",
+        choices=("auto", "native", "legacy"),
+    ),
     ConfigKey("PCFG_NATIVE_RULESET", "pcfgNativeRuleset", "str", "default-passwords"),
+    # hashcat -l for the native PCFG engine. Counts hashcat's base words
+    # (keyspace units), not candidates: one unit expands to many guesses on
+    # the device, so -l 1000 tried ~181k candidates on the default ruleset.
+    # 0 means no cap.
+    ConfigKey("PCFG_NATIVE_LIMIT", "pcfgNativeLimit", "int", 0),
     ConfigKey(
         "HCAT_SMART_MASK_MIN_CLUSTER_SIZE", "hcatSmartMaskMinClusterSize", "int", 3
     ),
@@ -371,6 +390,11 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
     # amount either way. 0 means no limit -- every pass runs to exhaustion,
     # which is a deliberate choice to make rather than a default to inherit.
     ConfigKey("HCAT_HYBRID_MAX_RUNTIME", "hcatHybridMaxRuntime", "int", 3600),
+    # hashcat --bypass-eta for attacks that queue masks (.hcmask files and
+    # --increment ranges): a queue item hashcat estimates will run longer than
+    # this many seconds is skipped. 0 (default) leaves the queue alone. A run
+    # with a bypassed item is never recorded as covered (session_log.py).
+    ConfigKey("BYPASS_ETA_SECONDS", "bypass_eta_seconds", "int", 0),
     ConfigKey("CHECK_FOR_UPDATES", "check_for_updates", "bool", True),
     ConfigKey(
         "OPTIMIZED_KERNEL_ATTACKS",
@@ -427,6 +451,17 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
     ConfigKey("RESTORE_POTFILE_ON_START", "restore_potfile_on_start", "bool", False),
     ConfigKey("RULE_DEBUG_MODE_ENABLED", "rule_debug_mode_enabled", "bool", True),
     ConfigKey("COVERAGE_ENABLED", "coverage_enabled", "bool", True),
+    # Watch hashcat's --status-json ticks and act when an attack reaches the
+    # recovery ceiling hashcat projects for it: "notify" prints a hint,
+    # "stop" stops hashcat gracefully so the next attack starts. "off"
+    # (default) leaves hashcat's output on the terminal untouched.
+    ConfigKey(
+        "PLATEAU_STOP",
+        "plateau_stop",
+        "str",
+        "off",
+        choices=("off", "notify", "stop"),
+    ),
     ConfigKey("BRAIN_ENABLED", "brain_enabled", "bool", True),
     # Empty means "manage a local server on loopback". A value means connect
     # only -- hate_crack never spawns a server it did not configure itself.

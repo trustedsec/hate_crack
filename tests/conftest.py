@@ -88,8 +88,15 @@ def _isolate_config_file_discovery(monkeypatch):
     yield
 
 
-# Modules that exercise the real ``help_mentions`` probe themselves.
-_REAL_HELP_PROBE_MODULES = ("test_hashcat_paths", "test_pcfg_native")
+# Modules that use the real ``help_mentions`` and ``stdout_probe`` probes (both
+# are un-stubbed there, so a test in them can spawn hashcat unless it
+# monkeypatches).
+_REAL_HELP_PROBE_MODULES = (
+    "test_hashcat_paths",
+    "test_pcfg_native",
+    "test_rule_probe",
+    "test_tokenmask",
+)
 
 
 class _UnsupportedProbe:
@@ -102,9 +109,19 @@ class _UnsupportedProbe:
         pass
 
 
+class _UnsupportedStdoutProbe:
+    """Stand-in for the lru_cached ``stdout_probe``: nothing is supported."""
+
+    def __call__(self, *_args, **_kwargs):
+        return False
+
+    def cache_clear(self):
+        pass
+
+
 @pytest.fixture(autouse=True)
 def _no_hashcat_help_probe(request, monkeypatch):
-    """Keep tests from spawning ``hashcat --help`` through ``help_mentions``.
+    """Keep tests from spawning ``hashcat --help`` or ``--stdout`` probes.
 
     The piped attacks probe the binary for ``--stdin-count`` and friends, and
     the probe goes through ``subprocess.run`` -- which, in a test that mocks
@@ -118,6 +135,28 @@ def _no_hashcat_help_probe(request, monkeypatch):
     from hate_crack import hashcat_paths
 
     monkeypatch.setattr(hashcat_paths, "help_mentions", _UnsupportedProbe())
+    monkeypatch.setattr(hashcat_paths, "stdout_probe", _UnsupportedStdoutProbe())
+
+
+# Modules that exercise the real ``hashcat_version`` probe themselves.
+_REAL_VERSION_PROBE_MODULES = ("test_hashcat_version_probe",)
+
+
+@pytest.fixture(autouse=True)
+def _no_hashcat_version_probe(request, monkeypatch):
+    """Keep tests from spawning ``hashcat --version`` through ``hashcat_version``.
+
+    Coverage records the hashcat build with every run, and the probe goes
+    through ``subprocess.run`` -- which, in a test that mocks
+    ``subprocess.Popen`` process-wide, would consume one of the mocked
+    processes. ``""`` means "build unknown": it is recorded as such and never
+    marks coverage stale. A test that wants a build patches it itself.
+    """
+    if request.module.__name__.rsplit(".", 1)[-1] in _REAL_VERSION_PROBE_MODULES:
+        return
+    from hate_crack import hashcat_paths
+
+    monkeypatch.setattr(hashcat_paths, "hashcat_version", lambda _bin="hashcat": "")
 
 
 @pytest.fixture(autouse=True)

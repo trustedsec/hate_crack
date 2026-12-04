@@ -66,7 +66,8 @@ HASHVIEW_DYNAMIC_DOWNLOAD_TIMEOUT = 1800
 HASHVIEW_LISTING_TIMEOUT = 30
 # A sweep abandons after this many timed-out types. A server slow enough to
 # blow the listing budget twice will not answer the remaining types either, and
-# the alternative is 26 x HASHVIEW_LISTING_TIMEOUT of dead waiting.
+# the alternative is one HASHVIEW_LISTING_TIMEOUT per common type of dead
+# waiting.
 HASHVIEW_LISTING_TIMEOUT_BUDGET = 2
 HASHVIEW_CRACKED_BATCH_SIZE = 10_000
 
@@ -1908,6 +1909,23 @@ class HashviewAPI:
         11600,  # 7-Zip
         16500,  # JWT
         22000,  # WPA-PBKDF2-PMKID+EAPOL
+        # Newer Kerberos modes, last so a sweep cut short by timeouts loses
+        # these rarer types first. 39000-39400 exist only on hashcat master
+        # after 2026-11-03; listing them costs one empty request on a
+        # Hashview that holds none.
+        35300,  # Kerberos 5 TGS-REP etype 23, NT hash as the candidate
+        35400,  # Kerberos 5 AS-REP etype 23, NT hash as the candidate
+        38500,  # Kerberos 5 TGS-REP etype 3 (DES)
+        38600,  # Kerberos 5 AS-REP etype 3 (DES)
+        39000,  # Kerberos 5 AS-REQ Pre-Auth etype 3 (DES)
+        39100,  # Kerberos 5 TGS-REP etype 1 (DES)
+        39200,  # Kerberos 5 AS-REP etype 1 (DES)
+        39300,  # Kerberos 5 AS-REQ Pre-Auth etype 1 (DES)
+        39400,  # Kerberos 5 AS-REQ Pre-Auth etype 23, NT hash as the candidate
+        19800,  # Kerberos 5 AS-REQ Pre-Auth etype 17
+        19900,  # Kerberos 5 AS-REQ Pre-Auth etype 18
+        32100,  # Kerberos 5 AS-REP etype 17
+        32200,  # Kerberos 5 AS-REP etype 18
     )
 
     def list_customer_hashfiles(self, customer_id):
@@ -1944,9 +1962,9 @@ class HashviewAPI:
         Tries :meth:`list_customer_hashfiles` first: one request, filtered
         server-side, complete across hash types. Servers without that route
         404, and we fall back to sweeping the per-type listing endpoint
-        (:meth:`get_hashfiles_by_type`) over ``hash_types`` — 26 requests by
-        default, each returning every hashfile of that type server-wide, and
-        blind to any type outside :attr:`COMMON_HASH_TYPES`.
+        (:meth:`get_hashfiles_by_type`) over ``hash_types`` — one request per
+        entry of :attr:`COMMON_HASH_TYPES` by default, each returning every
+        hashfile of that type server-wide, and blind to any type outside it.
 
         Passing ``hash_types`` explicitly forces the sweep, since it asks for
         specific types rather than everything.

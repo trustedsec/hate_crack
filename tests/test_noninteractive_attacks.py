@@ -63,6 +63,9 @@ def test_issue_340_attacks_are_all_present():
         "bandrel",
         "permute",
         "adhocmask",
+        "tokenmask",
+        "association",
+        "table",
         "ngram",
         "combipow",
         "spoonman",
@@ -1374,3 +1377,529 @@ def test_pcfghints_from_pipal_without_basewords_exits_1(tmp_path, pipal_result):
     args = _parse(["pcfghints", ctx.hcatHashFile, "1000", "--from-pipal"])
     assert ni.run_noninteractive(ctx, args) == 1
     assert ctx.calls == []
+
+
+# --------------------------------------------------------------------------
+# tokenmask (hashcat -a 13)
+# --------------------------------------------------------------------------
+
+
+def _tokenmask_ctx(tmp_path, monkeypatch, supported=True, result=True):
+    from hate_crack import tokenmask
+
+    ctx = _spy_ctx(tmp_path, hcatBin="hashcat", hcatPath=str(tmp_path / "hc"))
+    ctx.hcatTokenMask = lambda *a, **k: (
+        ctx.calls.append(("hcatTokenMask", a, k)) or result
+    )
+    monkeypatch.setattr(tokenmask, "supports_tokenmask", lambda b: supported)
+    monkeypatch.setattr(tokenmask, "tokenset_search_dirs", lambda *a, **k: [])
+    return ctx
+
+
+def test_tokenmask_is_registered():
+    assert "tokenmask" in ni.ATTACK_COMMANDS
+
+
+def test_tokenmask_parses_dash_digit_options():
+    args = _parse(["tokenmask", "h.txt", "0", "--mask", "?1?d", "-1", "cyrillic"])
+    assert args.charset1 == "cyrillic"
+    assert args.charset2 is None
+
+
+def test_tokenmask_inline_charset(tmp_path, monkeypatch):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        ["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?1?1?d", "-1", "?l?d"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    name, a, k = ctx.calls[0]
+    assert name == "hcatTokenMask"
+    assert a == ("1000", ctx.hcatHashFile, "?1?1?d", {1: "?l?d"})
+    assert k["increment"] is False
+
+
+def test_tokenmask_file_charset(tmp_path, monkeypatch):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    f = tmp_path / "tok.tokenset"
+    f.write_text("ab\ncd\n")
+    args = _parse(
+        ["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?1?d", "-1", str(f)]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][1][3] == {1: str(f)}
+
+
+def test_tokenmask_tokenset_name(tmp_path, monkeypatch):
+    from hate_crack import tokenmask
+
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        tokenmask, "list_tokensets", lambda dirs: [("cyrillic", "/x/cyrillic.tokenset")]
+    )
+    args = _parse(
+        ["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?1?d", "-1", "cyrillic"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][1][3] == {1: "/x/cyrillic.tokenset"}
+
+
+def test_tokenmask_missing_charset_for_used_slot(tmp_path, monkeypatch, capsys):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    args = _parse(["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?1?2", "-1", "?l"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "?2 is used by the mask but -2 was not given" in capsys.readouterr().out
+
+
+def test_tokenmask_mask_without_slots(tmp_path, monkeypatch, capsys):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    args = _parse(["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?d?d"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "uses no ?1-?8 slot" in capsys.readouterr().out
+
+
+def test_tokenmask_rejects_a_mask_file(tmp_path, monkeypatch, capsys):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    mf = tmp_path / "m?1.hcmask"
+    mf.write_text("?1?d\n")
+    args = _parse(
+        ["tokenmask", ctx.hcatHashFile, "1000", "--mask", str(mf), "-1", "?l"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "mask files are not supported" in capsys.readouterr().out
+
+
+def test_tokenmask_unsupported_hashcat(tmp_path, monkeypatch, capsys):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch, supported=False)
+    args = _parse(["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?1", "-1", "?l"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "no attack mode 13" in capsys.readouterr().out
+
+
+def test_tokenmask_ascii_widens_a_file_slot(tmp_path, monkeypatch):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    f = tmp_path / "tok.tokenset"
+    f.write_text("ab\n")
+    args = _parse(
+        [
+            "tokenmask",
+            ctx.hcatHashFile,
+            "1000",
+            "--mask",
+            "?1?d",
+            "-1",
+            str(f),
+            "--ascii",
+            "1",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][1][3] == {1: "?l?u?2", 2: str(f)}
+
+
+def test_tokenmask_ascii_needs_a_file_slot(tmp_path, monkeypatch):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    for extra in (["-1", "?l", "--ascii", "1"], ["-1", "?l", "--ascii", "2"]):
+        args = _parse(["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?1?d", *extra])
+        assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+
+
+def test_tokenmask_increment_bounds(tmp_path, monkeypatch):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "tokenmask",
+            ctx.hcatHashFile,
+            "1000",
+            "--mask",
+            "?1?1",
+            "-1",
+            "?l",
+            "--increment-min",
+            "1",
+            "--increment-max",
+            "2",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    k = ctx.calls[0][2]
+    assert (k["increment"], k["increment_min"], k["increment_max"]) == (True, "1", "2")
+
+
+def test_tokenmask_rejects_inverted_increment(tmp_path, monkeypatch):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "tokenmask",
+            ctx.hcatHashFile,
+            "1000",
+            "--mask",
+            "?1?1",
+            "-1",
+            "?l",
+            "--increment-min",
+            "3",
+            "--increment-max",
+            "2",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+
+
+def test_tokenmask_refusal_returns_1(tmp_path, monkeypatch):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch, result=False)
+    args = _parse(["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?1", "-1", "?l"])
+    assert ni.run_noninteractive(ctx, args) == 1
+
+
+def test_tokenmask_warns_when_name_matches_no_tokenset(tmp_path, monkeypatch, capsys):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    args = _parse(
+        ["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?1?d", "-1", "cyrilic"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    out = capsys.readouterr().out
+    assert out.count("No tokenset named 'cyrilic' was found") == 1
+    assert ctx.calls[0][1][3] == {1: "cyrilic"}
+
+
+def test_tokenmask_no_warning_for_inline_charset(tmp_path, monkeypatch, capsys):
+    ctx = _tokenmask_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        ["tokenmask", ctx.hcatHashFile, "1000", "--mask", "?1?d", "-1", "?l?d"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert "No tokenset named" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("command", "func"), [("prince", "hcatPrince"), ("princeling", "hcatPrinceLing")]
+)
+def test_prince_commands_exit_1_when_the_attack_is_refused(tmp_path, command, func):
+    ctx = _spy_ctx(tmp_path)
+    setattr(ctx, func, lambda *a, **k: False)
+    args = _parse([command, ctx.hcatHashFile, "1000"])
+    assert ni.run_noninteractive(ctx, args) == 1
+
+
+@pytest.mark.parametrize(
+    ("command", "func"), [("prince", "hcatPrince"), ("princeling", "hcatPrinceLing")]
+)
+def test_prince_commands_exit_0_when_the_attack_ran(tmp_path, command, func):
+    ctx = _spy_ctx(tmp_path)
+    setattr(ctx, func, lambda *a, **k: True)
+    args = _parse([command, ctx.hcatHashFile, "1000"])
+    assert ni.run_noninteractive(ctx, args) == 0
+
+
+def test_fingerprint_max_runtime_passes_through(tmp_path):
+    ctx = _spy_ctx(tmp_path)
+    args = _parse(["fingerprint", ctx.hcatHashFile, "1000", "--max-runtime", "900"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][2]["runtime_limit"] == 900
+
+
+def test_fingerprint_max_runtime_defaults_to_none(tmp_path):
+    ctx = _spy_ctx(tmp_path)
+    args = _parse(["fingerprint", ctx.hcatHashFile, "1000"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][2]["runtime_limit"] is None
+
+
+def test_fingerprint_rejects_negative_max_runtime(tmp_path):
+    ctx = _spy_ctx(tmp_path)
+    args = _parse(["fingerprint", ctx.hcatHashFile, "1000", "--max-runtime", "-1"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+
+
+# --------------------------------------------------------------------------
+# association (hashcat -a 9)
+# --------------------------------------------------------------------------
+
+
+def _association_ctx(
+    tmp_path, monkeypatch, supported=True, result=True, hash_type="5600"
+):
+    from hate_crack import association
+
+    ctx = _spy_ctx(tmp_path, hcatBin="hashcat")
+    ctx.hcatHashType = hash_type
+    ctx.hcatAssociation = lambda *a, **k: (
+        ctx.calls.append(("hcatAssociation", a, k)) or result
+    )
+    monkeypatch.setattr(association, "supports_association", lambda b: supported)
+    return ctx
+
+
+def test_association_defaults(tmp_path, monkeypatch):
+    ctx = _association_ctx(tmp_path, monkeypatch)
+    args = _parse(["association", ctx.hcatHashFile, "5600"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    name, _a, kwargs = ctx.calls[0]
+    assert name == "hcatAssociation"
+    assert kwargs == {"phases": ("words", "rules"), "rule_file": None, "rule_max": None}
+
+
+def test_association_rule_name_resolves_in_rules_directory(tmp_path, monkeypatch):
+    ctx = _association_ctx(tmp_path, monkeypatch)
+    rule = os.path.join(ctx.rulesDirectory, "x.rule")
+    with open(rule, "w") as fh:
+        fh.write(":\n")
+    args = _parse(
+        [
+            "association",
+            ctx.hcatHashFile,
+            "5600",
+            "--rule",
+            "x.rule",
+            "--rule-max",
+            "50",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    kwargs = ctx.calls[0][2]
+    assert kwargs["rule_file"] == rule
+    assert kwargs["rule_max"] == 50
+
+
+def test_association_refuses_ntlm(tmp_path, monkeypatch, capsys):
+    ctx = _association_ctx(tmp_path, monkeypatch, hash_type="1000")
+    args = _parse(["association", ctx.hcatHashFile, "1000"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "unsalted" in capsys.readouterr().out
+
+
+def test_association_refuses_unsupported_hashcat(tmp_path, monkeypatch, capsys):
+    ctx = _association_ctx(tmp_path, monkeypatch, supported=False)
+    args = _parse(["association", ctx.hcatHashFile, "5600"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "2026-09-12" in capsys.readouterr().out
+
+
+def test_association_rejects_rule_without_rules_phase(tmp_path, monkeypatch, capsys):
+    ctx = _association_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "association",
+            ctx.hcatHashFile,
+            "5600",
+            "--phases",
+            "words",
+            "--rule-max",
+            "5",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "rules phase" in capsys.readouterr().out
+
+
+def test_association_missing_rule_file(tmp_path, monkeypatch, capsys):
+    ctx = _association_ctx(tmp_path, monkeypatch)
+    args = _parse(["association", ctx.hcatHashFile, "5600", "--rule", "nope.rule"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "nope.rule" in capsys.readouterr().out
+
+
+def test_association_refusal_returns_1(tmp_path, monkeypatch):
+    ctx = _association_ctx(tmp_path, monkeypatch, result=False)
+    args = _parse(["association", ctx.hcatHashFile, "5600"])
+    assert ni.run_noninteractive(ctx, args) == 1
+
+
+# --------------------------------------------------------------------------
+# --rule on hybrid / corporate (rules outside -a 0)
+# --------------------------------------------------------------------------
+
+
+def _mask_rule_ctx(tmp_path, monkeypatch, supported=True):
+    from hate_crack import mask_rules
+
+    ctx = _spy_ctx(tmp_path, hcatBin="hashcat")
+    monkeypatch.setattr(mask_rules, "supports_mask_rules", lambda b: supported)
+    rule = os.path.join(ctx.rulesDirectory, "x.rule")
+    with open(rule, "w") as fh:
+        fh.write("c\n")
+    return ctx, rule
+
+
+def test_hybrid_rule(tmp_path, monkeypatch):
+    ctx, rule = _mask_rule_ctx(tmp_path, monkeypatch)
+    args = _parse(["hybrid", ctx.hcatHashFile, "1000", "--rule", "x.rule"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0] == (
+        "hcatHybrid",
+        ("1000", ctx.hcatHashFile),
+        {"wordlists": None, "rule_file": rule},
+    )
+
+
+def test_corporate_rule(tmp_path, monkeypatch):
+    ctx, rule = _mask_rule_ctx(tmp_path, monkeypatch)
+    args = _parse(["corporate", ctx.hcatHashFile, "1000", "--rule", "x.rule"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][2] == {"rule_file": rule}
+
+
+@pytest.mark.parametrize("command", ["hybrid", "corporate"])
+def test_rule_refused_without_support(tmp_path, monkeypatch, capsys, command):
+    ctx, _ = _mask_rule_ctx(tmp_path, monkeypatch, supported=False)
+    args = _parse([command, ctx.hcatHashFile, "1000", "--rule", "x.rule"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+    assert "2026-09-20" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", ["hybrid", "corporate"])
+def test_missing_rule_refused(tmp_path, monkeypatch, capsys, command):
+    ctx, _ = _mask_rule_ctx(tmp_path, monkeypatch)
+    args = _parse([command, ctx.hcatHashFile, "1000", "--rule", "nope.rule"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "nope.rule" in capsys.readouterr().out
+
+
+# --------------------------------------------------------------------------
+# table (hashcat -a 5)
+# --------------------------------------------------------------------------
+
+
+def _table_ctx(tmp_path, monkeypatch, supported=True, result=True):
+    from hate_crack import table_attack
+
+    ctx = _spy_ctx(tmp_path, hcatBin="hashcat", hcatPath="", hcatHashType="0")
+    ctx.hcatTable = lambda *a, **k: ctx.calls.append(("hcatTable", a, k)) or result
+    monkeypatch.setattr(table_attack, "supports_table", lambda b: supported)
+    monkeypatch.setattr(
+        table_attack,
+        "list_tables",
+        lambda dirs: [("toggle", "/t/toggle.table"), ("layouts/ru", "/t/ru.table")],
+    )
+    wl = tmp_path / "wl.txt"
+    wl.write_text("password\n")
+    return ctx, str(wl)
+
+
+def test_table_names_and_settings(tmp_path, monkeypatch):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "table",
+            ctx.hcatHashFile,
+            "0",
+            "--wordlist",
+            wl,
+            "--table",
+            "toggle",
+            "--table",
+            "layouts/ru",
+            "--cap",
+            "8",
+            "--no-identity",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    name, a, k = ctx.calls[0]
+    assert name == "hcatTable"
+    assert a == (
+        "0",
+        ctx.hcatHashFile,
+        os.path.abspath(wl),
+        ["/t/toggle.table", "/t/ru.table"],
+    )
+    assert k == {
+        "cap": 8,
+        "single": False,
+        "identity": False,
+        "template": False,
+        "maxperm": None,
+    }
+
+
+def test_table_template_and_maxperm(tmp_path, monkeypatch):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "table",
+            ctx.hcatHashFile,
+            "0",
+            "--wordlist",
+            wl,
+            "--table",
+            "toggle",
+            "--template",
+            "--maxperm",
+            "0",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    name, _a, k = ctx.calls[0]
+    assert name == "hcatTable"
+    assert k["template"] is True
+    assert k["maxperm"] == 0
+
+
+def test_table_requires_a_table(tmp_path, monkeypatch):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit):
+        _parse(["table", ctx.hcatHashFile, "0", "--wordlist", wl])
+
+
+def test_table_unknown_name(tmp_path, monkeypatch, capsys):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        ["table", ctx.hcatHashFile, "0", "--wordlist", wl, "--table", "klingon"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "klingon" in capsys.readouterr().out
+
+
+def test_table_single_with_no_identity_is_refused(tmp_path, monkeypatch, capsys):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        [
+            "table",
+            ctx.hcatHashFile,
+            "0",
+            "--wordlist",
+            wl,
+            "--table",
+            "toggle",
+            "--single",
+            "--no-identity",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "single" in capsys.readouterr().out
+
+
+def test_table_unsupported_hashcat(tmp_path, monkeypatch, capsys):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch, supported=False)
+    args = _parse(
+        ["table", ctx.hcatHashFile, "0", "--wordlist", wl, "--table", "toggle"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert "mode 5" in capsys.readouterr().out
+
+
+def test_table_missing_wordlist(tmp_path, monkeypatch):
+    ctx, _ = _table_ctx(tmp_path, monkeypatch)
+    args = _parse(
+        ["table", ctx.hcatHashFile, "0", "--wordlist", "nope.txt", "--table", "toggle"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+
+
+def test_table_refusal_returns_1(tmp_path, monkeypatch):
+    ctx, wl = _table_ctx(tmp_path, monkeypatch, result=False)
+    args = _parse(
+        ["table", ctx.hcatHashFile, "0", "--wordlist", wl, "--table", "toggle"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1

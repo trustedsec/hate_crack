@@ -434,30 +434,29 @@ def test_generate_rules_picker_reprompts_on_toctou_disappearance(
 
 
 def _capture_rule_completer(ctx):
-    """Drive `_rule_select_file` with a stubbed input/readline just far enough
-    to capture the `rule_completer` closure it registers, then hand it back
-    so tests can call it directly with arbitrary (text, state) pairs.
+    """Drive `_rule_select_file` far enough to snapshot the completer it
+    actually installs (via `path_completion`), then hand it back so tests can
+    call it directly with arbitrary (text, state) pairs. Capturing the live
+    readline completer tests the real wiring -- rules directory plus the
+    ``*.rule`` filter -- rather than a reconstruction of it.
     """
+    import readline
+
     from hate_crack import attacks
 
     captured = {}
 
-    def fake_configure(completer):
-        captured["completer"] = completer
+    class _CapturingUI:
+        def ask(self, *_a, **_k):
+            captured["completer"] = readline.get_completer()
+            return ""
 
-    original = attacks._configure_readline
-    attacks._configure_readline = fake_configure
+    original = attacks.get_ui
+    attacks.get_ui = lambda: _CapturingUI()
     try:
-        import builtins
-
-        original_input = builtins.input
-        builtins.input = lambda *a: ""
-        try:
-            attacks._rule_select_file(ctx, "rule: ")
-        finally:
-            builtins.input = original_input
+        attacks._rule_select_file(ctx, "rule: ")
     finally:
-        attacks._configure_readline = original
+        attacks.get_ui = original
 
     return captured["completer"]
 

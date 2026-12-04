@@ -233,6 +233,8 @@ class TestCorporateMasksHandler:
         from hate_crack import main as hc_main
 
         return SimpleNamespace(
+            hcatBin="hashcat",
+            rulesDirectory="/rules",
             hcatHashType="1000",
             hcatHashFile="dummy.hash",
             CORPORATE_MASK_MIN_LEN=hc_main.CORPORATE_MASK_MIN_LEN,

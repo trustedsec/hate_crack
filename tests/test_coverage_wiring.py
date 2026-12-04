@@ -56,12 +56,15 @@ class FakePopen:
         self.returncode = returncode
         self._raise_interrupt = raise_interrupt
 
-    def wait(self):
+    def wait(self, timeout=None):
         if self._raise_interrupt:
             raise KeyboardInterrupt
         return self.returncode
 
     def kill(self):
+        pass
+
+    def terminate(self):
         pass
 
 
@@ -942,3 +945,54 @@ def test_an_interrupted_loopback_run_records_nothing(main_module, store, env):
         )
     plan = ac.plan_run(_spec(env))
     assert plan.covered_count == 0
+
+
+# --- unsplittable runs ------------------------------------------------------
+
+
+def _concat_spec():
+    return ac.CoverageSpec(
+        hash_file="ntlm.txt",
+        wordlists=("/w/rockyou.txt",),
+        rule_files=("a.rule", "b.rule"),
+        rules_concat=True,
+    )
+
+
+def test_unsplittable_partial_overlap_runs_whole_without_prompting(main_module, capsys):
+    """A concat run is never partially filtered, so asking "skip them and run
+    only the N rules?" would promise something the run cannot do."""
+    plan = ac.RunPlan(kind="rule", covered_count=3, total_count=10, target="t")
+    cmd = ["hashcat", "-r", "a.rule", "-r", "b.rule", "--rules-concat"]
+    cache: dict = {}
+    with (
+        patch.object(main_module, "_coverage_store", lambda hash_file: object()),
+        patch.object(main_module._coverage, "plan_run", lambda spec, store: plan),
+        patch.object(
+            main_module,
+            "_prompt_coverage_filter",
+            side_effect=AssertionError("must not prompt"),
+        ),
+    ):
+        result = main_module._apply_coverage(
+            cmd, _concat_spec(), "Quick Crack", decision_cache=cache
+        )
+    assert result == (cmd, plan, [])
+    assert cache == {}
+    out = capsys.readouterr().out
+    assert "3 of 10 rules already run" in out
+    assert "cannot be split, so all of it runs" in out
+
+
+def test_fully_covered_concat_run_still_takes_the_skip_path(main_module, capsys):
+    plan = ac.RunPlan(
+        kind="rule", skip=True, covered_count=10, total_count=10, target="t"
+    )
+    with (
+        patch.object(main_module, "_coverage_store", lambda hash_file: object()),
+        patch.object(main_module._coverage, "plan_run", lambda spec, store: plan),
+        patch.object(main_module, "_prompt_coverage_filter", return_value=True),
+    ):
+        result = main_module._apply_coverage(["hashcat"], _concat_spec(), "Quick Crack")
+    assert result is None
+    assert "Skipping" in capsys.readouterr().out

@@ -111,6 +111,35 @@ class TestNotifyJobDone:
             assert banned not in title
             assert banned not in message
 
+    def test_outlook_is_appended_to_the_message(self, tmp_path: Path) -> None:
+        _init_with(
+            tmp_path,
+            notify_enabled=True,
+            notify_attack_allowlist=["Brute Force"],
+        )
+        with patch("hate_crack.notify._send_pushover") as send:
+            notify.notify_job_done(
+                "Brute Force",
+                7,
+                hash_file="/tmp/h",
+                outlook="Next-hour outlook: ~9/10 recovered",
+            )
+        message = send.call_args.args[3]
+        assert message.endswith("Next-hour outlook: ~9/10 recovered")
+        assert "Cracked so far: 7" in message
+
+    def test_no_outlook_leaves_the_message_unchanged(self, tmp_path: Path) -> None:
+        _init_with(
+            tmp_path,
+            notify_enabled=True,
+            notify_attack_allowlist=["Brute Force"],
+        )
+        with patch("hate_crack.notify._send_pushover") as send:
+            notify.notify_job_done("Brute Force", 7, hash_file="/tmp/h")
+        assert send.call_args.args[3] == (
+            "Attack 'Brute Force' finished.\nCracked so far: 7\nHash file: /tmp/h"
+        )
+
 
 class TestNotifyCrack:
     def test_fires_when_allowed(self, tmp_path: Path) -> None:

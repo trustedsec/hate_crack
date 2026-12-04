@@ -112,11 +112,24 @@ The limits themselves, for completeness:
   It does so *silently* when other valid rules are present in the same file,
   which is why the op count is enforced here rather than discovered later as
   missing coverage. This one is not escapable: one break costs one insert.
+* hashcat after v8.0.0 also has JtR's ``AN"STR"`` (insert a string). It is
+  deliberately not emitted: hashcat compiles it to one function per byte, so
+  it lifts neither limit above, and it is the same length as or longer than
+  the ``$``/``^`` spelling for prefixes and suffixes. Worst of all, a
+  ``rules.txt`` holding it is dropped silently by every released 7.x and 8.0.0
+  hashcat that later runs the file. :func:`validate_rule` accepts it only when
+  told the binary at hand runs it. A Pattern Rules run adds ``--debug-mode``
+  (via ``_add_debug_mode_for_rules``), so a matched ``A``/``N`` rule reaches
+  the durable rule-debug log, and the Rosetta attack can later replay it
+  without ``validate_rule`` on another hashcat. That is acceptable: an older
+  hashcat drops such a rule silently (today's behavior) and HashcatRosetta
+  tolerates the ops.
 """
 
 import itertools
 import os
 from collections import Counter
+from collections.abc import Collection
 from typing import NamedTuple
 
 from hate_crack.plaintext import is_gzipped, looks_like_hash_line, usable_plaintext
@@ -328,11 +341,55 @@ RULE_OP_ARGS = {
     "s": "cc",
 }
 
+# Ops newer than hashcat v8.0.0, accepted only when the caller says the binary
+# runs them (``validate_rule(..., extra_ops=...)``, fed by
+# hate_crack.rule_probe). Kept out of RULE_OP_ARGS for the same reason h/H/S/v/B
+# are: a 7.x or 8.0.0 hashcat drops them silently from a mixed rule file.
+#
+# 'A' (AN"STR") is not here because its argument is variable-length; see
+# _insert_string_span.
+PROBED_OP_ARGS = {"N": "pcc"}
+
 # hashcat rejects a rule line longer than this outright.
 MAX_RULE_LENGTH = 255
 
 
-def validate_rule(rule):
+def _insert_string_span(rule, i):
+    """Parse the ``AN"STR"`` function at ``rule[i] == "A"``.
+
+    Returns ``(index just past the closing delimiter, functions)`` or None when
+    hashcat would reject it. Mirrors hashcat's ``RULE_OP_MANGLE_INSERT_STRING``
+    (src/rp.c): N is a POS character or ``z`` (append); the next byte is the
+    delimiter, any byte at all; STR runs to the next byte equal to it, *after*
+    ``\\xNN`` decoding, so an escaped delimiter still closes the string. Each
+    byte of STR compiles to its own append/prepend/insert, so it costs one
+    function per byte. An insert whose last byte would land past index 35 is
+    rejected (``z`` has no such limit).
+    """
+    at = i + 1
+    if at >= len(rule):
+        return None
+    position, width = _read_arg(rule, at)
+    at += width
+    if position != "z" and position not in POS:
+        return None
+    if at >= len(rule):
+        return None
+    delimiter, width = _read_arg(rule, at)
+    at += width
+    length = 0
+    while at < len(rule):
+        byte, width = _read_arg(rule, at)
+        at += width
+        if byte == delimiter:
+            if position != "z" and length and POS.index(position) + length > len(POS):
+                return None
+            return (at, length)
+        length += 1
+    return None
+
+
+def validate_rule(rule, *, extra_ops: Collection[str] = ()):
     """Return True if *rule* is a rule line hashcat will accept.
 
     Stricter than :func:`count_ops`, which only knows the ops this module
@@ -347,7 +404,14 @@ def validate_rule(rule):
     non-ASCII characters, an over-long line, and more than
     ``MAX_RULE_FUNCTIONS`` functions. Comments and blank lines are not rules
     and are rejected too; callers strip those first if they want to keep them.
+
+    *extra_ops* names probed ops the target hashcat is known to run (see
+    hate_crack.rule_probe): ``"A"`` accepts ``AN"STR"`` and ``"N"`` accepts
+    ``NnXY``. Omitted, neither is accepted -- the screen stays safe for a
+    hashcat that would drop them silently.
     """
+    if extra_ops:
+        extra_ops = frozenset(extra_ops)
     if not isinstance(rule, str) or not rule:
         return False
     if len(rule) > MAX_RULE_LENGTH:
@@ -364,7 +428,19 @@ def validate_rule(rule):
         if rule[i] == " ":
             i += 1
             continue
-        kinds = RULE_OP_ARGS.get(rule[i])
+        op = rule[i]
+        if op == "A" and "A" in extra_ops:
+            span = _insert_string_span(rule, i)
+            if span is None:
+                return False
+            i, functions = span
+            count += functions
+            if count > MAX_RULE_FUNCTIONS:
+                return False
+            continue
+        kinds = RULE_OP_ARGS.get(op)
+        if kinds is None and op in extra_ops:
+            kinds = PROBED_OP_ARGS.get(op)
         if kinds is None:
             return False
         # Arguments are measured rather than counted, because hashcat decodes

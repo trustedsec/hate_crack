@@ -75,6 +75,6 @@ class TestSelectorResetsCompleter:
         sentinel = object()
         readline.set_completer(lambda t, s: None)
         with patch("builtins.input", return_value="/some/path"):
-            m.select_file_with_autocomplete("Pick a file")
+            m.select_file_with_autocomplete("Pick a file", base_dir=None)
         assert readline.get_completer() is None
         del sentinel

@@ -185,7 +185,7 @@ class TestSelectorReturnContract:
 
         m = self._main()
         with patch("builtins.input", return_value=""):
-            result = m.select_file_with_autocomplete("Pick a file")
+            result = m.select_file_with_autocomplete("Pick a file", base_dir=None)
         assert result == ""
         assert result.strip() == ""  # the call shape that used to crash
 
@@ -194,7 +194,9 @@ class TestSelectorReturnContract:
 
         m = self._main()
         with patch("builtins.input", return_value="/a.txt,/b.txt"):
-            result = m.select_file_with_autocomplete("Pick", allow_multiple=True)
+            result = m.select_file_with_autocomplete(
+                "Pick", allow_multiple=True, base_dir=None
+            )
         assert result == ["/a.txt", "/b.txt"]
 
     def test_single_path_returns_a_string_even_with_allow_multiple(self):
@@ -202,7 +204,9 @@ class TestSelectorReturnContract:
 
         m = self._main()
         with patch("builtins.input", return_value="/a.txt"):
-            result = m.select_file_with_autocomplete("Pick", allow_multiple=True)
+            result = m.select_file_with_autocomplete(
+                "Pick", allow_multiple=True, base_dir=None
+            )
         assert result == "/a.txt"
 
 

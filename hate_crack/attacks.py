@@ -1,11 +1,14 @@
-import glob
 import os
-import readline
 from collections.abc import Callable
 from typing import Any
 
 from hate_crack import notify as _notify
 from hate_crack import pcfg_native
+from hate_crack import mask_rules
+from hate_crack import rule_concat
+from hate_crack import tokenmask
+from hate_crack import association
+from hate_crack import table_attack
 from hate_crack.pipal_hints import pipal_hint_words
 from hate_crack.ui import get_ui
 from hate_crack.api import (
@@ -19,15 +22,11 @@ from hate_crack.api import (
     list_hashmob_combined_left,
     weakpass_wordlist_menu,
 )
-from hate_crack.cli import configure_completion, prompt_int
+from hate_crack.cli import path_completion, prompt_int
 from hate_crack.formatting import print_multicolumn_list
 from hate_crack.hashcat_paths import hashcat_major_version
 from hate_crack.llm import clean_research_field
 from hate_crack.menu import interactive_menu
-
-
-def _configure_readline(completer):
-    configure_completion(completer)
 
 
 def _as_path_list(result) -> list[str]:
@@ -91,13 +90,17 @@ def _select_rules(ctx) -> list[str] | None:
 
     example_line = ""
     if len(rule_files) >= 2:
-        example_line = f"For example 1+1 will run {rule_files[0]} chained twice and 1,2 would run {rule_files[0]} and then {rule_files[1]} sequentially.\n"
+        example_line = (
+            f"For example 1+1 will run {rule_files[0]} chained twice, 1,2 would run "
+            f"{rule_files[0]} and then {rule_files[1]} sequentially, and 1&2 runs "
+            "both as one list (rule counts add instead of multiply).\n"
+        )
     elif len(rule_files) == 1:
         example_line = f"For example 1+1 will run {rule_files[0]} chained twice.\n"
 
     while rule_choice is None:
         raw_choice = get_ui().ask(
-            "Enter Comma separated list of rules you would like to run. To run rules chained use the + symbol.\n"
+            "Enter Comma separated list of rules you would like to run. To run rules chained use the + symbol, or & to join them into one list.\n"
             f"{example_line}"
             "Choose wisely: ",
             choices=rule_choices,
@@ -129,7 +132,43 @@ def _select_rules(ctx) -> list[str] | None:
     elif "0" in rule_choice:
         selected_rules = [""]
     else:
+        concat_fallback_warned = False
         for choice in rule_choice:
+            if "&" in choice:
+                if "+" in choice:
+                    get_ui().warn(
+                        f"[!] Skipping {choice}: it uses both + and &; use one."
+                    )
+                    continue
+                paths = []
+                ignored = []
+                for rule in choice.split("&"):
+                    if not rule.strip():
+                        continue
+                    try:
+                        index = int(rule)
+                    except ValueError:
+                        index = 0
+                    if 1 <= index <= len(rule_files):
+                        paths.append(os.path.join(rules_dir, rule_files[index - 1]))
+                    else:
+                        ignored.append(rule)
+                if ignored:
+                    pieces = ", ".join(repr(piece) for piece in ignored)
+                    get_ui().warn(
+                        f"[!] Ignoring {pieces} in {choice}: not a listed rule number."
+                    )
+                if not paths:
+                    continue
+                supported = rule_concat.supports_rules_concat(ctx.hcatBin)
+                if not supported and len(paths) > 1 and not concat_fallback_warned:
+                    get_ui().warn(
+                        "[!] This hashcat has no --rules-concat; running the "
+                        "&-joined rule files one after another instead."
+                    )
+                    concat_fallback_warned = True
+                selected_rules.extend(rule_concat.chains_for(paths, supported))
+                continue
             if "+" in choice:
                 combined_choice = ""
                 choices = choice.split("+")
@@ -178,53 +217,33 @@ def quick_crack(ctx: Any) -> None:
         styles=entry_styles,
     )
 
-    def path_completer(text, state):
-        base = list_dir
-        if not text:
-            pattern = os.path.join(base, "*")
-            matches = glob.glob(pattern)
-        else:
-            text = os.path.expanduser(text)
-            if text.startswith(("/", "./", "../", "~")):
-                matches = glob.glob(text + "*")
-            else:
-                pattern = os.path.join(base, text + "*")
-                matches = glob.glob(pattern)
-        matches = [m + "/" if os.path.isdir(m) else m for m in matches]
-        try:
-            return matches[state]
-        except IndexError:
-            return None
-
-    _configure_readline(path_completer)
-
-    while wordlist_choice is None:
-        try:
-            raw_choice = get_ui().ask(
-                "\nEnter path of wordlist or wordlist directory (tab to autocomplete).\n"
-                f"Press Enter for default wordlist directory [{default_dir}]: ",
-                choices=wordlist_choices,
-            )
-            raw_choice = raw_choice.strip()
-            if raw_choice == "":
-                wordlist_choice = default_dir
-            elif raw_choice.isdigit() and 1 <= int(raw_choice) <= len(
-                wordlist_entries_meta
-            ):
-                chosen = os.path.join(
-                    list_dir, wordlist_entries_meta[int(raw_choice) - 1].name
+    with path_completion(list_dir):
+        while wordlist_choice is None:
+            try:
+                raw_choice = get_ui().ask(
+                    "\nEnter path of wordlist or wordlist directory (tab to autocomplete).\n"
+                    f"Press Enter for default wordlist directory [{default_dir}]: ",
+                    choices=wordlist_choices,
                 )
-                if os.path.exists(chosen):
-                    wordlist_choice = chosen
-                    get_ui().say(str(wordlist_choice))
-            elif os.path.exists(raw_choice):
-                wordlist_choice = raw_choice
-            else:
-                wordlist_choice = None
-                get_ui().say("Please enter a valid wordlist or wordlist directory.")
-        except ValueError:
-            get_ui().say("Please enter a valid number.")
-    readline.set_completer(None)
+                raw_choice = raw_choice.strip()
+                if raw_choice == "":
+                    wordlist_choice = default_dir
+                elif raw_choice.isdigit() and 1 <= int(raw_choice) <= len(
+                    wordlist_entries_meta
+                ):
+                    chosen = os.path.join(
+                        list_dir, wordlist_entries_meta[int(raw_choice) - 1].name
+                    )
+                    if os.path.exists(chosen):
+                        wordlist_choice = chosen
+                        get_ui().say(str(wordlist_choice))
+                elif os.path.exists(raw_choice):
+                    wordlist_choice = raw_choice
+                else:
+                    wordlist_choice = None
+                    get_ui().say("Please enter a valid wordlist or wordlist directory.")
+            except ValueError:
+                get_ui().say("Please enter a valid number.")
 
     selected_rules = _select_rules(ctx)
     if selected_rules is None:
@@ -391,8 +410,7 @@ def _prompt_fingerprint_wordlist(ctx) -> str:
         if use_default != "n":
             return configured
 
-    _configure_readline(_wordlist_path_completer(ctx))
-    try:
+    with path_completion(ctx.hcatWordlists):
         return (
             get_ui()
             .ask(
@@ -401,8 +419,6 @@ def _prompt_fingerprint_wordlist(ctx) -> str:
             )
             .strip()
         )
-    finally:
-        readline.set_completer(None)
 
 
 def fingerprint_crack(ctx: Any) -> None:
@@ -629,7 +645,13 @@ def hybrid_crack(ctx: Any) -> None:
     get_ui().say(f"Hash type: {ctx.hcatHashType}")
     get_ui().say(f"Hash file: {ctx.hcatHashFile}")
 
-    ctx.hcatHybrid(ctx.hcatHashType, ctx.hcatHashFile, wordlists)
+    rule_file = _prompt_mask_rule_file(ctx)
+    if rule_file:
+        ctx.hcatHybrid(
+            ctx.hcatHashType, ctx.hcatHashFile, wordlists, rule_file=rule_file
+        )
+    else:
+        ctx.hcatHybrid(ctx.hcatHashType, ctx.hcatHashFile, wordlists)
 
 
 def pathwell_crack(ctx: Any) -> None:
@@ -682,8 +704,14 @@ def corporate_masks_crack(ctx: Any) -> None:
         "maximum", min_len, max(min_len, ctx.CORPORATE_MASK_DEFAULT_MAX_LEN)
     )
 
+    rule_file = _prompt_mask_rule_file(ctx)
     _notify.prompt_notify_for_attack("Corporate Masks")
-    ctx.hcatCorporateMasks(ctx.hcatHashType, ctx.hcatHashFile, min_len, max_len)
+    if rule_file:
+        ctx.hcatCorporateMasks(
+            ctx.hcatHashType, ctx.hcatHashFile, min_len, max_len, rule_file=rule_file
+        )
+    else:
+        ctx.hcatCorporateMasks(ctx.hcatHashType, ctx.hcatHashFile, min_len, max_len)
 
 
 def prince_attack(ctx: Any) -> None:
@@ -1052,8 +1080,14 @@ def rosetta_attack(ctx: Any) -> None:
         if not description:
             get_ui().warn("[!] Description cannot be empty.")
             return
+        rule_file = _prompt_mask_rule_file(ctx)
         _notify.prompt_notify_for_attack("Rosetta Mask")
-        ctx.hcatRosettaMask(ctx.hcatHashType, ctx.hcatHashFile, description)
+        if rule_file:
+            ctx.hcatRosettaMask(
+                ctx.hcatHashType, ctx.hcatHashFile, description, rule_file=rule_file
+            )
+        else:
+            ctx.hcatRosettaMask(ctx.hcatHashType, ctx.hcatHashFile, description)
         return
 
     get_ui().say("Mines hashcat --debug-mode 5 logs, which hate_crack writes for every")
@@ -1105,31 +1139,6 @@ def middle_combinator(ctx: Any) -> None:
     ctx.hcatMiddleCombinator(ctx.hcatHashType, ctx.hcatHashFile)
 
 
-def _wordlist_path_completer(ctx):
-    """Tab-completer for a wordlist path prompt, rooted at ctx.hcatWordlists
-    unless the user has typed an absolute/relative/home-anchored path."""
-
-    def path_completer(text, state):
-        base = ctx.hcatWordlists
-        if not text:
-            pattern = os.path.join(base, "*")
-            matches = glob.glob(pattern)
-        else:
-            expanded = os.path.expanduser(text)
-            if expanded.startswith(("/", "./", "../", "~")):
-                matches = glob.glob(expanded + "*")
-            else:
-                pattern = os.path.join(base, expanded + "*")
-                matches = glob.glob(pattern)
-        matches = [m + "/" if os.path.isdir(m) else m for m in matches]
-        try:
-            return matches[state]
-        except IndexError:
-            return None
-
-    return path_completer
-
-
 def _prompt_wordlist_paths(ctx, max_count: int) -> list[str]:
     """Prompt for wordlist paths one at a time with tab-autocomplete.
 
@@ -1137,26 +1146,24 @@ def _prompt_wordlist_paths(ctx, max_count: int) -> list[str]:
     Returns a list of resolved, valid file paths.
     """
 
-    _configure_readline(_wordlist_path_completer(ctx))
-
     collected: list[str] = []
     count = 1
-    while len(collected) < max_count:
-        raw = (
-            get_ui()
-            .ask(f"\nWordlist #{count} (tab to autocomplete, blank to finish): ")
-            .strip()
-        )
-        if not raw:
-            break
-        resolved = ctx._resolve_wordlist_path(raw, ctx.hcatWordlists)
-        if os.path.isfile(resolved):
-            collected.append(resolved)
-            get_ui().say(f"Added: {resolved}")
-            count += 1
-        else:
-            get_ui().say(f"Not found: {resolved}")
-    readline.set_completer(None)
+    with path_completion(ctx.hcatWordlists):
+        while len(collected) < max_count:
+            raw = (
+                get_ui()
+                .ask(f"\nWordlist #{count} (tab to autocomplete, blank to finish): ")
+                .strip()
+            )
+            if not raw:
+                break
+            resolved = ctx._resolve_wordlist_path(raw, ctx.hcatWordlists)
+            if os.path.isfile(resolved):
+                collected.append(resolved)
+                get_ui().say(f"Added: {resolved}")
+                count += 1
+            else:
+                get_ui().say(f"Not found: {resolved}")
     return collected
 
 
@@ -1350,11 +1357,8 @@ def _pick_training_wordlist(ctx: Any, title: str = "Training Wordlists"):
     get_ui().say("\tq. Cancel")
     # The numbered entries are not the only valid answer -- a path typed here
     # should tab-complete like every other wordlist prompt does.
-    _configure_readline(_wordlist_path_completer(ctx))
-    try:
+    with path_completion(ctx.hcatWordlists):
         return _pick_training_wordlist_loop(ctx, entries_meta, choices)
-    finally:
-        readline.set_completer(None)
 
 
 def _pick_training_wordlist_loop(
@@ -1510,7 +1514,7 @@ def _markov_pick_training_source(ctx: Any):
             return out_path
         if sel.lower() == "p":
             path = ctx.select_file_with_autocomplete(
-                "\tPath to training file (tab to autocomplete)"
+                "\tPath to training file (tab to autocomplete)", base_dir=None
             )
             return path.strip() if path else None
         try:
@@ -1538,26 +1542,7 @@ _EXTENDED_CHARSET_SLOTS = ("5", "6", "7", "8")
 _EXTENDED_CHARSET_MAJOR = 7
 
 
-def _custom_charset_slots(mask: str) -> list[int]:
-    """Return the `?1`-`?8` slots a mask references, ascending and deduplicated.
-
-    Scans token by token rather than substring-matching, because `??` is
-    hashcat's escape for a literal `?`: in `??1` the `1` is a literal
-    character, not a reference to charset 1.
-    """
-    slots: set[int] = set()
-    i = 0
-    while i < len(mask) - 1:
-        if mask[i] == "?":
-            code = mask[i + 1]
-            if code in _CLASSIC_CHARSET_SLOTS + _EXTENDED_CHARSET_SLOTS:
-                slots.add(int(code))
-            # Skip the token character too, so an escaped `??` cannot let the
-            # second `?` open a token with whatever follows it.
-            i += 2
-            continue
-        i += 1
-    return sorted(slots)
+_custom_charset_slots = tokenmask.custom_charset_slots
 
 
 def _hashcat_major(ctx: Any) -> int | None:
@@ -1696,6 +1681,264 @@ def adhoc_mask_crack(ctx: Any) -> None:
     )
 
 
+def token_mask_crack(ctx: Any) -> None:
+    _notify.prompt_notify_for_attack("Token Mask")
+    get_ui().say("\n\tToken Mask Attack")
+    if not tokenmask.supports_tokenmask(ctx.hcatBin):
+        get_ui().warn(
+            "\t[!] This hashcat build has no attack mode 13 (Token Mask). "
+            "It needs a hashcat built from master after 2026-11-26."
+        )
+        return
+    get_ui().say(
+        "\tEach ?1-?8 position draws a whole token: a line of a tokenset file, "
+        "or an inline charset."
+    )
+    get_ui().say(
+        "\tThe built-ins ?l ?u ?d ?s ?a ?b are still single bytes. One mask "
+        "per run; mask files are not supported."
+    )
+    mask = get_ui().ask("\tMask (e.g. ?1?1?d?d): ").strip()
+    if not mask:
+        return
+
+    slots = _custom_charset_slots(mask)
+    if not slots:
+        get_ui().warn(
+            "\t[!] This mask uses no ?1-?8 slot, so it is an ordinary byte mask. "
+            "Use Ad-hoc Mask (menu 14) instead."
+        )
+        return
+
+    tokensets = tokenmask.list_tokensets(
+        tokenmask.tokenset_search_dirs(ctx.hcatBin, getattr(ctx, "hcatPath", ""))
+    )
+    choices = [(str(n), name) for n, (name, _path) in enumerate(tokensets, 1)]
+    names_by_path = {path: name for name, path in tokensets}
+    charsets: dict[int, str] = {}
+    for slot in slots:
+        if slot in charsets:
+            continue
+        while True:
+            if tokensets:
+                get_ui().say("\n\tAvailable tokensets:")
+                for n, name in choices:
+                    get_ui().say(f"\t[{n}] {name}")
+            else:
+                get_ui().say("\n\tNo shipped tokensets were found.")
+            answer = (
+                get_ui()
+                .ask(
+                    f"\tCharset for ?{slot} (number, file path, or inline like ?l?d): ",
+                    choices=choices,
+                )
+                .strip()
+            )
+            if answer.isdigit() and tokensets:
+                index = int(answer)
+                if not 1 <= index <= len(tokensets):
+                    get_ui().warn(
+                        f"\t[!] Pick a number from 1 to {len(tokensets)}, "
+                        "or type a path or charset."
+                    )
+                    continue
+                value = tokensets[index - 1][1]
+            else:
+                try:
+                    value = tokenmask.resolve_charset(answer, tokensets)
+                except ValueError:
+                    get_ui().warn("\t[!] A charset is required.")
+                    continue
+                if tokenmask.looks_like_missing_tokenset(answer, value):
+                    get_ui().warn(
+                        f"\t[!] No tokenset named '{value}' was found; using it "
+                        "as an inline charset of its literal bytes."
+                    )
+            break
+
+        if names_by_path.get(value) in tokenmask.LATIN_ACCENT_SETS:
+            widen = get_ui().ask(
+                f"\tThat set holds only accented letters. Add a-z and A-Z to ?{slot}? (Y/n): "
+            )
+            if widen.strip().lower() not in ("n", "no"):
+                try:
+                    charsets = tokenmask.widen_with_ascii(charsets, slot, value, slots)
+                    continue
+                except ValueError as exc:
+                    get_ui().warn(f"\t[!] {exc}; keeping the file as-is.")
+        charsets[slot] = value
+
+    get_ui().say("\n\tIncrement bounds count token positions, not bytes.")
+    increment, inc_min, inc_max = _prompt_increment()
+
+    ctx.hcatTokenMask(
+        ctx.hcatHashType,
+        ctx.hcatHashFile,
+        mask,
+        charsets,
+        increment=increment,
+        increment_min=inc_min,
+        increment_max=inc_max,
+    )
+
+
+def association_crack(ctx: Any) -> None:
+    _notify.prompt_notify_for_attack("Association")
+    get_ui().say("\n\tAssociation Attack")
+    if not association.supports_association(ctx.hcatBin):
+        get_ui().warn(
+            "\t[!] This hashcat build has no account-aware association attack "
+            "(-a 9 without a wordlist). It needs a hashcat built from master "
+            "after 2026-09-12."
+        )
+        return
+    hash_type = str(ctx.hcatHashType)
+    if association.association_kind(hash_type) is None:
+        get_ui().warn(f"\t[!] {association.refusal_reason(hash_type)}")
+        return
+    get_ui().say(
+        "\tEach hash is tried only with candidates built from its own account "
+        "name, so a large hash list is many small attacks."
+    )
+    get_ui().say(
+        "\tPhases: words (the name's words as they stand), rules (the words "
+        "through a rule list), pcfg (a grammar around them; it never ends)."
+    )
+    answer = get_ui().ask("\tPhases [words,rules]: ").strip()
+    phases = (
+        tuple(p.strip() for p in answer.split(",") if p.strip())
+        or association.DEFAULT_PHASES
+    )
+    rule_file = None
+    rule_max = None
+    if "rules" in phases:
+        raw = _rule_select_file(
+            ctx,
+            "\tRule file for the rules phase (blank for hashcat's "
+            "rules/rockyou-30000.rule): ",
+        )
+        if raw:
+            expanded = os.path.expanduser(raw)
+            path = (
+                expanded
+                if os.path.isabs(expanded)
+                else os.path.join(ctx.rulesDirectory, expanded)
+            )
+            if not os.path.isfile(path):
+                get_ui().warn(f"\t[!] Rule file not found: {raw}")
+                return
+            rule_file = path
+        raw_max = get_ui().ask("\tHow many rules of it to use [1000]: ").strip()
+        if raw_max:
+            if not raw_max.isdigit() or int(raw_max) == 0:
+                get_ui().warn("\t[!] The rule count must be a whole number above 0.")
+                return
+            rule_max = int(raw_max)
+    ctx.hcatAssociation(
+        ctx.hcatHashType,
+        ctx.hcatHashFile,
+        phases=phases,
+        rule_file=rule_file,
+        rule_max=rule_max,
+    )
+
+
+def table_crack(ctx: Any) -> None:
+    _notify.prompt_notify_for_attack("Table")
+    get_ui().say("\n\tTable Attack")
+    if not table_attack.supports_table(ctx.hcatBin):
+        get_ui().warn(
+            "\t[!] This hashcat build has no attack mode 5 (Table). It needs a "
+            "hashcat built from master after 2026-09-10."
+        )
+        return
+    get_ui().say(
+        "\tEach character (or token) of each word is replaced from the tables, "
+        "choosing independently at every position: leetspeak, case, emoji, or "
+        "a keyboard layout."
+    )
+    get_ui().say(
+        "\t[*] template=1 and maxperm=N are set from the command line: "
+        "hate_crack table ... --template --maxperm N"
+    )
+    with path_completion(ctx.hcatWordlists):
+        raw = get_ui().ask("\tWordlist (tab to autocomplete): ").strip()
+    if not raw:
+        get_ui().warn("\t[!] A wordlist is required.")
+        return
+    wordlist = ctx._resolve_wordlist_path(raw, ctx.hcatWordlists)
+    if not wordlist or not os.path.isfile(wordlist):
+        get_ui().warn(f"\t[!] Wordlist not found: {raw}")
+        return
+
+    tables = table_attack.list_tables(
+        table_attack.table_search_dirs(ctx.hcatBin, getattr(ctx, "hcatPath", ""))
+    )
+    choices = [(str(n), name) for n, (name, _path) in enumerate(tables, 1)]
+    if tables:
+        get_ui().say("\n\tAvailable tables:")
+        for n, name in choices:
+            get_ui().say(f"\t[{n}] {name}")
+    else:
+        get_ui().say("\n\tNo shipped tables were found; type a table file path.")
+    answer = get_ui().ask(
+        "\tTables (numbers, names or paths, comma-separated): ", choices=choices
+    )
+    picked: list[str] = []
+    layout = False
+    for item in (part.strip() for part in answer.split(",")):
+        if not item:
+            continue
+        if item.isdigit() and 1 <= int(item) <= len(tables):
+            name, path = tables[int(item) - 1]
+        else:
+            path = table_attack.resolve_table(item, tables)
+            name = item
+            if path is None:
+                get_ui().warn(f"\t[!] No table named or found at '{item}'.")
+                return
+        layout = layout or table_attack.is_layout(name) or table_attack.is_layout(path)
+        picked.append(path)
+    if not picked:
+        get_ui().warn("\t[!] At least one table is needed.")
+        return
+
+    identity = True
+    if layout:
+        off = get_ui().ask(
+            "\tA layout table converts whole words. Run with identity=0 "
+            "(convert every matching character)? (Y/n): "
+        )
+        identity = off.strip().lower() in ("n", "no")
+    raw_cap = (
+        get_ui()
+        .ask("\tKeep at most N replacements per source, cap=N (blank for no limit): ")
+        .strip()
+    )
+    cap = None
+    if raw_cap:
+        if not raw_cap.isdigit():
+            get_ui().warn("\t[!] cap must be a whole number.")
+            return
+        cap = int(raw_cap)
+    single = False
+    if identity:
+        one = get_ui().ask(
+            "\tOne substitution per candidate instead of every combination, "
+            "single=1? (y/N): "
+        )
+        single = one.strip().lower() in ("y", "yes")
+    ctx.hcatTable(
+        ctx.hcatHashType,
+        ctx.hcatHashFile,
+        wordlist,
+        picked,
+        cap=cap,
+        single=single,
+        identity=identity,
+    )
+
+
 def markov_brute_force(ctx: Any) -> None:
     _notify.prompt_notify_for_attack("Markov Brute Force")
     get_ui().say("\n\tMarkov Brute Force Attack")
@@ -1739,7 +1982,8 @@ def combipow_crack(ctx: Any) -> None:
     wordlist = None
     while wordlist is None:
         path = ctx.select_file_with_autocomplete(
-            "Enter path to wordlist (max 63 lines recommended, tab to autocomplete)"
+            "Enter path to wordlist (max 63 lines recommended, tab to autocomplete)",
+            base_dir=ctx.hcatWordlists,
         )
         path = path.strip() if path else ""
         if not path:
@@ -1804,55 +2048,34 @@ def generate_rules_crack(ctx: Any) -> None:
         styles=entry_styles,
     )
 
-    def path_completer(text, state):
-        base = ctx.hcatWordlists
-        if not text:
-            pattern = os.path.join(base, "*")
-            matches = glob.glob(pattern)
-        else:
-            text = os.path.expanduser(text)
-            if text.startswith(("/", "./", "../", "~")):
-                matches = glob.glob(text + "*")
-            else:
-                pattern = os.path.join(base, text + "*")
-                matches = glob.glob(pattern)
-        matches = [m + "/" if os.path.isdir(m) else m for m in matches]
-        try:
-            return matches[state]
-        except IndexError:
-            return None
-
-    _configure_readline(path_completer)
-
     wordlist_choice = None
-    while wordlist_choice is None:
-        try:
-            raw_choice = get_ui().ask(
-                "\nEnter path of wordlist (tab to autocomplete).\n"
-                f"Press Enter for default wordlist directory [{ctx.hcatWordlists}]: ",
-                choices=wordlist_choices,
-            )
-            raw_choice = raw_choice.strip()
-            if raw_choice == "":
-                wordlist_choice = ctx.hcatWordlists
-            elif raw_choice.isdigit() and 1 <= int(raw_choice) <= len(entries_meta):
-                chosen = os.path.join(
-                    ctx.hcatWordlists, entries_meta[int(raw_choice) - 1].name
+    with path_completion(ctx.hcatWordlists):
+        while wordlist_choice is None:
+            try:
+                raw_choice = get_ui().ask(
+                    "\nEnter path of wordlist (tab to autocomplete).\n"
+                    f"Press Enter for default wordlist directory [{ctx.hcatWordlists}]: ",
+                    choices=wordlist_choices,
                 )
-                if os.path.isdir(chosen) or os.path.isfile(chosen):
-                    wordlist_choice = chosen
-                    get_ui().say(str(wordlist_choice))
+                raw_choice = raw_choice.strip()
+                if raw_choice == "":
+                    wordlist_choice = ctx.hcatWordlists
+                elif raw_choice.isdigit() and 1 <= int(raw_choice) <= len(entries_meta):
+                    chosen = os.path.join(
+                        ctx.hcatWordlists, entries_meta[int(raw_choice) - 1].name
+                    )
+                    if os.path.isdir(chosen) or os.path.isfile(chosen):
+                        wordlist_choice = chosen
+                        get_ui().say(str(wordlist_choice))
+                    else:
+                        get_ui().warn(f"[!] {chosen} no longer exists.")
+                elif os.path.exists(raw_choice):
+                    wordlist_choice = raw_choice
                 else:
-                    get_ui().warn(f"[!] {chosen} no longer exists.")
-            elif os.path.exists(raw_choice):
-                wordlist_choice = raw_choice
-            else:
-                get_ui().warn("[!] Wordlist not found. Please enter a valid path.")
-                readline.set_completer(None)
-                return
-        except ValueError:
-            get_ui().say("Please enter a valid number.")
-    readline.set_completer(None)
+                    get_ui().warn("[!] Wordlist not found. Please enter a valid path.")
+                    return
+            except ValueError:
+                get_ui().say("Please enter a valid number.")
 
     ctx.hcatGenerateRules(
         ctx.hcatHashType, ctx.hcatHashFile, rule_count, wordlist_choice
@@ -1914,45 +2137,25 @@ def permute_crack(ctx: Any) -> None:
     )
     get_ui().say("=" * 60)
 
-    def path_completer(text, state):
-        base = ctx.hcatWordlists
-        if not text:
-            pattern = os.path.join(base, "*")
-            matches = glob.glob(pattern)
-        else:
-            text = os.path.expanduser(text)
-            if text.startswith(("/", "./", "../", "~")):
-                matches = glob.glob(text + "*")
-            else:
-                pattern = os.path.join(base, text + "*")
-                matches = glob.glob(pattern)
-        matches = [m + "/" if os.path.isdir(m) else m for m in matches]
-        try:
-            return matches[state]
-        except IndexError:
-            return None
-
-    _configure_readline(path_completer)
-
     wordlist_path = None
-    while wordlist_path is None:
-        raw = (
-            get_ui()
-            .ask("\nEnter path to a wordlist FILE (tab to autocomplete): ")
-            .strip()
-        )
-        if not raw:
-            continue
-        if not os.path.exists(raw):
-            get_ui().warn(f"[!] Path not found: {raw}")
-            continue
-        if os.path.isdir(raw):
-            get_ui().warn(
-                "[!] A directory was provided. Please enter a single wordlist file."
+    with path_completion(ctx.hcatWordlists):
+        while wordlist_path is None:
+            raw = (
+                get_ui()
+                .ask("\nEnter path to a wordlist FILE (tab to autocomplete): ")
+                .strip()
             )
-            continue
-        wordlist_path = raw
-    readline.set_completer(None)
+            if not raw:
+                continue
+            if not os.path.exists(raw):
+                get_ui().warn(f"[!] Path not found: {raw}")
+                continue
+            if os.path.isdir(raw):
+                get_ui().warn(
+                    "[!] A directory was provided. Please enter a single wordlist file."
+                )
+                continue
+            wordlist_path = raw
 
     ctx.hcatPermute(ctx.hcatHashType, ctx.hcatHashFile, wordlist_path)
 
@@ -1980,48 +2183,45 @@ def combinator_submenu(ctx: Any) -> None:
 
 
 def _rule_select_file(ctx: Any, prompt: str = "Rule file: ") -> str:
-    """Prompt for a rule file path with tab-autocomplete."""
-    import glob as _glob
+    """Prompt for a rule file path with tab-autocomplete.
 
-    def rule_completer(text: str, state: int) -> str | None:
-        base = ctx.rulesDirectory
-        if not text:
-            pattern = os.path.join(base, "*")
-        else:
-            text = os.path.expanduser(text)
-            if text.startswith(("/", "./", "../", "~")):
-                pattern = text + "*"
-            else:
-                pattern = os.path.join(base, text + "*")
-        # Glob once per branch, on the same resolved pattern, then filter and
-        # mark from that single candidate list -- deriving directory markers
-        # from a separately hardcoded join broke the free-path branches
-        # (./..., ../...), since os.path.join only discards `base` when the
-        # second argument is absolute.
-        candidates = _glob.glob(pattern)
-        matches = [
-            entry + "/" if os.path.isdir(entry) else entry
-            for entry in candidates
-            # Directories are always offered -- you have to be able to walk
-            # into one. Files are limited to *.rule, matching the empty-input
-            # case, so typing a character does not surface notes or backups
-            # the empty prompt hides. Filtering post-glob (rather than baking
-            # ".rule" into the glob pattern) keeps incremental completion
-            # working once the typed text reaches the extension itself, e.g.
-            # "best64.r" still matches "best64.rule".
-            if os.path.isdir(entry) or entry.endswith(".rule")
-        ]
-        matches = sorted(set(matches))
-        try:
-            return matches[state]
-        except IndexError:
-            return None
-
-    _configure_readline(rule_completer)
-    try:
+    Completion is anchored to the rules directory and limited to ``*.rule``
+    files (directories are always offered, so notes and backups beside the
+    rules stay hidden while ``best64.r`` still completes to ``best64.rule``).
+    Returns the raw text; the caller resolves a bare name against the rules
+    directory.
+    """
+    with path_completion(ctx.rulesDirectory, file_filter=".rule"):
         return get_ui().ask(prompt).strip()
-    finally:
-        readline.set_completer(None)
+
+
+def _prompt_mask_rule_file(ctx: Any) -> str | None:
+    """Ask for an optional rule file to apply to every mask candidate.
+
+    Asked only when this hashcat applies rules outside ``-a 0``, so older
+    builds see exactly today's prompts. A bare name resolves against the
+    rules directory.
+    """
+    if not mask_rules.supports_mask_rules(ctx.hcatBin):
+        return None
+    raw = _rule_select_file(
+        ctx, "\nRule file to apply to every candidate (blank for none): "
+    )
+    if not raw:
+        return None
+    expanded = os.path.expanduser(raw)
+    if os.path.isabs(expanded):
+        path = expanded
+    else:
+        # A bare name lives in the rules directory; the completer also offers
+        # ./ and ../ paths, which mean the current directory.
+        path = os.path.join(ctx.rulesDirectory, expanded)
+        if not os.path.isfile(path):
+            path = expanded
+    if not os.path.isfile(path):
+        get_ui().warn(f"[!] Rule file not found: {raw}; running without rules.")
+        return None
+    return path
 
 
 def rule_cleanup_handler(ctx: Any) -> None:
@@ -2035,7 +2235,7 @@ def rule_cleanup_handler(ctx: Any) -> None:
         get_ui().warn(f"[!] File not found: {infile}")
         return
     outfile = ctx.select_file_with_autocomplete(
-        "Output file path (tab to autocomplete)"
+        "Output file path (tab to autocomplete)", base_dir=None
     )
     outfile = outfile.strip() if outfile else ""
     if not outfile:
@@ -2056,7 +2256,7 @@ def rule_optimize_handler(ctx: Any) -> None:
         get_ui().warn(f"[!] File not found: {infile}")
         return
     outfile = ctx.select_file_with_autocomplete(
-        "Output file path (tab to autocomplete)"
+        "Output file path (tab to autocomplete)", base_dir=None
     )
     outfile = outfile.strip() if outfile else ""
     if not outfile:
@@ -2079,7 +2279,7 @@ def rule_cleanup_and_optimize_handler(ctx: Any) -> None:
         get_ui().warn(f"[!] File not found: {infile}")
         return
     outfile = ctx.select_file_with_autocomplete(
-        "Output file path (tab to autocomplete)"
+        "Output file path (tab to autocomplete)", base_dir=None
     )
     outfile = outfile.strip() if outfile else ""
     if not outfile:
@@ -2153,7 +2353,7 @@ def wordlist_filter_length(ctx: Any) -> None:
         get_ui().warn(f"[!] File not found: {infile}")
         return
     outfile = ctx.select_file_with_autocomplete(
-        "[*] Enter path to output wordlist"
+        "[*] Enter path to output wordlist", base_dir=None
     ).strip()
     if not outfile:
         get_ui().warn("[!] Output path cannot be empty.")
@@ -2179,7 +2379,7 @@ def wordlist_filter_charclass_include(ctx: Any) -> None:
         get_ui().warn(f"[!] File not found: {infile}")
         return
     outfile = ctx.select_file_with_autocomplete(
-        "[*] Enter path to output wordlist"
+        "[*] Enter path to output wordlist", base_dir=None
     ).strip()
     if not outfile:
         get_ui().warn("[!] Output path cannot be empty.")
@@ -2205,7 +2405,7 @@ def wordlist_filter_charclass_exclude(ctx: Any) -> None:
         get_ui().warn(f"[!] File not found: {infile}")
         return
     outfile = ctx.select_file_with_autocomplete(
-        "[*] Enter path to output wordlist"
+        "[*] Enter path to output wordlist", base_dir=None
     ).strip()
     if not outfile:
         get_ui().warn("[!] Output path cannot be empty.")
@@ -2231,7 +2431,7 @@ def wordlist_cut_substring(ctx: Any) -> None:
         get_ui().warn(f"[!] File not found: {infile}")
         return
     outfile = ctx.select_file_with_autocomplete(
-        "[*] Enter path to output wordlist"
+        "[*] Enter path to output wordlist", base_dir=None
     ).strip()
     if not outfile:
         get_ui().warn("[!] Output path cannot be empty.")
@@ -2267,7 +2467,7 @@ def wordlist_split_by_length(ctx: Any) -> None:
         get_ui().warn(f"[!] File not found: {infile}")
         return
     outdir = ctx.select_file_with_autocomplete(
-        "[*] Enter output directory path"
+        "[*] Enter output directory path", base_dir=None
     ).strip()
     if not outdir:
         get_ui().warn("[!] Output directory cannot be empty.")
@@ -2300,7 +2500,7 @@ def wordlist_subtract_words(ctx: Any) -> None:
             get_ui().warn(f"[!] File not found: {remove_file}")
             return
         outfile = ctx.select_file_with_autocomplete(
-            "[*] Enter path to output wordlist"
+            "[*] Enter path to output wordlist", base_dir=None
         ).strip()
         if not outfile:
             get_ui().warn("[!] Output path cannot be empty.")
@@ -2317,7 +2517,7 @@ def wordlist_subtract_words(ctx: Any) -> None:
             get_ui().warn(f"[!] File not found: {infile}")
             return
         outfile = ctx.select_file_with_autocomplete(
-            "[*] Enter path to output wordlist"
+            "[*] Enter path to output wordlist", base_dir=None
         ).strip()
         if not outfile:
             get_ui().warn("[!] Output path cannot be empty.")
@@ -2351,7 +2551,8 @@ def wordlist_shard(ctx: Any) -> None:
         get_ui().warn(f"[!] File not found: {infile}")
         return
     outbase = ctx.select_file_with_autocomplete(
-        "[*] Enter output base path (part numbers are appended, e.g. wl.001)"
+        "[*] Enter output base path (part numbers are appended, e.g. wl.001)",
+        base_dir=None,
     ).strip()
     if not outbase:
         get_ui().warn("[!] Output path cannot be empty.")
@@ -2405,7 +2606,7 @@ def wordlist_optimize(ctx: Any) -> None:
             get_ui().say(f"    {p}")
         return
     outdir = ctx.select_file_with_autocomplete(
-        "[*] Enter output directory path"
+        "[*] Enter output directory path", base_dir=None
     ).strip()
     if not outdir:
         get_ui().warn("[!] Output directory cannot be empty.")

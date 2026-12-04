@@ -83,6 +83,7 @@ __all__ = [
     "read_entries",
     "remove_legacy_store",
     "reset_store",
+    "rules_identity",
     "target_id",
 ]
 
@@ -308,6 +309,11 @@ class CoverageSpec:
     # and rules be recognised as a repeat. Filtering it would be unsound,
     # because the extra candidates differ every time.
     record_only: bool = False
+    # The rule files were run as one list with ``--rules-concat`` (their rule
+    # counts add) rather than chained (their counts multiply). Each line is
+    # then an ordinary rule entry, keyed exactly as a single-file run of it,
+    # so concatenated and single-file runs recognise each other.
+    rules_concat: bool = False
 
 
 @dataclass(frozen=True)
@@ -361,8 +367,26 @@ def _chain_entry(rule_files: tuple[str, ...]) -> str | None:
         entries = read_entries(path)
         if not entries:
             return None
-        parts.append(hashlib.sha256("\n".join(entries).encode()).hexdigest())
+        joined = "\n".join(entries).encode("utf-8", "surrogateescape")
+        parts.append(hashlib.sha256(joined).hexdigest())
     return "chain:" + ":".join(parts)
+
+
+def rules_identity(rule_files: tuple[str, ...]) -> str | None:
+    """A variant fragment naming the exact rule set a mask run applied.
+
+    A rule file multiplies every mask line by the same rules, so with the rule
+    set fixed each mask line is still an independent unit and stays
+    filterable. Putting this in ``CoverageSpec.variant`` keeps a rule run from
+    sharing keys with the same masks run plainly or with other rules. Content
+    based (comments and blank lines ignored, order kept), so editing the file
+    is new ground. None when any file has no rule lines or cannot be read:
+    the caller must then pass no spec at all.
+    """
+    entry = _chain_entry(rule_files)
+    if entry is None:
+        return None
+    return "rules=" + entry.removeprefix("chain:")
 
 
 def plan_run(spec: CoverageSpec, store: CoverageStore | None = None) -> RunPlan:
@@ -403,6 +427,24 @@ def plan_run(spec: CoverageSpec, store: CoverageStore | None = None) -> RunPlan:
     }
 
     if spec.rule_files:
+        if len(spec.rule_files) > 1 and spec.rules_concat:
+            concatenated: list[str] = []
+            for path in spec.rule_files:
+                file_entries = read_entries(path)
+                if not file_entries:
+                    # Unreadable, or nothing but comments: the run's rule set
+                    # cannot be established, so neither filter nor record.
+                    return _INERT
+                concatenated.extend(file_entries)
+            return _plan_entries(
+                kind="rule",
+                entries=list(dict.fromkeys(concatenated)),
+                # Several files feed one run, so there is no single file to
+                # rewrite: skip when everything is covered, else run whole.
+                source_path=None,
+                filterable=False,
+                **common,
+            )
         if len(spec.rule_files) > 1:
             entry = _chain_entry(spec.rule_files)
             if entry is None:

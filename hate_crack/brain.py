@@ -64,6 +64,7 @@ from pathlib import Path
 
 from hate_crack import attack_coverage as _coverage
 from hate_crack import hashcat_paths
+from hate_crack import process_control
 
 CACHE_FILENAME = "slow_modes.json"
 
@@ -430,19 +431,28 @@ def _spawn_server(hcat_bin: str, port: int, password: str, timer: int):
         # A Ctrl-C mid-spawn must not orphan the child: nothing else holds a
         # reference to it (we haven't set _PROC yet), so shutdown() could
         # never reach it once this exception propagated past ensure_server.
-        _kill_quietly(proc)
+        _stop_quietly(proc)
         return None
 
     # Never came up within the window -- give up rather than hand back a
     # process nothing is actually listening on.
-    _kill_quietly(proc)
+    _stop_quietly(proc)
     return None
 
 
-def _kill_quietly(proc) -> None:
+def _stop_quietly(proc) -> None:
+    """Stop a brain server this process started.
+
+    SIGTERM first: hashcat's brain server handles it like SIGINT and writes
+    every database out before exiting, which SIGKILL would lose. SIGKILL
+    follows if it is still running after the grace period.
+    """
     try:
         if proc.poll() is None:
-            proc.kill()
+            # A shorter grace than ctrl-C gets: this runs from atexit, where a
+            # long stall would hang interpreter exit.
+            process_control.stop_process(proc, grace=5)
+            # The reap that stop_process deliberately omits after SIGKILL.
             proc.wait(timeout=5)
     except (OSError, subprocess.SubprocessError):
         pass
@@ -548,4 +558,4 @@ def shutdown() -> None:
     _SERVER = None
     if proc is None:
         return
-    _kill_quietly(proc)
+    _stop_quietly(proc)
