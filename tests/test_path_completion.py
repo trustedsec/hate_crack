@@ -99,6 +99,51 @@ def test_context_manager_restores_on_exception(library):
     assert readline.get_completer() is None
 
 
+@pytest.fixture
+def nested_rules(tmp_path):
+    (tmp_path / "best64.rule").write_text("u\n")
+    (tmp_path / "hybrid").mkdir()
+    (tmp_path / "hybrid" / "prepend_s.rule").write_text("^s\n")
+    (tmp_path / "hybrid" / "append_1.rule").write_text("$1\n")
+    return tmp_path
+
+
+def test_recurse_completes_a_bare_name_in_a_subdir(nested_rules):
+    # The reported bug: `prepend_s` lives in hybrid/ and must complete by bare
+    # basename for the rule-file pickers (hybrid / corporate masks / rosetta).
+    completer = make_path_completer(
+        str(nested_rules), file_filter=".rule", recurse=True
+    )
+    got = _collect(completer, "prepend_s")
+    assert got == [str(nested_rules / "hybrid" / "prepend_s.rule")]
+
+
+def test_recurse_still_completes_top_level_names(nested_rules):
+    completer = make_path_completer(
+        str(nested_rules), file_filter=".rule", recurse=True
+    )
+    got = _collect(completer, "best64")
+    assert got == [str(nested_rules / "best64.rule")]
+
+
+def test_recurse_empty_input_stays_top_level(nested_rules):
+    # Empty input must NOT dump every nested file; it lists the top level only.
+    completer = make_path_completer(
+        str(nested_rules), file_filter=".rule", recurse=True
+    )
+    got = set(_collect(completer, ""))
+    assert str(nested_rules / "best64.rule") in got
+    assert str(nested_rules / "hybrid") + "/" in got
+    assert str(nested_rules / "hybrid" / "prepend_s.rule") not in got
+
+
+def test_non_recursive_does_not_find_nested(nested_rules):
+    # The wordlist/table/combipow pickers stay one level deep (huge corpora).
+    completer = make_path_completer(str(nested_rules), file_filter=".rule")
+    got = _collect(completer, "prepend_s")
+    assert got == []
+
+
 def test_base_dir_is_a_required_argument():
     # No silent default: the anchor must be passed, even if it is None.
     with pytest.raises(TypeError):
