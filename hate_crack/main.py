@@ -10955,10 +10955,16 @@ def export_excel():
         return
 
 
-# Show README
+# Show README and CHANGELOG
 def show_readme():
-    with open(hate_path + "/readme.md") as hcatReadme:
-        get_ui().say(hcatReadme.read())
+    """Display README.md followed by CHANGELOG.md from the asset directory."""
+    for name in ("README.md", "CHANGELOG.md"):
+        doc_path = os.path.join(hate_path, name)
+        try:
+            with open(doc_path, encoding="utf-8") as doc:
+                get_ui().say(doc.read())
+        except OSError:
+            get_ui().warn(f"[!] {name} not found at {doc_path}")
 
 
 # Analyze Hashcat Rules

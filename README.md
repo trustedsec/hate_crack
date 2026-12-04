@@ -1415,7 +1415,7 @@ All tests use mocked API calls, so they can run without connectivity to a Hashvi
   (95) Analyze hashes with Pipal
   (96) Export Output to Excel Format
   (97) Display Cracked Hashes
-  (98) Display README
+  (98) Display README/CHANGELOG
   (99) Quit
 
 Select a task:
