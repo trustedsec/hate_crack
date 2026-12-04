@@ -2188,10 +2188,13 @@ def _rule_select_file(ctx: Any, prompt: str = "Rule file: ") -> str:
     Completion is anchored to the rules directory and limited to ``*.rule``
     files (directories are always offered, so notes and backups beside the
     rules stay hidden while ``best64.r`` still completes to ``best64.rule``).
-    Returns the raw text; the caller resolves a bare name against the rules
-    directory.
+    Completion recurses into subdirectories, so a bare name like ``prepend_s``
+    completes to a nested ``hybrid/prepend_s.rule`` -- rule libraries are small
+    and commonly group rules in folders, unlike the wordlist pickers, which
+    stay one level deep for multi-gigabyte corpora. Returns the raw text; the
+    caller resolves a bare name against the rules directory.
     """
-    with path_completion(ctx.rulesDirectory, file_filter=".rule"):
+    with path_completion(ctx.rulesDirectory, file_filter=".rule", recurse=True):
         return get_ui().ask(prompt).strip()
 
 

@@ -63,7 +63,10 @@ def configure_completion(completer, display_matches_hook=None) -> None:
 
 
 def make_path_completer(
-    base_dir: Optional[str], *, file_filter: Optional[str] = None
+    base_dir: Optional[str],
+    *,
+    file_filter: Optional[str] = None,
+    recurse: bool = False,
 ) -> Callable[[str, int], Optional[str]]:
     """Return a readline completer for a filesystem path prompt.
 
@@ -80,6 +83,16 @@ def make_path_completer(
     copies all shared. ``file_filter`` (e.g. ``".rule"``) limits *files* to
     that suffix while always offering directories, so the rule picker's
     ``*.rule`` filter folds in without a bespoke completer.
+
+    ``recurse`` makes a **bare** typed prefix (no ``/``, ``~``, ``./`` or
+    ``../``) also match inside subdirectories, so a name like ``prepend_s``
+    completes to ``hybrid/prepend_s.rule``. It is opt-in and used only by the
+    rule-file pickers, whose library is small and nests rules in folders like
+    ``hybrid/``. The wordlist/table/combipow pickers stay one level deep on
+    purpose: a wordlist corpus can be tens of gigabytes across many
+    directories, and a recursive glob there would stall the prompt. Empty
+    input always lists the top level only -- recursing an empty prefix would
+    dump the entire tree.
     """
 
     def completer(text: str, state: int) -> Optional[str]:
@@ -90,6 +103,12 @@ def make_path_completer(
             expanded = os.path.expanduser(text)
             if expanded.startswith(("/", "./", "../", "~")):
                 matches = glob.glob(expanded + "*")
+            elif base_dir and recurse:
+                # ``**`` matches zero or more directories, so this one glob
+                # covers both the top level and any nested match.
+                matches = glob.glob(
+                    os.path.join(base_dir, "**", expanded + "*"), recursive=True
+                )
             elif base_dir:
                 matches = glob.glob(os.path.join(base_dir, expanded + "*"))
             else:
@@ -111,6 +130,7 @@ def path_completion(
     base_dir: Optional[str],
     *,
     file_filter: Optional[str] = None,
+    recurse: bool = False,
     display_hook=None,
 ) -> Iterator[None]:
     """Install the canonical path completer for the duration of the block.
@@ -118,9 +138,12 @@ def path_completion(
     Binds Tab to a :func:`make_path_completer` for ``base_dir`` and always
     clears the completer on the way out, so a stale file-path completer never
     leaks into the next (numeric or y/n) prompt -- even when the body raises.
+
+    ``recurse`` is forwarded to :func:`make_path_completer`; see there for why
+    only the rule-file pickers opt in.
     """
     configure_completion(
-        make_path_completer(base_dir, file_filter=file_filter),
+        make_path_completer(base_dir, file_filter=file_filter, recurse=recurse),
         display_matches_hook=display_hook,
     )
     try:

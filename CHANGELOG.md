@@ -9,6 +9,9 @@ Dates are omitted for releases predating this file; see the git tags for exact t
 
 ## [Unreleased]
 
+### Fixed
+- **The rule-file picker now completes names inside subdirectories.** The prompt for an optional rule to apply to every candidate (Hybrid, Corporate Masks, Rosetta) anchors tab completion to the rules directory but only matched its top level, so a bare name like `prepend_s` for a rule kept in a folder such as `hybrid/` completed to nothing. Rule-file completion now recurses, so `prepend_s` completes to `hybrid/prepend_s.rule`. The wordlist, table, and combipow pickers stay one level deep on purpose, since a wordlist corpus can span many large directories.
+
 ## [2.41.0] - 2026-12-03
 
 ### Added
