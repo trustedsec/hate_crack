@@ -3,7 +3,8 @@
 hashcat's attack mode 4 reads pcfg_cracker ``trainer.py`` output directly, so a
 grammar trained on an engagement's cracked passwords can be merged with the
 stock ``default-passwords`` ruleset. Everything here is pure except
-:func:`run_trainer`, the one subprocess boundary.
+:func:`run_trainer`, the one subprocess boundary (it also owns the grammar
+directory's atomic install).
 
 PCFG learns from frequency, so the training file carries one line per unique
 crack as ``<count> <plaintext>`` (``trainer.py --prefixcount``), where the count
@@ -14,17 +15,24 @@ byte, ``$HEX[...]`` wrapper included; the trainer decodes those itself.
 
 from __future__ import annotations
 
+import glob
 import os
+import shutil
+import subprocess
+import sys
 from collections import Counter
 from dataclasses import dataclass
 
 __all__ = [
+    "TRAIN_TIMEOUT_SECONDS",
     "TrainPaths",
+    "TrainerError",
     "TrainingSet",
     "build_training_set",
     "count_cracked",
     "is_stale",
     "resolve_setting",
+    "run_trainer",
 ]
 
 
@@ -148,7 +156,7 @@ def is_stale(cracked_path: str, grammar_dir: str) -> bool:
     """True when there is no grammar yet, or the cracked file changed after it.
 
     The grammar directory's mtime is taken as its install time. This relies on
-    the installer, :func:`run_trainer` (added later in this module), writing a
+    the installer, :func:`run_trainer`, writing a
     fresh directory and renaming it into place, then touching it. A grammar
     edited in place would not be noticed.
     """
@@ -181,3 +189,127 @@ def resolve_setting(
         return value, None
     bounds = f"{minimum}-{maximum}" if maximum is not None else f"{minimum} or greater"
     return default, f"[!] {name} must be {bounds}; got {value!r}. Using {default}."
+
+
+# trainer.py runs about 10k passwords a second, so this ceiling is roughly
+# 18M unique cracks -- far beyond an engagement -- and exists only so a wedged
+# trainer cannot hang the session.
+TRAIN_TIMEOUT_SECONDS = 30 * 60
+_LOG_TAIL_LINES = 10
+
+
+class TrainerError(RuntimeError):
+    """trainer.py did not produce a grammar; the message says why."""
+
+
+def _log_tail(log_path: str) -> str:
+    try:
+        with open(log_path, "rb") as fh:
+            lines = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return ""
+    tail = [line for line in lines if line.strip()][-_LOG_TAIL_LINES:]
+    return ("\n" + "\n".join(tail)) if tail else ""
+
+
+def _remove_stray(grammar_dir: str) -> None:
+    """Delete tmp/old directories a crashed or interrupted run left behind."""
+    pattern = glob.escape(grammar_dir)
+    for path in glob.glob(pattern + ".tmp-*") + glob.glob(pattern + ".old-*"):
+        shutil.rmtree(path, ignore_errors=True)
+
+
+def _install(tmp_dir: str, grammar_dir: str) -> None:
+    """Swap *tmp_dir* into place as *grammar_dir*.
+
+    POSIX rename cannot replace a non-empty directory, so the old grammar is
+    renamed aside first. A crash between the two renames leaves no grammar,
+    which only means the next run retrains.
+    """
+    old = None
+    if os.path.lexists(grammar_dir):
+        old = f"{grammar_dir}.old-{os.getpid()}"
+        os.rename(grammar_dir, old)
+    os.rename(tmp_dir, grammar_dir)
+    os.utime(grammar_dir)
+    if old:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def _kill(proc: subprocess.Popen) -> None:
+    proc.kill()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
+def run_trainer(
+    trainer_script: str,
+    training_path: str,
+    grammar_dir: str,
+    log_path: str,
+    *,
+    timeout: int = TRAIN_TIMEOUT_SECONDS,
+) -> None:
+    """Train *training_path* into *grammar_dir* with pcfg_cracker's trainer.py.
+
+    - ``--rule`` is an absolute path: trainer.py joins it onto its own
+      ``Rules/`` directory, and an absolute path is the only way to keep a
+      grammar full of plaintexts out of the tool install.
+    - ``--encoding utf-8`` and ``stdin=DEVNULL``: without chardet the trainer
+      asks an interactive question and, at EOF, spins forever.
+    - ``-W ignore``: its banner raises SyntaxWarnings on current Python.
+    - trainer.py exits 0 when it gives up, so success is judged by
+      ``Grammar/grammar.txt`` existing, not by the exit status alone.
+
+    Raises :class:`TrainerError` on failure, leaving any existing grammar in
+    place. ``KeyboardInterrupt`` kills the trainer, cleans up, and propagates.
+    """
+    grammar_dir = os.path.abspath(grammar_dir)
+    _remove_stray(grammar_dir)
+    tmp_dir = f"{grammar_dir}.tmp-{os.getpid()}"
+    cmd = [
+        sys.executable,
+        "-W",
+        "ignore",
+        trainer_script,
+        "--training",
+        os.path.abspath(training_path),
+        "--rule",
+        tmp_dir,
+        "--encoding",
+        "utf-8",
+        "--prefixcount",
+    ]
+    fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "wb") as log:
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            cwd=os.path.dirname(grammar_dir),
+        )
+        try:
+            returncode = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill(proc)
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            raise TrainerError(
+                f"trainer.py timed out after {timeout}s" + _log_tail(log_path)
+            ) from None
+        except BaseException:
+            _kill(proc)
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            raise
+    os.chmod(log_path, 0o600)
+    if returncode != 0 or not os.path.isfile(
+        os.path.join(tmp_dir, "Grammar", "grammar.txt")
+    ):
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise TrainerError(
+            f"trainer.py exited {returncode} without a grammar" + _log_tail(log_path)
+        )
+    os.chmod(tmp_dir, 0o700)
+    _install(tmp_dir, grammar_dir)

@@ -1,10 +1,16 @@
 """Tests for hate_crack.pcfg_train: training-set building and helpers."""
 
 import os
+import shutil
+import subprocess
+import sys
 import time
 from collections import Counter
+from pathlib import Path
 
-from hate_crack import pcfg_train
+import pytest
+
+from hate_crack import pcfg_native, pcfg_train
 
 NT_A = "a" * 32
 NT_B = "b" * 32
@@ -163,3 +169,241 @@ def test_resolve_setting_falls_back_with_a_warning():
 def test_hash_counts_ignores_lines_not_in_the_cracked_set(tmp_path):
     path = _write(tmp_path / "h.txt", b"x\nx\ny\n")
     assert pcfg_train._hash_counts(path, None, {b"x"}) == Counter({b"x": 2})
+
+
+FAKE_OK = """
+import os, sys
+rule = sys.argv[sys.argv.index("--rule") + 1]
+os.makedirs(os.path.join(rule, "Grammar"))
+with open(os.path.join(rule, "Grammar", "grammar.txt"), "w") as fh:
+    fh.write("A5\\t1.0\\n")
+print("trained")
+"""
+
+FAKE_READS_STDIN = "import sys\nsys.stdin.read()\n" + FAKE_OK
+
+FAKE_SLEEPS = "import time\ntime.sleep(60)\n"
+
+FAKE_NO_GRAMMAR = "print('Exiting...')\n"  # trainer.py exits 0 on failure
+
+FAKE_FAILS = "import sys\nprint('boom')\nsys.exit(3)\n"
+
+
+def _script(tmp_path, body, name="trainer.py"):
+    path = tmp_path / name
+    path.write_text(body)
+    return str(path)
+
+
+def _train_input(tmp_path):
+    path = tmp_path / "h.txt.pcfg.train"
+    path.write_bytes(b"2 alpha1\n1 beta2\n")
+    return str(path)
+
+
+def test_run_trainer_installs_grammar_and_builds_argv(tmp_path, monkeypatch):
+    seen = {}
+    real_popen = subprocess.Popen
+
+    def spy(cmd, **kwargs):
+        seen["cmd"], seen["kwargs"] = cmd, kwargs
+        return real_popen(cmd, **kwargs)
+
+    monkeypatch.setattr(pcfg_train.subprocess, "Popen", spy)
+    grammar = tmp_path / "h.txt.pcfg"
+    log = tmp_path / "h.txt.pcfg.log"
+    pcfg_train.run_trainer(
+        _script(tmp_path, FAKE_OK), _train_input(tmp_path), str(grammar), str(log)
+    )
+    assert (grammar / "Grammar" / "grammar.txt").is_file()
+    assert (os.stat(grammar).st_mode & 0o777) == 0o700
+    assert (os.stat(log).st_mode & 0o777) == 0o600
+    cmd = seen["cmd"]
+    assert cmd[:3] == [sys.executable, "-W", "ignore"]
+    rule = cmd[cmd.index("--rule") + 1]
+    assert os.path.isabs(rule) and rule.startswith(str(grammar) + ".tmp-")
+    assert cmd[cmd.index("--encoding") + 1] == "utf-8"
+    assert "--prefixcount" in cmd
+    assert "--save_sensitive" not in cmd
+    assert seen["kwargs"]["stdin"] is subprocess.DEVNULL
+    assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
+
+
+def test_run_trainer_does_not_hang_on_stdin(tmp_path):
+    grammar = tmp_path / "h.txt.pcfg"
+    pcfg_train.run_trainer(
+        _script(tmp_path, FAKE_READS_STDIN),
+        _train_input(tmp_path),
+        str(grammar),
+        str(tmp_path / "log"),
+        timeout=20,
+    )
+    assert grammar.is_dir()
+
+
+def test_run_trainer_replaces_an_existing_grammar(tmp_path):
+    grammar = tmp_path / "h.txt.pcfg"
+    (grammar / "Alpha").mkdir(parents=True)
+    (grammar / "Alpha" / "old.txt").write_text("old")
+    pcfg_train.run_trainer(
+        _script(tmp_path, FAKE_OK),
+        _train_input(tmp_path),
+        str(grammar),
+        str(tmp_path / "log"),
+    )
+    assert (grammar / "Grammar" / "grammar.txt").is_file()
+    assert not (grammar / "Alpha" / "old.txt").exists()
+    assert not list(tmp_path.glob("h.txt.pcfg.old-*"))
+
+
+def test_run_trainer_removes_stray_dirs(tmp_path):
+    grammar = tmp_path / "h.txt.pcfg"
+    (tmp_path / "h.txt.pcfg.tmp-99999").mkdir()
+    (tmp_path / "h.txt.pcfg.old-99999").mkdir()
+    pcfg_train.run_trainer(
+        _script(tmp_path, FAKE_OK),
+        _train_input(tmp_path),
+        str(grammar),
+        str(tmp_path / "log"),
+    )
+    assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
+    assert not list(tmp_path.glob("h.txt.pcfg.old-*"))
+
+
+@pytest.mark.parametrize("body", [FAKE_FAILS, FAKE_NO_GRAMMAR])
+def test_failed_training_keeps_the_existing_grammar(tmp_path, body):
+    grammar = tmp_path / "h.txt.pcfg"
+    grammar.mkdir()
+    (grammar / "keep.txt").write_text("keep")
+    with pytest.raises(pcfg_train.TrainerError) as err:
+        pcfg_train.run_trainer(
+            _script(tmp_path, body),
+            _train_input(tmp_path),
+            str(grammar),
+            str(tmp_path / "log"),
+        )
+    assert (grammar / "keep.txt").read_text() == "keep"
+    assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
+    assert ("boom" in str(err.value)) or ("Exiting" in str(err.value))
+
+
+def test_timeout_kills_the_trainer(tmp_path):
+    grammar = tmp_path / "h.txt.pcfg"
+    with pytest.raises(pcfg_train.TrainerError, match="timed out after 1s"):
+        pcfg_train.run_trainer(
+            _script(tmp_path, FAKE_SLEEPS),
+            _train_input(tmp_path),
+            str(grammar),
+            str(tmp_path / "log"),
+            timeout=1,
+        )
+    assert not grammar.exists()
+    assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
+
+
+def test_keyboard_interrupt_kills_cleans_and_propagates(tmp_path, monkeypatch):
+    killed = []
+
+    class FakeProc:
+        def __init__(self, cmd, **kwargs):
+            rule = cmd[cmd.index("--rule") + 1]
+            os.makedirs(rule)
+            self.calls = 0
+
+        def wait(self, timeout=None):
+            self.calls += 1
+            if self.calls == 1:
+                raise KeyboardInterrupt
+            return -9
+
+        def kill(self):
+            killed.append(True)
+
+    monkeypatch.setattr(pcfg_train.subprocess, "Popen", FakeProc)
+    with pytest.raises(KeyboardInterrupt):
+        pcfg_train.run_trainer(
+            "unused.py",
+            _train_input(tmp_path),
+            str(tmp_path / "h.txt.pcfg"),
+            str(tmp_path / "log"),
+        )
+    assert killed == [True]
+    assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+REAL_TRAINER = REPO_ROOT / "pcfg_cracker" / "trainer.py"
+
+
+def _require_real_trainer():
+    if REAL_TRAINER.is_file():
+        return
+    if os.environ.get("CI"):
+        pytest.fail("pcfg_cracker submodule is missing in CI")
+    pytest.skip(
+        "pcfg_cracker submodule not checked out (git submodule update --init pcfg_cracker)"
+    )
+
+
+def _synthetic_training_file(tmp_path):
+    lines = []
+    for i in range(50):
+        lines.append(f"{(i % 3) + 1} alpha{i}")
+        lines.append(f"1 Beta{i}{i}!")
+    path = tmp_path / "real.pcfg.train"
+    path.write_text("\n".join(lines) + "\n")
+    return str(path)
+
+
+def test_real_trainer_writes_only_where_told(tmp_path):
+    _require_real_trainer()
+    rules = REPO_ROOT / "pcfg_cracker" / "Rules"
+    before = sorted(os.listdir(rules))
+    grammar = tmp_path / "real.pcfg"
+    pcfg_train.run_trainer(
+        str(REAL_TRAINER),
+        _synthetic_training_file(tmp_path),
+        str(grammar),
+        str(tmp_path / "log"),
+        timeout=300,
+    )
+    assert (grammar / "Grammar" / "grammar.txt").is_file()
+    assert sorted(os.listdir(rules)) == before
+
+
+def test_real_grammar_loads_in_hashcat_merged_with_default(tmp_path):
+    _require_real_trainer()
+    hashcat = shutil.which("hashcat")
+    if not hashcat or not pcfg_native.supports_pcfg(hashcat):
+        pytest.skip("hashcat with attack mode 4 not available")
+    if "default-passwords" not in pcfg_native.list_rulesets():
+        pytest.skip("hashcat default-passwords ruleset not installed")
+    grammar = tmp_path / "real.pcfg"
+    pcfg_train.run_trainer(
+        str(REAL_TRAINER),
+        _synthetic_training_file(tmp_path),
+        str(grammar),
+        str(tmp_path / "log"),
+        timeout=300,
+    )
+    result = subprocess.run(
+        [
+            hashcat,
+            "-m",
+            "0",
+            "-a",
+            "4",
+            "--stdout",
+            "-l",
+            "5",
+            str(grammar),
+            "default-passwords",
+            "weights=70:30",
+        ],
+        capture_output=True,
+        timeout=120,
+        stdin=subprocess.DEVNULL,
+        cwd=tmp_path,
+    )
+    assert result.returncode == 0, result.stderr.decode(errors="replace")
+    assert result.stdout.strip()
