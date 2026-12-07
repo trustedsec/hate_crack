@@ -824,7 +824,7 @@ The PCFG Attack (option 20) uses hashcat's built-in attack mode 4 when the hashc
 
 `pcfgRuleset`, `pcfgMaxCandidates`, `pcfgMode`, `pcfgSkipBrute` and `pcfgAllLower` apply to the `pcfg_guesser.py` pipe only; the native engine ignores them.
 
-### hashcat directories (`hcatCachePath`)
+### hashcat directories (`hcatCachePath`, `hcatProfileDir`)
 
 hashcat keeps compiled kernels and wordlist seek databases in a cache, at
 hashcat's default location (`~/.cache/hashcat/cache`) unless told otherwise. Set `hcatCachePath` in
@@ -846,6 +846,33 @@ across a team box, so each kernel is compiled once:
   `hcatTuning` value is adopted (and validated like the key); when both are set
   and differ, the config key wins and hate_crack warns that it ignored the
   `hcatTuning` value.
+
+**Per-engagement profile (`hcatProfileDir`).** hashcat keeps its potfile and
+session files (restore points, logs) in one per-user directory, so cracks and
+sessions from every engagement end up mixed. Set `hcatProfileDir` to give a
+run its own, passed to hashcat as `--profile-dir`:
+
+    HCAT_PROFILE_DIR="$PWD/hashcat-profile" hate_crack.py hashes.txt 1000
+
+or, in `config.json`, `"hcatProfileDir": ".hashcat"`. A relative path resolves
+against the directory you start hate_crack from, so that one setting gives
+every engagement directory its own profile.
+
+- hate_crack creates the directory (mode 0700) if it is missing; hashcat
+  itself refuses a missing one.
+- The potfile moves with it while `hcatPotfilePath` is `auto` (the default).
+  An explicit `hcatPotfilePath` stays where it is, because hashcat prefers an
+  explicit `--potfile-path`; only the sessions move.
+- The kernel cache does not move (use `hcatCachePath` for that).
+- To resume a session started with a profile, hashcat needs the same
+  `--profile-dir` again: `hashcat --profile-dir <dir> --session <name> --restore`.
+- hashcat stops printing its "Found ~/.hashcat" notice under a profile, but
+  hate_crack still reports a stranded `~/.hashcat`, and
+  `--migrate-hashcat-home` always copies into the shared directory, never into
+  a profile.
+- On a hashcat without `--profile-dir` the setting is ignored with a warning.
+- A `--profile-dir` written in `hcatTuning` is lifted out and treated as this
+  setting (the config key wins if both are set).
 
 ### Optimized kernels (`optimizedKernelAttacks`)
 

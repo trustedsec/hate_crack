@@ -11,6 +11,7 @@ Dates are omitted for releases predating this file; see the git tags for exact t
 
 ### Added
 - **`hcatCachePath` shares one hashcat cache across a team box.** Also settable with the `HCAT_CACHE_PATH` environment variable. Passed as `--cache-path` on builds that have it, so kernels and wordlist seek databases are built once. The directory must exist; a missing one is reported at startup and hashcat keeps its default cache rather than refusing every attack. A `--cache-path` in `hcatTuning` is adopted as the setting.
+- **`hcatProfileDir` keeps each engagement's potfile and sessions apart.** Passed as `--profile-dir` on builds that have it, created if missing. An `auto` potfile follows the profile, attack coverage reads hashcat's session log from it, and a relative value resolves against the working directory so one setting covers every engagement. `HCAT_PROFILE_DIR` overrides it per run.
 
 ## [2.42.0] - 2026-12-04
 
