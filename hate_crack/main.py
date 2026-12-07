@@ -1150,7 +1150,21 @@ def _say_or_warn(lines):
             get_ui().say(line)
 
 
-def _configure_hashcat_dirs(*, hcat_bin=None, potfile_explicit=False):
+def _potfile_setting_is_auto(args, config):
+    """True when the effective potfile setting is the ``auto`` sentinel.
+
+    A CLI ``--potfile-path`` wins over the config value: ``auto`` there is
+    still the sentinel, any other value is an explicit path, and
+    ``--no-potfile-path`` is an explicit "none".
+    """
+    if getattr(args, "no_potfile_path", False):
+        return False
+    cli = getattr(args, "potfile_path", None)
+    value = cli if cli is not None else config.get("hcatPotfilePath")
+    return str(value or "").strip().lower() == _hashcat_paths.AUTO
+
+
+def _configure_hashcat_dirs(*, hcat_bin=None, potfile_auto=None):
     """Resolve the directories handed to hashcat, once per run.
 
     Lifts an operator's own ``--cache-path`` and ``--profile-dir`` out of
@@ -1161,9 +1175,11 @@ def _configure_hashcat_dirs(*, hcat_bin=None, potfile_explicit=False):
 
     A resolved profile is also handed to ``hashcat_paths`` (so the session-log
     reader and an ``"auto"`` potfile follow it) and ``hcatPotfilePath`` is
-    re-resolved into it, but only when the potfile setting is ``"auto"`` and
-    the CLI did not pass ``--potfile-path`` / ``--no-potfile-path``
-    (*potfile_explicit*). Call it after ``hcatPotfilePath`` is assigned.
+    re-resolved into it, but only when the effective potfile setting is
+    ``"auto"`` (*potfile_auto*; ``None`` reads the config value, ``main()``
+    passes ``_potfile_setting_is_auto`` so the CLI is honoured). Call it after
+    ``hcatPotfilePath`` is assigned, and before ``check_tuning_flags()`` so
+    hashcat is never probed with a profile that does not exist yet.
     """
     global hcatTuning, hcatCachePath, hcatProfileDir, hcatPotfilePath
     bin_name = hcat_bin or hcatBin
@@ -1217,14 +1233,24 @@ def _configure_hashcat_dirs(*, hcat_bin=None, potfile_explicit=False):
     _say_or_warn((*notes, *profile.warnings))
     if hcatProfileDir:
         _hashcat_paths.set_profile_dir(hcatProfileDir)
-        get_ui().say(f"[*] hashcat profile: {hcatProfileDir}")
-        setting_raw = str(config_parser.get("hcatPotfilePath") or "").strip()
-        if not potfile_explicit and setting_raw.lower() == _hashcat_paths.AUTO:
+        if potfile_auto is None:
+            potfile_auto = (
+                str(config_parser.get("hcatPotfilePath") or "").strip().lower()
+                == _hashcat_paths.AUTO
+            )
+        state = "created" if profile.created else "existing"
+        if potfile_auto:
             # hashcat prefers an explicit --potfile-path over the profile's,
             # so an "auto" setting is re-resolved into the profile.
             hcatPotfilePath = _hashcat_paths.resolve_potfile_setting(
-                setting_raw, base_dir=hate_path, hcat_bin=bin_name
+                _hashcat_paths.AUTO, base_dir=hate_path, hcat_bin=bin_name
             )
+            detail = f"sessions; potfile {hcatPotfilePath}"
+        elif hcatPotfilePath:
+            detail = f"sessions; potfile unchanged: {hcatPotfilePath}"
+        else:
+            detail = "sessions"
+        get_ui().say(f"[*] hashcat profile ({state}): {hcatProfileDir} ({detail})")
 
 
 def _append_hashcat_dir_args(cmd):
@@ -11648,16 +11674,16 @@ def main():
     if flags.optimized_kernel_disabled:
         disable_optimized_kernel()
         get_ui().say("[*] Optimized kernels (-O) disabled for this run")
-    if not SKIP_INIT:
-        check_tuning_flags()
+    # Before the tuning-flag check: its probe runs hashcat with hcatTuning, and
+    # hashcat exits 254 on a --profile-dir / --cache-path that does not exist
+    # yet, so the flag would be dropped as unsupported before it is lifted out.
     hcatPotfilePath = flags.potfile_path
     _configure_hashcat_dirs(
         hcat_bin=hcatBin,
-        potfile_explicit=(
-            getattr(args, "potfile_path", None) is not None
-            or bool(getattr(args, "no_potfile_path", False))
-        ),
+        potfile_auto=_potfile_setting_is_auto(args, config_parser),
     )
+    if not SKIP_INIT:
+        check_tuning_flags()
 
     setup_logging(logger, hate_path, debug_mode)
 

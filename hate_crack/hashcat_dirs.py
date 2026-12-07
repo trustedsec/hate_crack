@@ -32,6 +32,7 @@ class DirSetting(NamedTuple):
 
     path: str | None
     warnings: tuple[str, ...]
+    created: bool = False
 
 
 def _scan_tuning_flag(
@@ -171,9 +172,12 @@ def resolve_profile_dir(
     hashcat refuses a profile that does not exist (exit 254), but unlike a
     shared cache a per-engagement profile is expected to be new, so it is
     created here with the same 0700 hashcat uses for its own data
-    directory. A relative value is taken from *cwd*, so a single relative
-    setting gives every engagement directory its own profile. *source*
-    names where the value came from, for the warnings.
+    directory. The 0700 mode applies to the profile directory itself, not
+    to parents created on the way; an existing directory is used as-is and
+    keeps its mode. ``created`` on the result says whether this call made
+    the directory. A relative value is taken from *cwd*, so a single
+    relative setting gives every engagement directory its own profile.
+    *source* names where the value came from, for the warnings.
     """
     value = (str(raw) if raw is not None else "").strip()
     if not value:
@@ -193,6 +197,7 @@ def resolve_profile_dir(
             None,
             (f"[!] {source} {path} exists and is not a directory; ignoring it.",),
         )
+    existed = os.path.isdir(path)
     try:
         os.makedirs(path, mode=0o700, exist_ok=True)
     except OSError as exc:
@@ -201,4 +206,4 @@ def resolve_profile_dir(
         )
     if not os.access(path, os.R_OK | os.W_OK | os.X_OK):
         return DirSetting(None, (f"[!] {source} {path} is not writable; ignoring it.",))
-    return DirSetting(path, ())
+    return DirSetting(path, (), created=not existed)

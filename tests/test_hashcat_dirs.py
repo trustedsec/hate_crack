@@ -227,7 +227,7 @@ def test_profile_empty_means_no_flag(unsupported, tmp_path):
 def test_profile_is_created_with_private_mode(supported, tmp_path):
     target = tmp_path / "eng" / "hc"
     setting = hd.resolve_profile_dir(str(target), cwd="/x", hcat_bin="hc")
-    assert setting == hd.DirSetting(str(target), ())
+    assert setting == hd.DirSetting(str(target), (), created=True)
     assert target.is_dir()
     assert (target.stat().st_mode & 0o777) == 0o700
 
@@ -236,6 +236,20 @@ def test_profile_relative_path_anchors_to_cwd(supported, tmp_path):
     setting = hd.resolve_profile_dir(".hashcat", cwd=str(tmp_path), hcat_bin="hc")
     assert setting.path == str(tmp_path / ".hashcat")
     assert (tmp_path / ".hashcat").is_dir()
+
+
+def test_profile_expands_tilde(supported, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    setting = hd.resolve_profile_dir("~/hc", cwd="/x", hcat_bin="hc")
+    assert setting.path == str(tmp_path / "hc")
+    assert (tmp_path / "hc").is_dir()
+
+
+def test_profile_reports_created_only_for_a_new_directory(supported, tmp_path):
+    first = hd.resolve_profile_dir(str(tmp_path / "n"), cwd="/x", hcat_bin="hc")
+    again = hd.resolve_profile_dir(str(tmp_path / "n"), cwd="/x", hcat_bin="hc")
+    assert first.created is True
+    assert again.created is False
 
 
 def test_profile_existing_directory_is_kept(supported, tmp_path):

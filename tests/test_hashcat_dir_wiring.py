@@ -191,13 +191,14 @@ def test_configure_survives_malformed_tuning(
     )
 
 
-def test_main_configures_dirs_after_tuning_check(main_module):
+def test_main_configures_dirs_before_tuning_check(main_module):
     source = inspect.getsource(main_module.main)
     ui = source.index("_ui.set_ui(_ui.build_ui(_ui_name))")
-    check = source.index("check_tuning_flags()")
+    flags = source.index("flags = resolve_flag_overrides(")
     potfile = source.index("hcatPotfilePath = flags.potfile_path")
     configure = source.index("_configure_hashcat_dirs(")
-    assert ui < check < potfile < configure
+    check = source.index("check_tuning_flags()")
+    assert ui < flags < potfile < configure < check
 
 
 def _blank_dirs(main_module, monkeypatch, *, tuning="", potfile_setting="auto"):
@@ -272,7 +273,7 @@ def test_configure_profile_keeps_a_cli_potfile(
     monkeypatch.setitem(
         main_module.config_parser, "hcatProfileDir", str(tmp_path / "e")
     )
-    main_module._configure_hashcat_dirs(hcat_bin="hashcat", potfile_explicit=True)
+    main_module._configure_hashcat_dirs(hcat_bin="hashcat", potfile_auto=False)
     assert main_module.hcatPotfilePath == "/cli/x.pot"
     assert main_module.hcatProfileDir == str(tmp_path / "e")
 
@@ -298,7 +299,10 @@ def test_configure_profile_config_wins_over_tuning(
     main_module._configure_hashcat_dirs(hcat_bin="hashcat")
     assert main_module.hcatProfileDir == str(tmp_path / "a")
     assert any("Ignoring --profile-dir" in w for w in warned)
-    assert f"[*] hashcat profile: {tmp_path / 'a'}" in said
+    assert any(
+        line.startswith(f"[*] hashcat profile (created): {tmp_path / 'a'}")
+        for line in said
+    )
 
 
 def test_configure_warns_on_dangling_profile_flag(main_module, monkeypatch, supported):
@@ -355,3 +359,113 @@ def test_configure_with_no_profile_leaves_the_potfile_alone(
     main_module._configure_hashcat_dirs(hcat_bin="hashcat")
     assert hashcat_paths.profile_dir() is None
     assert main_module.hcatPotfilePath == "/shared/hashcat.potfile"
+
+
+def test_configure_lifts_new_profile_before_the_tuning_probe(
+    main_module, monkeypatch, tmp_path, supported
+):
+    """The profile is lifted out of hcatTuning and created, so the later
+    check_tuning_flags() probe never sees a --profile-dir that does not exist
+    (hashcat exits 254 on that and the flag would be dropped)."""
+    new = tmp_path / "new"
+    _blank_dirs(main_module, monkeypatch, tuning=f"-w 3 --profile-dir {new}")
+    assert not new.exists()
+    main_module._configure_hashcat_dirs(hcat_bin="hashcat", potfile_auto=False)
+    assert "--profile-dir" not in main_module.hcatTuning
+    assert main_module.hcatTuning == "-w 3"
+    assert new.is_dir()
+    assert main_module.hcatProfileDir == str(new)
+
+
+def _ns(**kw):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(**kw)
+
+
+@pytest.mark.parametrize(
+    ("cli", "no_pot", "config", "expected"),
+    [
+        ("auto", False, "/cfg.pot", True),
+        (" AUTO ", False, "/cfg.pot", True),
+        ("/cli.pot", False, "auto", False),
+        (None, True, "auto", False),
+        (None, False, "auto", True),
+        (None, False, "/cfg.pot", False),
+        (None, False, "", False),
+    ],
+)
+def test_potfile_setting_is_auto(main_module, cli, no_pot, config, expected):
+    args = _ns(potfile_path=cli, no_potfile_path=no_pot)
+    assert (
+        main_module._potfile_setting_is_auto(args, {"hcatPotfilePath": config})
+        is expected
+    )
+
+
+def test_cli_auto_potfile_follows_the_profile(
+    main_module, monkeypatch, tmp_path, supported
+):
+    _blank_dirs(main_module, monkeypatch, potfile_setting="/cfg.pot")
+    monkeypatch.setitem(
+        main_module.config_parser, "hcatProfileDir", str(tmp_path / "p")
+    )
+    monkeypatch.setattr(
+        main_module._hashcat_paths,
+        "resolve_potfile_setting",
+        lambda raw, **_kw: str(tmp_path / "p" / "hashcat.potfile"),
+    )
+    args = _ns(potfile_path="auto", no_potfile_path=False)
+    main_module._configure_hashcat_dirs(
+        hcat_bin="hashcat",
+        potfile_auto=main_module._potfile_setting_is_auto(
+            args, main_module.config_parser
+        ),
+    )
+    assert main_module.hcatPotfilePath == str(tmp_path / "p" / "hashcat.potfile")
+
+
+def test_profile_line_reports_potfile_following(
+    main_module, monkeypatch, tmp_path, supported
+):
+    _, said = _capture_ui(main_module, monkeypatch)
+    _blank_dirs(main_module, monkeypatch)
+    pot = str(tmp_path / "p" / "hashcat.potfile")
+    monkeypatch.setitem(
+        main_module.config_parser, "hcatProfileDir", str(tmp_path / "p")
+    )
+    monkeypatch.setattr(
+        main_module._hashcat_paths, "resolve_potfile_setting", lambda raw, **_kw: pot
+    )
+    main_module._configure_hashcat_dirs(hcat_bin="hashcat", potfile_auto=True)
+    assert (
+        f"[*] hashcat profile (created): {tmp_path / 'p'} (sessions; potfile {pot})"
+        in said
+    )
+
+
+def test_profile_line_reports_existing_and_unchanged_potfile(
+    main_module, monkeypatch, tmp_path, supported
+):
+    _, said = _capture_ui(main_module, monkeypatch)
+    _blank_dirs(main_module, monkeypatch)
+    (tmp_path / "p").mkdir()
+    monkeypatch.setitem(
+        main_module.config_parser, "hcatProfileDir", str(tmp_path / "p")
+    )
+    main_module._configure_hashcat_dirs(hcat_bin="hashcat", potfile_auto=False)
+    assert (
+        f"[*] hashcat profile (existing): {tmp_path / 'p'} "
+        "(sessions; potfile unchanged: /shared/hashcat.potfile)"
+    ) in said
+
+
+def test_profile_line_without_a_potfile(main_module, monkeypatch, tmp_path, supported):
+    _, said = _capture_ui(main_module, monkeypatch)
+    _blank_dirs(main_module, monkeypatch)
+    monkeypatch.setattr(main_module, "hcatPotfilePath", "")
+    monkeypatch.setitem(
+        main_module.config_parser, "hcatProfileDir", str(tmp_path / "p")
+    )
+    main_module._configure_hashcat_dirs(hcat_bin="hashcat", potfile_auto=False)
+    assert f"[*] hashcat profile (created): {tmp_path / 'p'} (sessions)" in said
