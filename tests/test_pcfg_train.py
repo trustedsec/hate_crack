@@ -2,6 +2,7 @@
 
 import os
 import time
+from collections import Counter
 
 from hate_crack import pcfg_train
 
@@ -157,3 +158,8 @@ def test_resolve_setting_falls_back_with_a_warning():
     )
     assert value == 3600
     assert "0 or greater" in warning
+
+
+def test_hash_counts_ignores_lines_not_in_the_cracked_set(tmp_path):
+    path = _write(tmp_path / "h.txt", b"x\nx\ny\n")
+    assert pcfg_train._hash_counts(path, None, {b"x"}) == Counter({b"x": 2})

@@ -84,12 +84,16 @@ def count_cracked(cracked_path: str) -> int:
     return len(_cracked_pairs(cracked_path)[0])
 
 
-def _hash_counts(weight_source: str, field: int | None) -> Counter[bytes]:
-    """How often each hash appears in the original input.
+def _hash_counts(
+    weight_source: str, field: int | None, wanted: set[bytes]
+) -> Counter[bytes]:
+    """How often each hash in *wanted* appears in the original input.
 
     With *field* set (1-based colon field: 4 for pwdump, 2 for ``user:hash``)
-    the values are lowercased, since those fields are always hex NT hashes.
-    Without it, whole lines are counted verbatim.
+    the values are lowercased, since those fields are always hex NT hashes, so
+    *wanted* must already be lowercased. Without it, whole lines are counted
+    verbatim. Lines not in *wanted* are never stored, so memory scales with the
+    number of cracks rather than the size of the input.
     """
     counts: Counter[bytes] = Counter()
     try:
@@ -102,11 +106,14 @@ def _hash_counts(weight_source: str, field: int | None) -> Counter[bytes]:
             if not line:
                 continue
             if field is None:
-                counts[line] += 1
+                if line in wanted:
+                    counts[line] += 1
                 continue
             parts = line.split(b":")
             if len(parts) >= field:
-                counts[parts[field - 1].lower()] += 1
+                value = parts[field - 1].lower()
+                if value in wanted:
+                    counts[value] += 1
     return counts
 
 
@@ -123,7 +130,8 @@ def build_training_set(
     is created ``0600`` because it holds plaintexts.
     """
     pairs, malformed = _cracked_pairs(cracked_path)
-    counts = _hash_counts(weight_source, field)
+    wanted = {key.lower() if field is not None else key for key in pairs}
+    counts = _hash_counts(weight_source, field, wanted)
     accounts = 0
     fd = os.open(out_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "wb") as out:
@@ -137,7 +145,13 @@ def build_training_set(
 
 
 def is_stale(cracked_path: str, grammar_dir: str) -> bool:
-    """True when there is no grammar yet, or the cracked file changed after it."""
+    """True when there is no grammar yet, or the cracked file changed after it.
+
+    The grammar directory's mtime is taken as its install time. This relies on
+    the installer, :func:`run_trainer` (added later in this module), writing a
+    fresh directory and renaming it into place, then touching it. A grammar
+    edited in place would not be noticed.
+    """
     if not os.path.isdir(grammar_dir):
         return True
     try:
