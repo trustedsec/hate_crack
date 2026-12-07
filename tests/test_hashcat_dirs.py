@@ -213,3 +213,88 @@ def test_probe_uses_the_cache_path_pattern(monkeypatch, tmp_path):
     (tmp_path / "c").mkdir()
     hd.resolve_cache_path(str(tmp_path / "c"), base_dir="/x", hcat_bin="/opt/hc")
     assert seen == [("/opt/hc", hd.CACHE_PATH_PATTERN)]
+
+
+# --- resolve_profile_dir --------------------------------------------------------
+
+
+def test_profile_empty_means_no_flag(unsupported, tmp_path):
+    assert hd.resolve_profile_dir("", cwd=str(tmp_path), hcat_bin="hc") == (
+        hd.DirSetting(None, ())
+    )
+
+
+def test_profile_is_created_with_private_mode(supported, tmp_path):
+    target = tmp_path / "eng" / "hc"
+    setting = hd.resolve_profile_dir(str(target), cwd="/x", hcat_bin="hc")
+    assert setting == hd.DirSetting(str(target), ())
+    assert target.is_dir()
+    assert (target.stat().st_mode & 0o777) == 0o700
+
+
+def test_profile_relative_path_anchors_to_cwd(supported, tmp_path):
+    setting = hd.resolve_profile_dir(".hashcat", cwd=str(tmp_path), hcat_bin="hc")
+    assert setting.path == str(tmp_path / ".hashcat")
+    assert (tmp_path / ".hashcat").is_dir()
+
+
+def test_profile_existing_directory_is_kept(supported, tmp_path):
+    (tmp_path / "p").mkdir()
+    (tmp_path / "p" / "hashcat.potfile").write_text("a:b\n")
+    setting = hd.resolve_profile_dir(str(tmp_path / "p"), cwd="/x", hcat_bin="hc")
+    assert setting.path == str(tmp_path / "p")
+    assert (tmp_path / "p" / "hashcat.potfile").read_text() == "a:b\n"
+
+
+def test_profile_that_is_a_file_is_refused(supported, tmp_path):
+    afile = tmp_path / "f"
+    afile.write_text("")
+    setting = hd.resolve_profile_dir(str(afile), cwd="/x", hcat_bin="hc")
+    assert setting.path is None
+    assert setting.warnings and setting.warnings[0].startswith("[!]")
+
+
+def test_profile_that_cannot_be_created_is_refused(supported, tmp_path, monkeypatch):
+    def deny(*_a, **_kw):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(hd.os, "makedirs", deny)
+    setting = hd.resolve_profile_dir(str(tmp_path / "p"), cwd="/x", hcat_bin="hc")
+    assert setting.path is None
+    assert "denied" in setting.warnings[0]
+
+
+def test_profile_on_an_old_build_is_ignored_and_not_created(unsupported, tmp_path):
+    setting = hd.resolve_profile_dir(str(tmp_path / "p"), cwd="/x", hcat_bin="hc")
+    assert setting.path is None
+    assert "--profile-dir" in setting.warnings[0]
+    assert not (tmp_path / "p").exists()
+
+
+def test_profile_probe_uses_the_profile_pattern(monkeypatch, tmp_path):
+    seen = []
+
+    def probe(hcat_bin, pattern):
+        seen.append(pattern)
+        return True
+
+    monkeypatch.setattr(hashcat_paths, "help_mentions", probe)
+    hd.resolve_profile_dir(str(tmp_path / "p"), cwd="/x", hcat_bin="hc")
+    assert seen == [hd.PROFILE_DIR_PATTERN]
+
+
+def test_profile_custom_source_appears_in_warnings(supported, tmp_path):
+    afile = tmp_path / "f"
+    afile.write_text("")
+    setting = hd.resolve_profile_dir(
+        str(afile), cwd="/x", hcat_bin="hc", source="--profile-dir in hcatTuning"
+    )
+    assert "--profile-dir in hcatTuning" in setting.warnings[0]
+    assert "hcatProfileDir" not in setting.warnings[0]
+
+
+def test_profile_custom_source_in_unsupported_warning(unsupported, tmp_path):
+    setting = hd.resolve_profile_dir(
+        str(tmp_path / "p"), cwd="/x", hcat_bin="hc", source="SRC"
+    )
+    assert setting.warnings[0].startswith("[!] SRC ")

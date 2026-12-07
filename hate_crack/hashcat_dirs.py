@@ -1,4 +1,4 @@
-"""The directories hate_crack hands hashcat: ``--cache-path`` (and, later, ``--profile-dir``).
+"""The directories hate_crack hands hashcat: ``--cache-path`` and ``--profile-dir``.
 
 hashcat refuses a ``--cache-path`` that is not an existing directory, with exit
 254 and before any work, and it does not create one: "creating it here would
@@ -24,6 +24,7 @@ from typing import NamedTuple
 from hate_crack import hashcat_paths
 
 CACHE_PATH_PATTERN = r"--cache-path\b"
+PROFILE_DIR_PATTERN = r"--profile-dir\b"
 
 
 class DirSetting(NamedTuple):
@@ -159,4 +160,45 @@ def resolve_cache_path(
                 "it and restart.",
             ),
         )
+    return DirSetting(path, ())
+
+
+def resolve_profile_dir(
+    raw: object, *, cwd: str, hcat_bin: str, source: str = "hcatProfileDir"
+) -> DirSetting:
+    """Validate, and create if needed, an ``hcatProfileDir`` value.
+
+    hashcat refuses a profile that does not exist (exit 254), but unlike a
+    shared cache a per-engagement profile is expected to be new, so it is
+    created here with the same 0700 hashcat uses for its own data
+    directory. A relative value is taken from *cwd*, so a single relative
+    setting gives every engagement directory its own profile. *source*
+    names where the value came from, for the warnings.
+    """
+    value = (str(raw) if raw is not None else "").strip()
+    if not value:
+        return DirSetting(None, ())
+    path = _absolute(value, cwd)
+    if not hashcat_paths.help_mentions(hcat_bin, PROFILE_DIR_PATTERN):
+        return DirSetting(
+            None,
+            (
+                f"[!] {source} is set to {path}, but this hashcat has no "
+                "--profile-dir; the potfile and sessions stay in its default "
+                "directory.",
+            ),
+        )
+    if os.path.exists(path) and not os.path.isdir(path):
+        return DirSetting(
+            None,
+            (f"[!] {source} {path} exists and is not a directory; ignoring it.",),
+        )
+    try:
+        os.makedirs(path, mode=0o700, exist_ok=True)
+    except OSError as exc:
+        return DirSetting(
+            None, (f"[!] Cannot create {source} {path}: {exc}; ignoring it.",)
+        )
+    if not os.access(path, os.R_OK | os.W_OK | os.X_OK):
+        return DirSetting(None, (f"[!] {source} {path} is not writable; ignoring it.",))
     return DirSetting(path, ())
