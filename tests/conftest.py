@@ -138,6 +138,19 @@ def _no_hashcat_help_probe(request, monkeypatch):
     monkeypatch.setattr(hashcat_paths, "stdout_probe", _UnsupportedStdoutProbe())
 
 
+@pytest.fixture(autouse=True)
+def _isolate_hashcat_profile(monkeypatch):
+    """Start every test with no hashcat --profile-dir override.
+
+    ``hashcat_paths`` keeps the profile as process-wide state, set from
+    ``main._configure_hashcat_dirs``; without this a test that sets it
+    would redirect every later test's potfile and session-log lookups.
+    """
+    from hate_crack import hashcat_paths
+
+    monkeypatch.setattr(hashcat_paths, "_profile_dir", None, raising=False)
+
+
 # Modules that exercise the real ``hashcat_version`` probe themselves.
 _REAL_VERSION_PROBE_MODULES = ("test_hashcat_version_probe",)
 

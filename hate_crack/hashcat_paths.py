@@ -41,6 +41,22 @@ _XDG_MAJOR = 7
 _version_cache: dict[str, Optional[int]] = {}
 _version_string_cache: dict[str, str] = {}
 
+# The --profile-dir in force for this run, set by main once the build is known
+# to support it. A module variable rather than a parameter so that
+# session_log can read it without spawning hashcat.
+_profile_dir: Optional[str] = None
+
+
+def set_profile_dir(path: Optional[str]) -> None:
+    """Point hashcat's per-user state at *path* (``None``/``""`` clears it)."""
+    global _profile_dir
+    _profile_dir = os.path.abspath(path) if path else None
+
+
+def profile_dir() -> Optional[str]:
+    """The active ``--profile-dir``, or ``None``. Never runs hashcat."""
+    return _profile_dir
+
 
 def reset_version_cache() -> None:
     """Drop the memoized ``hashcat --version`` lookups (used by tests)."""
@@ -303,8 +319,8 @@ def modern_cache_dir() -> str:
     return _xdg_dir("XDG_CACHE_HOME", "~/.cache/hashcat")
 
 
-def hashcat_data_dir(hcat_bin: str = "hashcat") -> str:
-    """Resolve the directory the installed hashcat keeps per-user state in.
+def shared_data_dir(hcat_bin: str = "hashcat") -> str:
+    """Resolve the directory the installed hashcat keeps per-user state in by default.
 
     Version is the authority. When hashcat cannot be run at all (not installed
     yet, not on PATH in a worktree) fall back to whichever directory already
@@ -321,6 +337,18 @@ def hashcat_data_dir(hcat_bin: str = "hashcat") -> str:
     if os.path.isdir(legacy_data_dir()):
         return legacy_data_dir()
     return modern
+
+
+def hashcat_data_dir(hcat_bin: str = "hashcat") -> str:
+    """Where this run's hashcat keeps its potfile and sessions.
+
+    The active ``--profile-dir`` when one is set (hashcat then keeps
+    ``hashcat.potfile`` and ``sessions/`` there), otherwise the shared
+    per-user directory.
+    """
+    if _profile_dir:
+        return _profile_dir
+    return shared_data_dir(hcat_bin)
 
 
 def default_potfile_path(hcat_bin: str = "hashcat") -> str:
@@ -377,7 +405,7 @@ def inspect_legacy_home(hcat_bin: str = "hashcat") -> Optional[LegacyHome]:
     path = legacy_data_dir()
     if not os.path.isdir(path):
         return None
-    if os.path.realpath(path) == os.path.realpath(hashcat_data_dir(hcat_bin)):
+    if os.path.realpath(path) == os.path.realpath(shared_data_dir(hcat_bin)):
         return None
 
     potfile_bytes = 0
@@ -412,7 +440,7 @@ def legacy_home_warning(hcat_bin: str = "hashcat") -> Optional[str]:
     ``None`` when there is nothing to say: no legacy directory, an empty one,
     or a hashcat old enough that the legacy directory is still the real home.
     """
-    if hashcat_data_dir(hcat_bin) == legacy_data_dir():
+    if shared_data_dir(hcat_bin) == legacy_data_dir():
         return None
     legacy = inspect_legacy_home(hcat_bin)
     if legacy is None or not legacy.has_content:
@@ -454,9 +482,12 @@ def migrate_legacy_home(
     destination is copied alongside it with a ``.from-legacy`` suffix rather
     than merged, because merging two potfiles is a judgement call that belongs
     to the operator, not to a startup helper.
+
+    Always the shared directory, never a ``--profile-dir``: copying
+    ``~/.hashcat`` into one engagement's profile is not a migration.
     """
     source = legacy_data_dir()
-    destination = hashcat_data_dir(hcat_bin)
+    destination = shared_data_dir(hcat_bin)
     copied: list[str] = []
     skipped: list[str] = []
 
