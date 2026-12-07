@@ -109,8 +109,8 @@ def test_env_homed_key_set_is_pinned():
 
 def test_key_counts_are_pinned():
     assert len(ENV_KEYS) == 18
-    assert len(JSON_KEYS) == 61
-    assert len(CONFIG_SCHEMA) == 79
+    assert len(JSON_KEYS) == 62
+    assert len(CONFIG_SCHEMA) == 80
 
 
 def test_cache_path_key_defaults_to_hashcats_own_cache():
@@ -183,8 +183,8 @@ def test_type_counts_match_config_json_example_value_types():
     assert schema_type_counts.get("charset", 0) == 2
     # str splits into str/path; the two must sum to the JSON str count.
     str_and_path = schema_type_counts.get("str", 0) + schema_type_counts.get("path", 0)
-    assert str_and_path == json_type_counts.get("str_or_path", 0) == 23
-    assert schema_type_counts.get("path", 0) == 4
+    assert str_and_path == json_type_counts.get("str_or_path", 0) == 24
+    assert schema_type_counts.get("path", 0) == 5
     assert schema_type_counts.get("str", 0) == 19
 
 
@@ -495,3 +495,11 @@ def test_non_secret_error_message_includes_raw_value():
     with pytest.raises(ConfigValueError) as exc_info:
         coerce(_INT_ENTRY, "not-an-int")
     assert "not-an-int" in str(exc_info.value)
+
+
+def test_profile_dir_key_defaults_to_hashcats_own_directory():
+    entry = next(e for e in CONFIG_SCHEMA if e.legacy == "hcatProfileDir")
+    assert entry.env == "HCAT_PROFILE_DIR"
+    assert entry.type == "path"
+    assert entry.default == ""
+    assert entry.home == "json"

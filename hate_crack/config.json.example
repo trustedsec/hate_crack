@@ -4,6 +4,7 @@
   "hcatTuning": "",
   "hcatPotfilePath": "auto",
   "hcatCachePath": "",
+  "hcatProfileDir": "",
   "hcatDebugLogPath": "~/.hate_crack/hashcat_debug",
   "hcatWordlists": "./wordlists",
   "hcatOptimizedWordlists": "./optimized_wordlists",

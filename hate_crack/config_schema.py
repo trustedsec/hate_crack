@@ -159,6 +159,11 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
     # passed as --cache-path when the build has it and the directory exists;
     # hate_crack never creates it, because a shared cache is usually a mount.
     ConfigKey("HCAT_CACHE_PATH", "hcatCachePath", "path", ""),
+    # Empty means hashcat's own data directory. A value is passed as
+    # --profile-dir (created 0700 if missing) and moves the potfile and
+    # sessions there; relative values resolve against the working directory,
+    # so one setting can give every engagement directory its own profile.
+    ConfigKey("HCAT_PROFILE_DIR", "hcatProfileDir", "path", ""),
     ConfigKey(
         "HCAT_DEBUG_LOG_PATH",
         "hcatDebugLogPath",

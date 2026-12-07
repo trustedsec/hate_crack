@@ -28,6 +28,7 @@ EXPECTED_KEYS = {
     "hcatTuning",
     "hcatPotfilePath",
     "hcatCachePath",
+    "hcatProfileDir",
     "hcatDebugLogPath",
     "hcatWordlists",
     "hcatOptimizedWordlists",
