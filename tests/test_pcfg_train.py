@@ -227,6 +227,7 @@ def test_run_trainer_installs_grammar_and_builds_argv(tmp_path, monkeypatch):
     assert "--prefixcount" in cmd
     assert "--save_sensitive" not in cmd
     assert seen["kwargs"]["stdin"] is subprocess.DEVNULL
+    assert seen["kwargs"]["umask"] == 0o077
     assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
 
 
@@ -286,6 +287,69 @@ def test_failed_training_keeps_the_existing_grammar(tmp_path, body):
     assert (grammar / "keep.txt").read_text() == "keep"
     assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
     assert ("boom" in str(err.value)) or ("Exiting" in str(err.value))
+
+
+def test_unwritable_log_path_is_a_trainer_error(tmp_path):
+    with pytest.raises(pcfg_train.TrainerError, match="trainer log"):
+        pcfg_train.run_trainer(
+            _script(tmp_path, FAKE_OK),
+            _train_input(tmp_path),
+            str(tmp_path / "h.txt.pcfg"),
+            str(tmp_path / "missing" / "log"),
+        )
+
+
+def test_popen_oserror_is_a_trainer_error(tmp_path, monkeypatch):
+    def boom(cmd, **kwargs):
+        raise OSError("no exec")
+
+    monkeypatch.setattr(pcfg_train.subprocess, "Popen", boom)
+    with pytest.raises(pcfg_train.TrainerError, match="no exec"):
+        pcfg_train.run_trainer(
+            _script(tmp_path, FAKE_OK),
+            _train_input(tmp_path),
+            str(tmp_path / "h.txt.pcfg"),
+            str(tmp_path / "log"),
+        )
+    assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
+
+
+def test_failed_install_restores_the_existing_grammar(tmp_path, monkeypatch):
+    grammar = tmp_path / "h.txt.pcfg"
+    grammar.mkdir()
+    (grammar / "marker.txt").write_text("keep")
+    real_rename = os.rename
+
+    def flaky(src, dst):
+        if str(dst) == str(grammar) and ".tmp-" in str(src):
+            raise OSError("rename refused")
+        return real_rename(src, dst)
+
+    monkeypatch.setattr(pcfg_train.os, "rename", flaky)
+    with pytest.raises(pcfg_train.TrainerError, match="rename refused"):
+        pcfg_train.run_trainer(
+            _script(tmp_path, FAKE_OK),
+            _train_input(tmp_path),
+            str(grammar),
+            str(tmp_path / "log"),
+        )
+    assert (grammar / "marker.txt").read_text() == "keep"
+    assert not list(tmp_path.glob("h.txt.pcfg.old-*"))
+    assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
+
+
+def test_existing_world_readable_log_ends_private_even_on_failure(tmp_path):
+    log = tmp_path / "log"
+    log.write_text("stale")
+    os.chmod(log, 0o644)
+    with pytest.raises(pcfg_train.TrainerError):
+        pcfg_train.run_trainer(
+            _script(tmp_path, FAKE_FAILS),
+            _train_input(tmp_path),
+            str(tmp_path / "h.txt.pcfg"),
+            str(log),
+        )
+    assert os.stat(log).st_mode & 0o777 == 0o600
 
 
 def test_timeout_kills_the_trainer(tmp_path):
@@ -370,6 +434,7 @@ def test_real_trainer_writes_only_where_told(tmp_path):
     )
     assert (grammar / "Grammar" / "grammar.txt").is_file()
     assert sorted(os.listdir(rules)) == before
+    assert os.stat(grammar / "Grammar" / "grammar.txt").st_mode & 0o077 == 0
 
 
 def test_real_grammar_loads_in_hashcat_merged_with_default(tmp_path):

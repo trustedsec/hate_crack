@@ -230,10 +230,16 @@ def _install(tmp_dir: str, grammar_dir: str) -> None:
     if os.path.lexists(grammar_dir):
         old = f"{grammar_dir}.old-{os.getpid()}"
         os.rename(grammar_dir, old)
-    os.rename(tmp_dir, grammar_dir)
-    os.utime(grammar_dir)
+    try:
+        os.rename(tmp_dir, grammar_dir)
+    except OSError:
+        if old:
+            os.rename(old, grammar_dir)
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
     if old:
         shutil.rmtree(old, ignore_errors=True)
+    os.utime(grammar_dir)
 
 
 def _kill(proc: subprocess.Popen) -> None:
@@ -282,15 +288,26 @@ def run_trainer(
         "utf-8",
         "--prefixcount",
     ]
-    fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    except OSError as exc:
+        raise TrainerError(f"cannot open trainer log {log_path}: {exc}") from exc
     with os.fdopen(fd, "wb") as log:
-        proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            cwd=os.path.dirname(grammar_dir),
-        )
+        try:
+            # O_CREAT's mode does not apply to a log that already exists.
+            os.fchmod(fd, 0o600)
+            # umask keeps everything the trainer writes private from the
+            # moment it exists; the grammar holds plaintexts.
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                cwd=os.path.dirname(grammar_dir),
+                umask=0o077,
+            )
+        except OSError as exc:
+            raise TrainerError(f"cannot start trainer.py: {exc}") from exc
         try:
             returncode = proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -303,7 +320,6 @@ def run_trainer(
             _kill(proc)
             shutil.rmtree(tmp_dir, ignore_errors=True)
             raise
-    os.chmod(log_path, 0o600)
     if returncode != 0 or not os.path.isfile(
         os.path.join(tmp_dir, "Grammar", "grammar.txt")
     ):
@@ -311,5 +327,9 @@ def run_trainer(
         raise TrainerError(
             f"trainer.py exited {returncode} without a grammar" + _log_tail(log_path)
         )
-    os.chmod(tmp_dir, 0o700)
-    _install(tmp_dir, grammar_dir)
+    try:
+        os.chmod(tmp_dir, 0o700)
+        _install(tmp_dir, grammar_dir)
+    except OSError as exc:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise TrainerError(f"cannot install grammar {grammar_dir}: {exc}") from exc
