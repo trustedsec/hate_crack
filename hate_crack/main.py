@@ -1054,6 +1054,8 @@ hcatTuning = config_parser["hcatTuning"]
 # Resolved once per run by _configure_hashcat_dirs() in main(), after the UI
 # backend exists; empty until then, which passes no --cache-path.
 hcatCachePath = ""
+# The engagement's --profile-dir, resolved by _configure_hashcat_dirs().
+hcatProfileDir = ""
 hcatWordlists = config_parser["hcatWordlists"]
 hcatRules: list[str] = []
 
@@ -1148,45 +1150,57 @@ def _say_or_warn(lines):
             get_ui().say(line)
 
 
-def _configure_hashcat_dirs(*, hcat_bin=None):
+def _configure_hashcat_dirs(*, hcat_bin=None, potfile_explicit=False):
     """Resolve the directories handed to hashcat, once per run.
 
-    Lifts an operator's own ``--cache-path`` out of ``hcatTuning`` (hashcat
-    honours the last occurrence, so two copies would fight), then validates
-    the chosen value. Anything hashcat would reject is dropped with a warning
-    instead of failing every attack with exit 254. A malformed ``hcatTuning``
-    (unbalanced quote) is left untouched.
+    Lifts an operator's own ``--cache-path`` and ``--profile-dir`` out of
+    ``hcatTuning`` (hashcat honours the last occurrence, so two copies would
+    fight), then validates the chosen values. Anything hashcat would reject is
+    dropped with a warning instead of failing every attack with exit 254. A
+    malformed ``hcatTuning`` (unbalanced quote) is left untouched.
+
+    A resolved profile is also handed to ``hashcat_paths`` (so the session-log
+    reader and an ``"auto"`` potfile follow it) and ``hcatPotfilePath`` is
+    re-resolved into it, but only when the potfile setting is ``"auto"`` and
+    the CLI did not pass ``--potfile-path`` / ``--no-potfile-path``
+    (*potfile_explicit*). Call it after ``hcatPotfilePath`` is assigned.
     """
-    global hcatTuning, hcatCachePath
+    global hcatTuning, hcatCachePath, hcatProfileDir, hcatPotfilePath
     bin_name = hcat_bin or hcatBin
+    flags = ("--cache-path", "--profile-dir")
+    found = {flag: None for flag in flags}
     try:
-        tuning_value, new_tuning = _hashcat_dirs.extract_tuning_flag(
-            hcatTuning, "--cache-path"
-        )
+        new_tuning = hcatTuning
+        for flag in flags:
+            found[flag], new_tuning = _hashcat_dirs.extract_tuning_flag(
+                new_tuning, flag
+            )
     except ValueError:
-        tuning_value, new_tuning = None, hcatTuning
+        found = {flag: None for flag in flags}
+        new_tuning = hcatTuning
         get_ui().warn(
             "[!] hcatTuning could not be parsed (check its quoting); any "
-            "--cache-path inside it is passed through unchecked."
+            "--cache-path or --profile-dir inside it is passed through "
+            "unchecked."
         )
     else:
-        if _hashcat_dirs.tuning_flag_is_dangling(hcatTuning, "--cache-path"):
-            get_ui().warn(
-                "[!] --cache-path in hcatTuning has no directory; ignoring it."
-            )
+        for flag in flags:
+            if _hashcat_dirs.tuning_flag_is_dangling(hcatTuning, flag):
+                get_ui().warn(
+                    f"[!] {flag} in hcatTuning has no directory; ignoring it."
+                )
     hcatTuning = new_tuning
-    configured = str(config_parser.get("hcatCachePath") or "").strip()
-    source = (
-        "--cache-path in hcatTuning"
-        if tuning_value and not configured
-        else "hcatCachePath"
-    )
-    raw, notes = _hashcat_dirs.choose_setting(
-        config_parser.get("hcatCachePath"),
-        tuning_value,
-        key="hcatCachePath",
-        flag="--cache-path",
-    )
+
+    def _choose(key, flag):
+        configured = str(config_parser.get(key) or "").strip()
+        value = found[flag]
+        source = f"{flag} in hcatTuning" if value and not configured else key
+        raw, notes = _hashcat_dirs.choose_setting(
+            config_parser.get(key), value, key=key, flag=flag
+        )
+        return raw, notes, source
+
+    raw, notes, source = _choose("hcatCachePath", "--cache-path")
     setting = _hashcat_dirs.resolve_cache_path(
         raw, base_dir=hate_path, hcat_bin=bin_name, source=source
     )
@@ -1195,13 +1209,34 @@ def _configure_hashcat_dirs(*, hcat_bin=None):
     if hcatCachePath:
         get_ui().say(f"[*] hashcat cache: {hcatCachePath}")
 
+    raw, notes, source = _choose("hcatProfileDir", "--profile-dir")
+    profile = _hashcat_dirs.resolve_profile_dir(
+        raw, cwd=os.getcwd(), hcat_bin=bin_name, source=source
+    )
+    hcatProfileDir = profile.path or ""
+    _say_or_warn((*notes, *profile.warnings))
+    if hcatProfileDir:
+        _hashcat_paths.set_profile_dir(hcatProfileDir)
+        get_ui().say(f"[*] hashcat profile: {hcatProfileDir}")
+        setting_raw = str(config_parser.get("hcatPotfilePath") or "").strip()
+        if not potfile_explicit and setting_raw.lower() == _hashcat_paths.AUTO:
+            # hashcat prefers an explicit --potfile-path over the profile's,
+            # so an "auto" setting is re-resolved into the profile.
+            hcatPotfilePath = _hashcat_paths.resolve_potfile_setting(
+                setting_raw, base_dir=hate_path, hcat_bin=bin_name
+            )
+
 
 def _append_hashcat_dir_args(cmd):
     """Append the directory flags resolved by ``_configure_hashcat_dirs``."""
-    if hcatCachePath and not any(
-        arg == "--cache-path" or str(arg).startswith("--cache-path=") for arg in cmd
+    for flag, value in (
+        ("--cache-path", hcatCachePath),
+        ("--profile-dir", hcatProfileDir),
     ):
-        cmd.append(f"--cache-path={hcatCachePath}")
+        if value and not any(
+            arg == flag or str(arg).startswith(flag + "=") for arg in cmd
+        ):
+            cmd.append(f"{flag}={value}")
 
 
 def _append_potfile_arg(cmd, *, use_potfile_path=True, potfile_path=None):
@@ -11615,8 +11650,14 @@ def main():
         get_ui().say("[*] Optimized kernels (-O) disabled for this run")
     if not SKIP_INIT:
         check_tuning_flags()
-    _configure_hashcat_dirs(hcat_bin=hcatBin)
     hcatPotfilePath = flags.potfile_path
+    _configure_hashcat_dirs(
+        hcat_bin=hcatBin,
+        potfile_explicit=(
+            getattr(args, "potfile_path", None) is not None
+            or bool(getattr(args, "no_potfile_path", False))
+        ),
+    )
 
     setup_logging(logger, hate_path, debug_mode)
 
