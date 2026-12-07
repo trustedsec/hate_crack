@@ -861,8 +861,9 @@ The profile is passed to every attack and to `--show`.
 
 - hate_crack creates the directory (mode 0700) if it is missing; hashcat
   itself refuses a missing one.
-- The potfile moves with it only while `hcatPotfilePath` is `"auto"` and no
-  `--potfile-path` or `--no-potfile-path` is given on the command line. The
+- The potfile moves with it only while the effective potfile setting is `"auto"`
+  (the `hcatPotfilePath` key, or `--potfile-path auto`; any other
+  `--potfile-path` or `--no-potfile-path` on the command line overrides it). The
   potfile then becomes `<profile>/hashcat.potfile`. An explicit potfile path
   stays where it is, because hashcat prefers an explicit `--potfile-path`; only
   the sessions move.
@@ -870,10 +871,12 @@ The profile is passed to every attack and to `--show`.
   that).
 - To resume a session started with a profile, hashcat needs the same
   `--profile-dir` again: `hashcat --profile-dir <dir> --session <name> --restore`.
-- hashcat skips its "Found ~/.hashcat" notice when a profile is set, but
-  hate_crack still reports a stranded `~/.hashcat`, and
+- According to hashcat's source, it skips its "Found ~/.hashcat" notice when a
+  profile is set, but hate_crack still reports a stranded `~/.hashcat`, and
   `--migrate-hashcat-home` always copies into the shared directory, never into
   a profile.
+- hashcat brain state (hate_crack's brain dumps under `~/.hate_crack/brain`) is
+  shared across engagements and does not move with the profile.
 - On a hashcat without `--profile-dir` the setting is ignored with a warning,
   and nothing else changes.
 - A `--profile-dir` written in `hcatTuning` is lifted out. It is adopted when
