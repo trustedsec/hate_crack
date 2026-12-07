@@ -1,6 +1,7 @@
 """Tests for hate_crack.pcfg_train: training-set building and helpers."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -374,7 +375,18 @@ def test_real_trainer_writes_only_where_told(tmp_path):
 def test_real_grammar_loads_in_hashcat_merged_with_default(tmp_path):
     _require_real_trainer()
     hashcat = shutil.which("hashcat")
-    if not hashcat or not pcfg_native.supports_pcfg(hashcat):
+    if not hashcat:
+        pytest.skip("hashcat not installed")
+    # Probe directly: conftest stubs hashcat_paths.help_mentions to False in
+    # this module, so pcfg_native.supports_pcfg() can never report True here.
+    help_out = subprocess.run(
+        [hashcat, "--help"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        stdin=subprocess.DEVNULL,
+    ).stdout
+    if not re.search(r"^\s*4 \| PCFG\b", help_out, re.MULTILINE):
         pytest.skip("hashcat with attack mode 4 not available")
     if "default-passwords" not in pcfg_native.list_rulesets():
         pytest.skip("hashcat default-passwords ruleset not installed")
