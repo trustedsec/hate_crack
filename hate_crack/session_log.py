@@ -50,10 +50,15 @@ def candidate_log_paths(session: str, hcat_bin: str) -> list[str]:
 
     hashcat 7+ installed builds use the XDG data dir, pre-7 builds use
     ``~/.hashcat``, and a build run from its own folder keeps state beside
-    the binary.
+    the binary. An active ``--profile-dir`` (``hashcat_paths.profile_dir()``)
+    comes first.
     """
     name = f"{session}.log"
     dirs = [hashcat_paths.modern_data_dir(), hashcat_paths.legacy_data_dir()]
+    profile = hashcat_paths.profile_dir()
+    if profile:
+        # --profile-dir sends the log here and nowhere else.
+        dirs.insert(0, profile)
     resolved = shutil.which(hcat_bin) or hcat_bin
     if os.path.isabs(resolved):
         dirs.append(os.path.dirname(os.path.realpath(resolved)))

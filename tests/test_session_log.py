@@ -2,6 +2,7 @@
 
 import os
 
+from hate_crack import hashcat_paths
 from hate_crack import session_log as sl
 
 EXHAUSTED = "TOP.1\tSUB.1\tstatus-after-work\t5\n"
@@ -118,3 +119,39 @@ def test_unwritable_path_does_not_raise(tmp_path):
     snap = sl.snapshot([str(directory)])
     assert sl.bypassed_since(snap) is None
     assert os.path.isdir(directory)
+
+
+def test_candidate_paths_put_the_profile_first(tmp_path, monkeypatch):
+    """With --profile-dir hashcat writes the log there and nowhere else; an
+    old same-named log elsewhere must not stand in for it."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    hashcat_paths.set_profile_dir(str(tmp_path / "eng"))
+    paths = sl.candidate_log_paths("s1", "no-such-hashcat-binary")
+    assert paths[0] == str(tmp_path / "eng" / "sessions" / "s1.log")
+    assert str(tmp_path / "xdg" / "hashcat" / "sessions" / "s1.log") in paths
+    assert len(paths) == len(set(paths))
+
+
+def test_candidate_paths_without_a_profile_are_unchanged(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    paths = sl.candidate_log_paths("s1", "no-such-hashcat-binary")
+    assert paths == [
+        str(tmp_path / "xdg" / "hashcat" / "sessions" / "s1.log"),
+        str(tmp_path / "home" / ".hashcat" / "sessions" / "s1.log"),
+    ]
+
+
+def test_bypass_in_the_profile_log_is_detected(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    stale = tmp_path / "xdg" / "hashcat" / "sessions"
+    stale.mkdir(parents=True)
+    (stale / "s1.log").write_text(EXHAUSTED)
+    hashcat_paths.set_profile_dir(str(tmp_path / "eng"))
+    offsets = sl.snapshot(sl.candidate_log_paths("s1", "no-such-hashcat-binary"))
+    log = tmp_path / "eng" / "sessions" / "s1.log"
+    log.parent.mkdir(parents=True)
+    log.write_text(BYPASSED)
+    assert sl.bypassed_since(offsets) is True
