@@ -74,6 +74,7 @@ from hate_crack import config_loader as _config_loader  # noqa: E402
 from hate_crack import config_schema as _config_schema  # noqa: E402
 from hate_crack import pcfg_native  # noqa: E402
 from hate_crack import prince_native  # noqa: E402
+from hate_crack import pcfg_train  # noqa: E402
 from hate_crack import tokenmask  # noqa: E402
 from hate_crack import table_attack  # noqa: E402
 from hate_crack import mask_rules  # noqa: E402
@@ -1371,6 +1372,12 @@ pcfgAllLower = config_parser.get("pcfgAllLower", False)
 pcfgPrinceLingMaxCandidates = int(
     config_parser.get("pcfgPrinceLingMaxCandidates", 10000000)
 )
+pcfgTrainMinCracked = int(config_parser.get("pcfgTrainMinCracked", 100))
+pcfgTrainWeight = int(config_parser.get("pcfgTrainWeight", 70))
+pcfgTrainExtensiveRuntime = int(config_parser.get("pcfgTrainExtensiveRuntime", 3600))
+# pcfgTrain* keys already warned about this session, so a bad value is
+# reported once rather than on every PCFG run.
+_pcfg_train_warned: set[str] = set()
 hcatSmartMaskMinClusterSize = int(config_parser.get("hcatSmartMaskMinClusterSize", 3))
 hcatHybridMaxRuntime = int(config_parser.get("hcatHybridMaxRuntime", 3600))
 bypass_eta_seconds = int(config_parser.get("bypass_eta_seconds", 0))
@@ -8074,6 +8081,7 @@ def hcatPCFGNative(
     *,
     attack_name="PCFG",
     limit=None,
+    runtime=None,
     **settings,
 ):
     """Attack mode 4: hashcat's built-in PCFG engine.
@@ -8084,7 +8092,9 @@ def hcatPCFGNative(
     engine refuses it on modes with only a pure kernel. No ``coverage=``: PCFG
     is a dynamic generator and is never filtered. ``limit`` is hashcat's ``-l``
     in base words (keyspace units, not candidates); ``None`` uses
-    ``pcfgNativeLimit`` and ``0`` means no cap.
+    ``pcfgNativeLimit`` and ``0`` means no cap. ``runtime`` is hashcat's
+    ``--runtime`` in seconds; ``None`` or ``0`` adds nothing. A run it stops
+    exits 4, which PCFG ignores because it never records coverage.
 
     Returns ``True`` when hashcat was launched and ``False`` when the run was
     refused (the build has no ``-a 4``, or a setting is invalid); the refusal
@@ -8130,6 +8140,8 @@ def hcatPCFGNative(
         get_ui().say(
             f"[*] PCFG: capping the run at {limit} base words (pcfgNativeLimit)."
         )
+    if runtime:
+        cmd.extend(["--runtime", str(runtime)])
     # An empty default adds no positional; hashcat then uses its own ruleset.
     cmd.extend(rulesets or ([pcfgNativeRuleset] if pcfgNativeRuleset else []))
     cmd.extend(setting_args)
@@ -8169,6 +8181,106 @@ def hcatPCFGHints(
         hintfile=hintfile,
         **settings,
     )
+
+
+_PCFG_TRAIN_LIMITS = {
+    # key: (default, minimum, maximum)
+    "pcfgTrainMinCracked": (100, 0, None),
+    "pcfgTrainWeight": (70, 1, 99),
+    "pcfgTrainExtensiveRuntime": (3600, 0, None),
+}
+
+
+def _pcfg_train_setting(name):
+    """A pcfgTrain* value, range-checked; a bad one warns once and uses the default."""
+    default, minimum, maximum = _PCFG_TRAIN_LIMITS[name]
+    value, warning = pcfg_train.resolve_setting(
+        name, globals()[name], default, minimum, maximum
+    )
+    if warning and name not in _pcfg_train_warned:
+        _pcfg_train_warned.add(name)
+        get_ui().warn(warning)
+    return value
+
+
+def pcfg_train_weight():
+    """The trained grammar's share of a merge, 1-99 (``pcfgTrainWeight``)."""
+    return _pcfg_train_setting("pcfgTrainWeight")
+
+
+def _pcfg_trainer_script():
+    return os.path.join(hate_path, "pcfg_cracker", "trainer.py")
+
+
+def pcfg_train_available(extensive=False):
+    """Unique cracks there are to train on, or ``0`` when training cannot run.
+
+    Callers check this before offering or running training, so a missing
+    submodule or too few cracks stays silent. ``extensive`` also requires
+    ``pcfgTrainExtensiveRuntime`` to be greater than zero.
+    """
+    if extensive and _pcfg_train_setting("pcfgTrainExtensiveRuntime") <= 0:
+        return 0
+    if not os.path.isfile(_pcfg_trainer_script()):
+        return 0
+    count = pcfg_train.count_cracked(hcatHashFile + ".out")
+    if count == 0 or count < _pcfg_train_setting("pcfgTrainMinCracked"):
+        return 0
+    return count
+
+
+def hcatPCFGTrainCracked():
+    """Train a PCFG grammar on this hash file's cracked passwords.
+
+    The grammar lives beside the original hash file as ``<file>.pcfg/`` and is
+    retrained only when the cracked file has changed since. Each crack is
+    weighted by how many times its hash appears in the original input: field 4
+    of a pwdump file, field 2 of ``user:hash``, otherwise whole lines of the
+    live hash file.
+
+    Returns the grammar directory, or ``None`` when there is none to use. A
+    failed retrain falls back to the previous grammar, with a warning that it
+    is stale.
+    """
+    ui = get_ui()
+    paths = pcfg_train.TrainPaths.for_hashfile(hcatHashFileOrig or hcatHashFile)
+    cracked = hcatHashFile + ".out"
+    previous = paths.grammar if os.path.isdir(paths.grammar) else None
+
+    def _fallback(reason):
+        ui.warn(reason)
+        if previous:
+            ui.warn(f"[!] Using the previous, stale grammar: {previous}")
+        return previous
+
+    script = _pcfg_trainer_script()
+    if not os.path.isfile(script):
+        return _fallback("[!] pcfg_cracker not found; cannot train a PCFG grammar.")
+    if not pcfg_train.is_stale(cracked, paths.grammar):
+        ui.say(f"[*] PCFG: trained grammar is up to date: {paths.grammar}")
+        return paths.grammar
+    minimum = _pcfg_train_setting("pcfgTrainMinCracked")
+    count = pcfg_train.count_cracked(cracked)
+    if count == 0 or count < minimum:
+        ui.say(f"[*] PCFG: only {count} cracked; need {minimum} to train.")
+        return None
+    if hcatHashFileOrig and os.path.abspath(hcatHashFileOrig) != os.path.abspath(
+        hcatHashFile
+    ):
+        source, field = hcatHashFileOrig, (4 if pwdump_format else 2)
+    else:
+        source, field = hcatHashFile, None
+    stats = pcfg_train.build_training_set(cracked, source, paths.training, field=field)
+    ui.say(f"[*] PCFG: training a grammar on {stats.cracked} cracked passwords...")
+    try:
+        pcfg_train.run_trainer(script, paths.training, paths.grammar, paths.log)
+    except pcfg_train.TrainerError as exc:
+        return _fallback(f"[!] PCFG training failed: {exc}")
+    ui.say(
+        f"[*] PCFG: trained on {stats.cracked} cracked ({stats.accounts} accounts)"
+        f" -> {paths.grammar}"
+    )
+    return paths.grammar
 
 
 def hcatPrinceLing(hcatHashType, hcatHashFile):
