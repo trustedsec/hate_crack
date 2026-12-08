@@ -45,6 +45,10 @@ SECRET_ARTIFACT_PATTERNS = (
     # A trained PCFG grammar's input (prefix-counted plaintexts) and its log.
     "*.pcfg.train",
     "*.pcfg.log",
+    # Pipal basewords for PCFG Hints, and the coverage store with its
+    # WAL/journal sidecars (wordlist realpaths can name the engagement).
+    "*.hints",
+    "*.coverage.sqlite3*",
 )
 
 # Per-attack scratch directories that hold basewords and candidate lists, and
@@ -387,6 +391,14 @@ def pristine_checkout(tmp_path_factory):
         "hashes.txt.pcfg.tmp-4242/Grammar/grammar.txt",
         "hashes.txt.pcfg.old-4242/Alpha/1.txt",
         "some/nested/dir/dump.txt.pcfg/Grammar/grammar.txt",
+        # Pipal basewords for PCFG Hints, and the coverage store plus the
+        # sidecars SQLite writes beside it in WAL and rollback-journal modes.
+        "hashes.txt.hints",
+        "some/nested/dir/dump.txt.hints",
+        "hashes.txt.coverage.sqlite3",
+        "hashes.txt.coverage.sqlite3-wal",
+        "hashes.txt.coverage.sqlite3-shm",
+        "hashes.txt.coverage.sqlite3-journal",
     ],
 )
 def test_gitignore_covers_cracked_plaintext_artifacts(pristine_checkout, path):

@@ -91,6 +91,14 @@ pp.save
 *.pcfg.log
 *.pcfg.tmp-*/
 *.pcfg.old-*/
+# Pipal basewords saved for the PCFG Hints attack (pipal_hints.hints_path):
+# the root words of passwords already cracked, written beside the hash file.
+*.hints
+# The per-hash-file attack coverage store (coverage_store.STORE_SUFFIX). It
+# holds no plaintext, but it does record wordlist realpaths, which can name the
+# engagement. The trailing glob catches the -wal/-shm sidecars of WAL mode and
+# the -journal that network filesystems get instead.
+*.coverage.sqlite3*
 # hashcat --debug-mode 5 output. hate_crack writes one of these for every
 # rule-based attack without being asked (see _add_debug_mode_for_rules), and
 # each line pairs a rule with the plaintext it cracked. The default
