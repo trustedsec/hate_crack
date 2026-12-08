@@ -42,10 +42,22 @@ SECRET_ARTIFACT_PATTERNS = (
     "*.ntds",
     "ntds.dit",
     "*.hashes",
+    # A trained PCFG grammar's input (prefix-counted plaintexts) and its log.
+    "*.pcfg.train",
+    "*.pcfg.log",
 )
 
-# Per-attack scratch directories that hold basewords and candidate lists.
-SECRET_ARTIFACT_DIR_SUFFIXES = (".rosetta/", ".spoonman/", ".llm_patterns/")
+# Per-attack scratch directories that hold basewords and candidate lists, and
+# trained PCFG grammars (whose terminal files are the cracked words). The
+# `.pcfg.` spelling also covers the tmp/old directories of an interrupted swap.
+SECRET_ARTIFACT_DIR_SUFFIXES = (
+    ".rosetta/",
+    ".spoonman/",
+    ".llm_patterns/",
+    ".pcfg/",
+    ".pcfg.tmp-",
+    ".pcfg.old-",
+)
 
 
 def _git(*args):
@@ -367,6 +379,14 @@ def pristine_checkout(tmp_path_factory):
         "hashes.txt.rosetta/basewords.txt",
         "hashes.txt.spoonman/candidates.txt",
         "hashes.txt.llm_patterns/patterns.rule",
+        # Trained PCFG grammars and their inputs, all built from cracked
+        # plaintexts. The log was covered only by a local *.log exclude.
+        "hashes.txt.pcfg/Grammar/grammar.txt",
+        "hashes.txt.pcfg.train",
+        "hashes.txt.pcfg.log",
+        "hashes.txt.pcfg.tmp-4242/Grammar/grammar.txt",
+        "hashes.txt.pcfg.old-4242/Alpha/1.txt",
+        "some/nested/dir/dump.txt.pcfg/Grammar/grammar.txt",
     ],
 )
 def test_gitignore_covers_cracked_plaintext_artifacts(pristine_checkout, path):
