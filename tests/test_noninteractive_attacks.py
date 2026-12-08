@@ -813,6 +813,147 @@ def test_pcfg_legacy_rejects_each_native_only_flag(tmp_path, extra):
 
 
 # --------------------------------------------------------------------------
+def _train_spy(tmp_path, trained="/x/hashes.txt.pcfg", weight=70):
+    return _spy_ctx(
+        tmp_path,
+        pcfg_engine=lambda: "native",
+        hcatPCFGTrainCracked=lambda: trained,
+        pcfg_train_weight=lambda: weight,
+        pcfgNativeRuleset="default-passwords",
+    )
+
+
+def test_pcfg_train_cracked_merges_with_stock(tmp_path):
+    ctx = _train_spy(tmp_path)
+    args = _parse(["pcfg", ctx.hcatHashFile, "1000", "--train-cracked"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls == [
+        (
+            "hcatPCFGNative",
+            ("1000", ctx.hcatHashFile),
+            {
+                "rulesets": ["/x/hashes.txt.pcfg", "default-passwords"],
+                "weights": [70, 30],
+            },
+        )
+    ]
+
+
+def test_pcfg_train_weight_splits_remainder_across_rulesets(tmp_path):
+    ctx = _train_spy(tmp_path)
+    args = _parse(
+        [
+            "pcfg",
+            ctx.hcatHashFile,
+            "1000",
+            "--train-cracked",
+            "--train-weight",
+            "61",
+            "--ruleset",
+            "alpha",
+            "--ruleset",
+            "beta",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    kwargs = ctx.calls[0][2]
+    assert kwargs["rulesets"] == ["/x/hashes.txt.pcfg", "alpha", "beta"]
+    assert kwargs["weights"] == [61, 20, 19]
+
+
+def test_pcfg_train_explicit_weights_need_one_per_ruleset(tmp_path):
+    ctx = _train_spy(tmp_path)
+    ok = _parse(
+        ["pcfg", ctx.hcatHashFile, "1000", "--train-cracked", "--weights", "6:4"]
+    )
+    assert ni.run_noninteractive(ctx, ok) == 0
+    assert ctx.calls[0][2]["weights"] == [6, 4]
+    ctx.calls.clear()
+    bad = _parse(
+        ["pcfg", ctx.hcatHashFile, "1000", "--train-cracked", "--weights", "6"]
+    )
+    assert ni.run_noninteractive(ctx, bad) == 1
+    assert ctx.calls == []
+
+
+def test_pcfg_train_weight_conflicts_with_weights(tmp_path):
+    ctx = _train_spy(tmp_path)
+    args = _parse(
+        [
+            "pcfg",
+            ctx.hcatHashFile,
+            "1000",
+            "--train-cracked",
+            "--train-weight",
+            "60",
+            "--weights",
+            "6:4",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+
+
+@pytest.mark.parametrize("bad", ["0", "100"])
+def test_pcfg_train_weight_out_of_range_exits_1(tmp_path, bad):
+    ctx = _train_spy(tmp_path)
+    args = _parse(
+        ["pcfg", ctx.hcatHashFile, "1000", "--train-cracked", "--train-weight", bad]
+    )
+    assert ni.run_noninteractive(ctx, args) == 1
+
+
+def test_pcfg_train_weight_requires_train_cracked(tmp_path):
+    ctx = _train_spy(tmp_path)
+    args = _parse(["pcfg", ctx.hcatHashFile, "1000", "--train-weight", "60"])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+
+
+def test_pcfg_train_failure_runs_stock_and_exits_0(tmp_path):
+    ctx = _train_spy(tmp_path, trained=None)
+    args = _parse(["pcfg", ctx.hcatHashFile, "1000", "--train-cracked"])
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls == [("hcatPCFGNative", ("1000", ctx.hcatHashFile), {})]
+
+
+def test_pcfg_train_failure_keeps_explicit_stock_weights(tmp_path):
+    ctx = _train_spy(tmp_path, trained=None)
+    args = _parse(
+        [
+            "pcfg",
+            ctx.hcatHashFile,
+            "1000",
+            "--train-cracked",
+            "--ruleset",
+            "alpha",
+            "--ruleset",
+            "beta",
+            "--weights",
+            "5:3:2",
+        ]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls[0][2] == {"rulesets": ["alpha", "beta"], "weights": [3, 2]}
+
+
+def test_pcfg_train_failure_drops_all_zero_stock_weights(tmp_path):
+    ctx = _train_spy(tmp_path, trained=None)
+    args = _parse(
+        ["pcfg", ctx.hcatHashFile, "1000", "--train-cracked", "--weights", "100:0"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls == [("hcatPCFGNative", ("1000", ctx.hcatHashFile), {})]
+
+
+@pytest.mark.parametrize("flags", [["--train-cracked"], ["--train-weight", "60"]])
+def test_pcfg_legacy_refuses_train_flags(tmp_path, flags):
+    ctx = _spy_ctx(tmp_path, pcfg_engine=lambda: "legacy")
+    args = _parse(["pcfg", ctx.hcatHashFile, "1000", *flags])
+    assert ni.run_noninteractive(ctx, args) == 1
+    assert ctx.calls == []
+
+
 # PCFG hints (native only)
 # --------------------------------------------------------------------------
 

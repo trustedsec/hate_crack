@@ -2,6 +2,7 @@
 
 import os
 import sys
+import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -837,3 +838,286 @@ def test_pcfg_native_limit_config_key():
         0,
         "json",
     )
+
+
+class TestHcatPCFGNativeRuntime:
+    def test_runtime_appends_flag(self, main_module, tmp_path):
+        hash_file = str(tmp_path / "hashes.txt")
+        Path(hash_file).write_text("dummy")
+        with (
+            patch("hate_crack.main._run_hcat_cmd") as run,
+            patch.object(main_module, "hcatBin", "hashcat"),
+            patch.object(main_module, "hcatTuning", ""),
+            patch.object(main_module, "hcatPotfilePath", ""),
+            patch.object(main_module, "pcfgNativeLimit", 0),
+            patch.object(main_module, "pcfgNativeRuleset", "default-passwords"),
+            patch("hate_crack.main.pcfg_native.supports_pcfg", return_value=True),
+        ):
+            main_module.hcatPCFGNative("0", hash_file, runtime=600)
+        cmd = run.call_args.args[0]
+        assert cmd[cmd.index("--runtime") + 1] == "600"
+        assert cmd.index("--runtime") < cmd.index("default-passwords")
+
+    def test_no_runtime_by_default(self, main_module, tmp_path):
+        hash_file = str(tmp_path / "hashes.txt")
+        Path(hash_file).write_text("dummy")
+        with (
+            patch("hate_crack.main._run_hcat_cmd") as run,
+            patch.object(main_module, "hcatBin", "hashcat"),
+            patch.object(main_module, "hcatTuning", ""),
+            patch.object(main_module, "hcatPotfilePath", ""),
+            patch.object(main_module, "pcfgNativeLimit", 0),
+            patch("hate_crack.main.pcfg_native.supports_pcfg", return_value=True),
+        ):
+            main_module.hcatPCFGNative("0", hash_file)
+        assert "--runtime" not in run.call_args.args[0]
+
+
+NT_A = "a" * 32
+NT_B = "b" * 32
+
+
+def _fake_run_trainer(calls):
+    def fake(script, training, grammar, log, **kwargs):
+        calls.append((script, training, grammar, log))
+        os.makedirs(os.path.join(grammar, "Grammar"), exist_ok=True)
+        Path(grammar, "Grammar", "grammar.txt").write_text("A5\t1.0\n")
+
+    return fake
+
+
+@pytest.fixture
+def train_env(main_module, tmp_path, monkeypatch):
+    """A pwdump session: <dump>.nt is live, <dump> is the original."""
+    (tmp_path / "pcfg_cracker").mkdir()
+    (tmp_path / "pcfg_cracker" / "trainer.py").write_text("# stub")
+    orig = tmp_path / "dump.txt"
+    orig.write_text(f"u1:1:aad3:{NT_A}:::\nu2:2:aad3:{NT_A}:::\nu3:3:aad3:{NT_B}:::\n")
+    live = tmp_path / "dump.txt.nt"
+    live.write_text(f"{NT_A}\n{NT_B}\n")
+    (tmp_path / "dump.txt.nt.out").write_text(f"{NT_A}:alpha1\n{NT_B}:beta2\n")
+    monkeypatch.setattr(main_module, "hate_path", str(tmp_path))
+    monkeypatch.setattr(main_module, "hcatHashFile", str(live))
+    monkeypatch.setattr(main_module, "hcatHashFileOrig", str(orig))
+    monkeypatch.setattr(main_module, "pwdump_format", True)
+    monkeypatch.setattr(main_module, "pcfgTrainMinCracked", 1)
+    monkeypatch.setattr(main_module, "pcfgTrainWeight", 70)
+    monkeypatch.setattr(main_module, "pcfgTrainExtensiveRuntime", 3600)
+    monkeypatch.setattr(main_module, "_pcfg_train_warned", set())
+    return tmp_path
+
+
+class TestHcatPCFGTrainCracked:
+    def test_trains_beside_the_original_with_account_weights(
+        self, main_module, train_env, monkeypatch
+    ):
+        calls = []
+        monkeypatch.setattr(
+            main_module.pcfg_train, "run_trainer", _fake_run_trainer(calls)
+        )
+        with patch("hate_crack.main.get_ui"):
+            path = main_module.hcatPCFGTrainCracked()
+        assert path == str(train_env / "dump.txt.pcfg")
+        assert (
+            train_env / "dump.txt.pcfg.train"
+        ).read_bytes() == b"2 alpha1\n1 beta2\n"
+        script, training, grammar, log = calls[0]
+        assert script == str(train_env / "pcfg_cracker" / "trainer.py")
+        assert grammar == str(train_env / "dump.txt.pcfg")
+
+    def test_user_hash_input_uses_field_two(self, main_module, train_env, monkeypatch):
+        orig = train_env / "users.txt"
+        orig.write_text(f"u1:{NT_A}\nu2:{NT_A}\nu3:{NT_A}\n")
+        live = train_env / "users.txt.nt"
+        live.write_text(f"{NT_A}\n{NT_B}\n")
+        (train_env / "users.txt.nt.out").write_text(f"{NT_A}:alpha1\n{NT_B}:beta2\n")
+        monkeypatch.setattr(main_module, "hcatHashFile", str(live))
+        monkeypatch.setattr(main_module, "hcatHashFileOrig", str(orig))
+        monkeypatch.setattr(main_module, "pwdump_format", False)
+        monkeypatch.setattr(
+            main_module.pcfg_train, "run_trainer", _fake_run_trainer([])
+        )
+        with patch("hate_crack.main.get_ui"):
+            main_module.hcatPCFGTrainCracked()
+        assert (
+            train_env / "users.txt.pcfg.train"
+        ).read_bytes() == b"3 alpha1\n1 beta2\n"
+
+    def test_non_ntlm_counts_live_file_lines(self, main_module, train_env, monkeypatch):
+        live = train_env / "md5.txt"
+        live.write_text(f"{NT_A}\n{NT_A}\n")
+        (train_env / "md5.txt.out").write_text(f"{NT_A}:alpha1\n")
+        monkeypatch.setattr(main_module, "hcatHashFile", str(live))
+        monkeypatch.setattr(main_module, "hcatHashFileOrig", None)
+        monkeypatch.setattr(main_module, "pwdump_format", False)
+        monkeypatch.setattr(
+            main_module.pcfg_train, "run_trainer", _fake_run_trainer([])
+        )
+        with patch("hate_crack.main.get_ui"):
+            path = main_module.hcatPCFGTrainCracked()
+        assert path == str(live) + ".pcfg"
+        assert (train_env / "md5.txt.pcfg.train").read_bytes() == b"2 alpha1\n"
+
+    def test_non_ntlm_cwd_copy_weights_from_live_file(
+        self, main_module, train_env, monkeypatch
+    ):
+        other = train_env / "elsewhere"
+        other.mkdir()
+        orig = other / "orig.txt"
+        orig.write_text("unrelated:content\n")
+        live = train_env / "copy.txt"
+        live.write_text(f"{NT_A}\n{NT_A}\n")
+        (train_env / "copy.txt.out").write_text(f"{NT_A}:alpha1\n")
+        monkeypatch.setattr(main_module, "hcatHashFile", str(live))
+        monkeypatch.setattr(main_module, "hcatHashFileOrig", str(orig))
+        monkeypatch.setattr(main_module, "pwdump_format", False)
+        monkeypatch.setattr(
+            main_module.pcfg_train, "run_trainer", _fake_run_trainer([])
+        )
+        with patch("hate_crack.main.get_ui"):
+            main_module.hcatPCFGTrainCracked()
+        assert (other / "orig.txt.pcfg.train").read_bytes() == b"2 alpha1\n"
+
+    def test_io_error_building_training_set_falls_back(
+        self, main_module, train_env, monkeypatch
+    ):
+        grammar = train_env / "dump.txt.pcfg"
+        grammar.mkdir()
+        old = time.time() - 100
+        os.utime(grammar, (old, old))
+
+        def boom(*a, **k):
+            raise PermissionError("read-only")
+
+        monkeypatch.setattr(main_module.pcfg_train, "build_training_set", boom)
+        with patch("hate_crack.main.get_ui") as get_ui:
+            assert main_module.hcatPCFGTrainCracked() == str(grammar)
+        warnings = " ".join(c.args[0] for c in get_ui.return_value.warn.call_args_list)
+        assert "training failed" in warnings
+
+    def test_below_threshold_returns_none(self, main_module, train_env, monkeypatch):
+        calls = []
+        monkeypatch.setattr(main_module, "pcfgTrainMinCracked", 5)
+        monkeypatch.setattr(
+            main_module.pcfg_train, "run_trainer", _fake_run_trainer(calls)
+        )
+        with patch("hate_crack.main.get_ui"):
+            assert main_module.hcatPCFGTrainCracked() is None
+        assert calls == []
+
+    def test_fresh_grammar_is_reused(self, main_module, train_env, monkeypatch):
+        grammar = train_env / "dump.txt.pcfg"
+        grammar.mkdir()
+        old = time.time() - 100
+        os.utime(train_env / "dump.txt.nt.out", (old, old))
+        calls = []
+        monkeypatch.setattr(
+            main_module.pcfg_train, "run_trainer", _fake_run_trainer(calls)
+        )
+        with patch("hate_crack.main.get_ui"):
+            assert main_module.hcatPCFGTrainCracked() == str(grammar)
+        assert calls == []
+
+    def test_failure_falls_back_to_previous_grammar(
+        self, main_module, train_env, monkeypatch
+    ):
+        grammar = train_env / "dump.txt.pcfg"
+        grammar.mkdir()
+        old = time.time() - 100
+        os.utime(grammar, (old, old))
+
+        def boom(*a, **k):
+            raise main_module.pcfg_train.TrainerError(
+                "trainer.py exited 1 without a grammar"
+            )
+
+        monkeypatch.setattr(main_module.pcfg_train, "run_trainer", boom)
+        with patch("hate_crack.main.get_ui") as get_ui:
+            assert main_module.hcatPCFGTrainCracked() == str(grammar)
+        warnings = " ".join(c.args[0] for c in get_ui.return_value.warn.call_args_list)
+        assert "training failed" in warnings and "stale" in warnings
+
+    def test_failure_without_previous_returns_none(
+        self, main_module, train_env, monkeypatch
+    ):
+        def boom(*a, **k):
+            raise main_module.pcfg_train.TrainerError("timed out")
+
+        monkeypatch.setattr(main_module.pcfg_train, "run_trainer", boom)
+        with patch("hate_crack.main.get_ui"):
+            assert main_module.hcatPCFGTrainCracked() is None
+
+    def test_missing_trainer_returns_none(self, main_module, train_env):
+        (train_env / "pcfg_cracker" / "trainer.py").unlink()
+        with patch("hate_crack.main.get_ui") as get_ui:
+            assert main_module.hcatPCFGTrainCracked() is None
+        assert "pcfg_cracker not found" in get_ui.return_value.warn.call_args.args[0]
+
+
+class TestPcfgTrainAvailable:
+    def test_counts_unique_cracks(self, main_module, train_env):
+        assert main_module.pcfg_train_available() == 2
+
+    def test_zero_below_threshold(self, main_module, train_env, monkeypatch):
+        monkeypatch.setattr(main_module, "pcfgTrainMinCracked", 3)
+        assert main_module.pcfg_train_available() == 0
+
+    def test_zero_without_trainer(self, main_module, train_env):
+        (train_env / "pcfg_cracker" / "trainer.py").unlink()
+        assert main_module.pcfg_train_available() == 0
+
+    def test_extensive_disabled_by_zero_runtime(
+        self, main_module, train_env, monkeypatch
+    ):
+        monkeypatch.setattr(main_module, "pcfgTrainExtensiveRuntime", 0)
+        assert main_module.pcfg_train_available() == 2
+        assert main_module.pcfg_train_available(extensive=True) == 0
+
+
+class TestPcfgTrainWeight:
+    def test_valid_weight(self, main_module, monkeypatch):
+        monkeypatch.setattr(main_module, "pcfgTrainWeight", 80)
+        monkeypatch.setattr(main_module, "_pcfg_train_warned", set())
+        assert main_module.pcfg_train_weight() == 80
+
+    def test_out_of_range_warns_once_and_uses_70(self, main_module, monkeypatch):
+        monkeypatch.setattr(main_module, "pcfgTrainWeight", 150)
+        monkeypatch.setattr(main_module, "_pcfg_train_warned", set())
+        with patch("hate_crack.main.get_ui") as get_ui:
+            assert main_module.pcfg_train_weight() == 70
+            assert main_module.pcfg_train_weight() == 70
+        assert get_ui.return_value.warn.call_count == 1
+        assert "pcfgTrainWeight" in get_ui.return_value.warn.call_args.args[0]
+
+
+class TestPcfgTrainExtensiveRuntime:
+    def test_negative_runtime_warns_and_uses_default(self, main_module, monkeypatch):
+        monkeypatch.setattr(main_module, "pcfgTrainExtensiveRuntime", -5)
+        monkeypatch.setattr(main_module, "_pcfg_train_warned", set())
+        with patch("hate_crack.main.get_ui") as get_ui:
+            assert main_module.pcfg_train_extensive_runtime() == 3600
+        assert "pcfgTrainExtensiveRuntime" in get_ui.return_value.warn.call_args.args[0]
+
+    def test_native_ignores_non_positive_runtime(self, main_module, tmp_path):
+        run, _ = TestHcatPCFGNative()._run(main_module, tmp_path, runtime=-5)
+        assert "--runtime" not in run.call_args.args[0]
+
+
+def test_train_config_rows_match_spec():
+    from hate_crack.config_schema import CONFIG_SCHEMA
+
+    rows = {e.legacy: e for e in CONFIG_SCHEMA}
+    assert (rows["pcfgTrainMinCracked"].type, rows["pcfgTrainMinCracked"].default) == (
+        "int",
+        100,
+    )
+    assert (rows["pcfgTrainWeight"].type, rows["pcfgTrainWeight"].default) == (
+        "int",
+        70,
+    )
+    assert (
+        rows["pcfgTrainExtensiveRuntime"].type,
+        rows["pcfgTrainExtensiveRuntime"].default,
+    ) == ("int", 3600)
+    for key in ("pcfgTrainMinCracked", "pcfgTrainWeight", "pcfgTrainExtensiveRuntime"):
+        assert rows[key].home == "json"

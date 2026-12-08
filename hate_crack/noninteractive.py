@@ -1119,6 +1119,62 @@ def _add_pcfg_arguments(p) -> None:
         help="colon-separated merge weights, one value per ruleset, e.g. 9:1 "
         "(native engine only)",
     )
+    p.add_argument(
+        "--train-cracked",
+        action="store_true",
+        help="train a grammar on this hash file's cracked passwords and merge it "
+        "ahead of the other rulesets (native engine only)",
+    )
+    p.add_argument(
+        "--train-weight",
+        type=int,
+        default=None,
+        help="the trained grammar's share of the merge, 1-99; the other rulesets "
+        "split the rest (needs --train-cracked; default pcfgTrainWeight)",
+    )
+
+
+def _split_weight(total: int, count: int) -> list[int]:
+    """Split *total* into *count* whole weights, the remainder going first."""
+    base = total // count
+    return [base + total - base * count] + [base] * (count - 1)
+
+
+def _train_cracked_kwargs(ctx: Any, args: Any) -> dict[str, Any]:
+    """``rulesets``/``weights`` for ``--train-cracked``.
+
+    The trained grammar goes first. Without a trained grammar (too few cracks,
+    or training failed -- already reported) the run falls back to the stock
+    rulesets rather than failing a scripted pipeline.
+    """
+    if args.weights is not None and args.train_weight is not None:
+        raise _BadInput("--weights and --train-weight cannot be combined")
+    if args.train_weight is not None and not 1 <= args.train_weight <= 99:
+        raise _BadInput("--train-weight must be between 1 and 99")
+    others = args.ruleset or [ctx.pcfgNativeRuleset or "default-passwords"]
+    explicit = _parse_weights(args.weights) if args.weights is not None else None
+    if explicit is not None and len(explicit) != len(others) + 1:
+        raise _BadInput(
+            f"--weights needs {len(others) + 1} values with --train-cracked "
+            "(the trained grammar first)"
+        )
+    trained = ctx.hcatPCFGTrainCracked()
+    if not trained:
+        get_ui().warn("[!] No trained grammar; running the stock ruleset alone.")
+        fallback: dict[str, Any] = {}
+        if args.ruleset:
+            fallback["rulesets"] = args.ruleset
+        if explicit is not None and sum(explicit[1:]) > 0:
+            fallback["weights"] = explicit[1:]
+        return fallback
+    if explicit is None:
+        weight = (
+            args.train_weight
+            if args.train_weight is not None
+            else ctx.pcfg_train_weight()
+        )
+        explicit = [weight] + _split_weight(100 - weight, len(others))
+    return {"rulesets": [trained] + others, "weights": explicit}
 
 
 @_validated
@@ -1131,16 +1187,23 @@ def _run_pcfg(ctx: Any, args: Any) -> int:
         or args.pwmin is not None
         or args.pwmax is not None
         or args.weights is not None
+        or args.train_cracked
+        or args.train_weight is not None
     )
     if ctx.pcfg_engine() == "native":
+        if args.train_weight is not None and not args.train_cracked:
+            raise _BadInput("--train-weight needs --train-cracked")
         kwargs: dict[str, Any] = {}
-        if args.ruleset:
-            kwargs["rulesets"] = args.ruleset
         if args.costmax is not None:
             kwargs["costmax"] = _positive_int(args.costmax, "--costmax")
         kwargs.update(_pcfg_shape_kwargs(args))
-        if args.weights is not None:
-            kwargs["weights"] = _parse_weights(args.weights)
+        if args.train_cracked:
+            kwargs.update(_train_cracked_kwargs(ctx, args))
+        else:
+            if args.ruleset:
+                kwargs["rulesets"] = args.ruleset
+            if args.weights is not None:
+                kwargs["weights"] = _parse_weights(args.weights)
         # ``is False``: a recorder that returns None must still exit 0.
         if ctx.hcatPCFGNative(*_target(ctx), **kwargs) is False:
             raise _BadInput(
@@ -1151,9 +1214,9 @@ def _run_pcfg(ctx: Any, args: Any) -> int:
     # silently ignoring a flag the caller asked for.
     if native_only:
         raise _BadInput(
-            "--ruleset, --costmax, --mask, --contains, --pwmin, --pwmax and "
-            "--weights need hashcat's built-in PCFG (-a 4); "
-            "this run is using the pcfg_guesser.py pipe"
+            "--ruleset, --costmax, --mask, --contains, --pwmin, --pwmax, "
+            "--weights, --train-cracked and --train-weight need hashcat's "
+            "built-in PCFG (-a 4); this run is using the pcfg_guesser.py pipe"
         )
     ctx.hcatPCFG(*_target(ctx))
     return 0

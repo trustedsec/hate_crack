@@ -386,6 +386,15 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
     # the device, so -l 1000 tried ~181k candidates on the default ruleset.
     # 0 means no cap.
     ConfigKey("PCFG_NATIVE_LIMIT", "pcfgNativeLimit", "int", 0),
+    # Training a PCFG grammar on this hash file's cracked passwords (native
+    # engine only). Below pcfgTrainMinCracked unique cracks no grammar is
+    # trained. pcfgTrainWeight is the trained grammar's share, 1-99, when it is
+    # merged with pcfgNativeRuleset. pcfgTrainExtensiveRuntime bounds the
+    # Extensive stage in seconds, because -a 4 never ends on its own; 0
+    # disables that stage.
+    ConfigKey("PCFG_TRAIN_MIN_CRACKED", "pcfgTrainMinCracked", "int", 100),
+    ConfigKey("PCFG_TRAIN_WEIGHT", "pcfgTrainWeight", "int", 70),
+    ConfigKey("PCFG_TRAIN_EXTENSIVE_RUNTIME", "pcfgTrainExtensiveRuntime", "int", 3600),
     ConfigKey(
         "HCAT_SMART_MASK_MIN_CLUSTER_SIZE", "hcatSmartMaskMinClusterSize", "int", 3
     ),

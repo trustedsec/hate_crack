@@ -1,19 +1,19 @@
 {
   "errors": [],
-  "generated_at": "2026-08-16T22:38:25Z",
+  "generated_at": "2026-12-07T23:47:01Z",
   "metrics": {
     "_totals": {
-      "CONFIDENCE.HIGH": 113,
-      "CONFIDENCE.LOW": 1,
+      "CONFIDENCE.HIGH": 117,
+      "CONFIDENCE.LOW": 0,
       "CONFIDENCE.MEDIUM": 0,
       "CONFIDENCE.UNDEFINED": 0,
       "SEVERITY.HIGH": 3,
-      "SEVERITY.LOW": 110,
-      "SEVERITY.MEDIUM": 1,
+      "SEVERITY.LOW": 114,
+      "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 14383,
+      "loc": 26517,
       "nosec": 0,
-      "skipped_tests": 0
+      "skipped_tests": 10
     },
     "hate_crack/__init__.py": {
       "CONFIDENCE.HIGH": 0,
@@ -42,30 +42,69 @@
       "skipped_tests": 0
     },
     "hate_crack/api.py": {
-      "CONFIDENCE.HIGH": 36,
-      "CONFIDENCE.LOW": 1,
+      "CONFIDENCE.HIGH": 39,
+      "CONFIDENCE.LOW": 0,
       "CONFIDENCE.MEDIUM": 0,
       "CONFIDENCE.UNDEFINED": 0,
       "SEVERITY.HIGH": 2,
-      "SEVERITY.LOW": 34,
-      "SEVERITY.MEDIUM": 1,
+      "SEVERITY.LOW": 37,
+      "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 2608,
+      "loc": 3707,
       "nosec": 0,
       "skipped_tests": 0
     },
-    "hate_crack/attacks.py": {
-      "CONFIDENCE.HIGH": 4,
+    "hate_crack/association.py": {
+      "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
       "CONFIDENCE.MEDIUM": 0,
       "CONFIDENCE.UNDEFINED": 0,
       "SEVERITY.HIGH": 0,
-      "SEVERITY.LOW": 4,
+      "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 1568,
+      "loc": 126,
       "nosec": 0,
       "skipped_tests": 0
+    },
+    "hate_crack/attack_coverage.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 473,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/attacks.py": {
+      "CONFIDENCE.HIGH": 1,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 1,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 2360,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/brain.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 400,
+      "nosec": 0,
+      "skipped_tests": 3
     },
     "hate_crack/cli.py": {
       "CONFIDENCE.HIGH": 0,
@@ -76,7 +115,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 51,
+      "loc": 270,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -102,7 +141,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 355,
+      "loc": 426,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -115,7 +154,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 488,
+      "loc": 508,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -132,6 +171,45 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "hate_crack/coverage_staleness.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 102,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/coverage_store.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 737,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/eta_probe.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 63,
+      "nosec": 0,
+      "skipped_tests": 2
+    },
     "hate_crack/formatting.py": {
       "CONFIDENCE.HIGH": 2,
       "CONFIDENCE.LOW": 0,
@@ -145,6 +223,19 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "hate_crack/hashcat_dirs.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 179,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
     "hate_crack/hashcat_paths.py": {
       "CONFIDENCE.HIGH": 2,
       "CONFIDENCE.LOW": 0,
@@ -154,9 +245,9 @@
       "SEVERITY.LOW": 2,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 222,
+      "loc": 443,
       "nosec": 0,
-      "skipped_tests": 0
+      "skipped_tests": 4
     },
     "hate_crack/hashview_cache.py": {
       "CONFIDENCE.HIGH": 0,
@@ -180,20 +271,46 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 604,
+      "loc": 966,
       "nosec": 0,
       "skipped_tests": 0
     },
     "hate_crack/main.py": {
-      "CONFIDENCE.HIGH": 68,
+      "CONFIDENCE.HIGH": 70,
       "CONFIDENCE.LOW": 0,
       "CONFIDENCE.MEDIUM": 0,
       "CONFIDENCE.UNDEFINED": 0,
       "SEVERITY.HIGH": 1,
-      "SEVERITY.LOW": 67,
+      "SEVERITY.LOW": 69,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 5995,
+      "loc": 9815,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/mask_hybrid.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 44,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/mask_rules.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 10,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -206,7 +323,20 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 69,
+      "loc": 79,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/menu_registry.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 101,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -219,7 +349,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 121,
+      "loc": 1155,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -232,7 +362,7 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 256,
+      "loc": 262,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -284,7 +414,46 @@
       "SEVERITY.LOW": 1,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 156,
+      "loc": 180,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/pcfg_native.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 126,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/pcfg_train.py": {
+      "CONFIDENCE.HIGH": 2,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 2,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 265,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/pipal_hints.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 28,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -297,9 +466,35 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 124,
+      "loc": 167,
       "nosec": 0,
       "skipped_tests": 0
+    },
+    "hate_crack/prince_native.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 125,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/process_control.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 58,
+      "nosec": 0,
+      "skipped_tests": 1
     },
     "hate_crack/progress.py": {
       "CONFIDENCE.HIGH": 0,
@@ -314,6 +509,32 @@
       "nosec": 0,
       "skipped_tests": 0
     },
+    "hate_crack/rule_concat.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 24,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/rule_probe.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 36,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
     "hate_crack/rulegen.py": {
       "CONFIDENCE.HIGH": 0,
       "CONFIDENCE.LOW": 0,
@@ -323,7 +544,111 @@
       "SEVERITY.LOW": 0,
       "SEVERITY.MEDIUM": 0,
       "SEVERITY.UNDEFINED": 0,
-      "loc": 459,
+      "loc": 1068,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/session_log.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 95,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/status_watch.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 162,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/table_attack.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 104,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/terminal_proxy.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 84,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/tokenmask.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 120,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/ui/__init__.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 98,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/ui/plain.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 73,
+      "nosec": 0,
+      "skipped_tests": 0
+    },
+    "hate_crack/ui/rich_ui.py": {
+      "CONFIDENCE.HIGH": 0,
+      "CONFIDENCE.LOW": 0,
+      "CONFIDENCE.MEDIUM": 0,
+      "CONFIDENCE.UNDEFINED": 0,
+      "SEVERITY.HIGH": 0,
+      "SEVERITY.LOW": 0,
+      "SEVERITY.MEDIUM": 0,
+      "SEVERITY.UNDEFINED": 0,
+      "loc": 171,
       "nosec": 0,
       "skipped_tests": 0
     },
@@ -343,7 +668,7 @@
   },
   "results": [
     {
-      "code": "77             total = int(r.headers.get(\"content-length\") or 0)\n78         except Exception:\n79             pass\n80         downloaded = 0\n",
+      "code": "155             total = int(r.headers.get(\"content-length\") or 0)\n156         except Exception:\n157             pass\n158         downloaded = 0\n",
       "col_offset": 8,
       "end_col_offset": 16,
       "filename": "hate_crack/api.py",
@@ -354,17 +679,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 78,
+      "line_number": 156,
       "line_range": [
-        78,
-        79
+        156,
+        157
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "116                 os.remove(temp_path)\n117             except Exception:\n118                 pass\n119         return False\n",
+      "code": "194                 os.remove(temp_path)\n195             except Exception:\n196                 pass\n197         return False\n",
       "col_offset": 12,
       "end_col_offset": 20,
       "filename": "hate_crack/api.py",
@@ -375,17 +700,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 117,
+      "line_number": 195,
       "line_range": [
-        117,
-        118
+        195,
+        196
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "288         import atexit\n289         import subprocess\n290 \n",
+      "code": "383         import atexit\n384         import subprocess\n385 \n",
       "col_offset": 8,
       "end_col_offset": 25,
       "filename": "hate_crack/api.py",
@@ -396,16 +721,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 289,
+      "line_number": 384,
       "line_range": [
-        289
+        384
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "293         self._rpc = f\"127.0.0.1:{self._port}\"\n294         self._proc = subprocess.Popen(\n295             [\n296                 \"transmission-daemon\",\n297                 \"-f\",\n298                 \"-g\",\n299                 self._cfg_dir,\n300                 \"--port\",\n301                 str(self._port),\n302                 \"--rpc-bind-address\",\n303                 \"127.0.0.1\",\n304                 \"--no-auth\",\n305                 \"--download-dir\",\n306                 self.save_dir,\n307                 \"--no-portmap\",\n308                 \"--no-watch-dir\",\n309             ],\n310             stdout=subprocess.DEVNULL,\n311             stderr=subprocess.DEVNULL,\n312         )\n313         deadline = time.monotonic() + self.startup_timeout\n",
+      "code": "388         self._rpc = f\"127.0.0.1:{self._port}\"\n389         self._proc = subprocess.Popen(\n390             [\n391                 \"transmission-daemon\",\n392                 \"-f\",\n393                 \"-g\",\n394                 self._cfg_dir,\n395                 \"--port\",\n396                 str(self._port),\n397                 \"--rpc-bind-address\",\n398                 \"127.0.0.1\",\n399                 \"--no-auth\",\n400                 \"--download-dir\",\n401                 self.save_dir,\n402                 \"--no-portmap\",\n403                 \"--no-watch-dir\",\n404             ],\n405             stdout=subprocess.DEVNULL,\n406             stderr=subprocess.DEVNULL,\n407         )\n408         deadline = time.monotonic() + self.startup_timeout\n",
       "col_offset": 21,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -416,34 +741,34 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 294,
+      "line_number": 389,
       "line_range": [
-        294,
-        295,
-        296,
-        297,
-        298,
-        299,
-        300,
-        301,
-        302,
-        303,
-        304,
-        305,
-        306,
-        307,
-        308,
-        309,
-        310,
-        311,
-        312
+        389,
+        390,
+        391,
+        392,
+        393,
+        394,
+        395,
+        396,
+        397,
+        398,
+        399,
+        400,
+        401,
+        402,
+        403,
+        404,
+        405,
+        406,
+        407
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "293         self._rpc = f\"127.0.0.1:{self._port}\"\n294         self._proc = subprocess.Popen(\n295             [\n296                 \"transmission-daemon\",\n297                 \"-f\",\n298                 \"-g\",\n299                 self._cfg_dir,\n300                 \"--port\",\n301                 str(self._port),\n302                 \"--rpc-bind-address\",\n303                 \"127.0.0.1\",\n304                 \"--no-auth\",\n305                 \"--download-dir\",\n306                 self.save_dir,\n307                 \"--no-portmap\",\n308                 \"--no-watch-dir\",\n309             ],\n310             stdout=subprocess.DEVNULL,\n311             stderr=subprocess.DEVNULL,\n312         )\n313         deadline = time.monotonic() + self.startup_timeout\n",
+      "code": "388         self._rpc = f\"127.0.0.1:{self._port}\"\n389         self._proc = subprocess.Popen(\n390             [\n391                 \"transmission-daemon\",\n392                 \"-f\",\n393                 \"-g\",\n394                 self._cfg_dir,\n395                 \"--port\",\n396                 str(self._port),\n397                 \"--rpc-bind-address\",\n398                 \"127.0.0.1\",\n399                 \"--no-auth\",\n400                 \"--download-dir\",\n401                 self.save_dir,\n402                 \"--no-portmap\",\n403                 \"--no-watch-dir\",\n404             ],\n405             stdout=subprocess.DEVNULL,\n406             stderr=subprocess.DEVNULL,\n407         )\n408         deadline = time.monotonic() + self.startup_timeout\n",
       "col_offset": 21,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -454,34 +779,34 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 294,
+      "line_number": 389,
       "line_range": [
-        294,
-        295,
-        296,
-        297,
-        298,
-        299,
-        300,
-        301,
-        302,
-        303,
-        304,
-        305,
-        306,
-        307,
-        308,
-        309,
-        310,
-        311,
-        312
+        389,
+        390,
+        391,
+        392,
+        393,
+        394,
+        395,
+        396,
+        397,
+        398,
+        399,
+        400,
+        401,
+        402,
+        403,
+        404,
+        405,
+        406,
+        407
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "314         while time.monotonic() < deadline:\n315             probe = subprocess.run(\n316                 [\"transmission-remote\", self._rpc, \"-l\"],\n317                 capture_output=True,\n318             )\n319             if probe.returncode == 0:\n",
+      "code": "409         while time.monotonic() < deadline:\n410             probe = subprocess.run(\n411                 [\"transmission-remote\", self._rpc, \"-l\"],\n412                 capture_output=True,\n413             )\n414             if probe.returncode == 0:\n",
       "col_offset": 20,
       "end_col_offset": 13,
       "filename": "hate_crack/api.py",
@@ -492,19 +817,19 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 315,
+      "line_number": 410,
       "line_range": [
-        315,
-        316,
-        317,
-        318
+        410,
+        411,
+        412,
+        413
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "314         while time.monotonic() < deadline:\n315             probe = subprocess.run(\n316                 [\"transmission-remote\", self._rpc, \"-l\"],\n317                 capture_output=True,\n318             )\n319             if probe.returncode == 0:\n",
+      "code": "409         while time.monotonic() < deadline:\n410             probe = subprocess.run(\n411                 [\"transmission-remote\", self._rpc, \"-l\"],\n412                 capture_output=True,\n413             )\n414             if probe.returncode == 0:\n",
       "col_offset": 20,
       "end_col_offset": 13,
       "filename": "hate_crack/api.py",
@@ -515,19 +840,19 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 315,
+      "line_number": 410,
       "line_range": [
-        315,
-        316,
-        317,
-        318
+        410,
+        411,
+        412,
+        413
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "328     def _stop(self):\n329         import subprocess\n330 \n",
+      "code": "423     def _stop(self):\n424         import subprocess\n425 \n",
       "col_offset": 8,
       "end_col_offset": 25,
       "filename": "hate_crack/api.py",
@@ -538,16 +863,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 329,
+      "line_number": 424,
       "line_range": [
-        329
+        424
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "335             try:\n336                 subprocess.run(\n337                     [\"transmission-remote\", self._rpc, \"--exit\"],\n338                     capture_output=True,\n339                 )\n340             except Exception:\n",
+      "code": "430             try:\n431                 subprocess.run(\n432                     [\"transmission-remote\", self._rpc, \"--exit\"],\n433                     capture_output=True,\n434                 )\n435             except Exception:\n",
       "col_offset": 16,
       "end_col_offset": 17,
       "filename": "hate_crack/api.py",
@@ -558,19 +883,19 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 336,
+      "line_number": 431,
       "line_range": [
-        336,
-        337,
-        338,
-        339
+        431,
+        432,
+        433,
+        434
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "335             try:\n336                 subprocess.run(\n337                     [\"transmission-remote\", self._rpc, \"--exit\"],\n338                     capture_output=True,\n339                 )\n340             except Exception:\n",
+      "code": "430             try:\n431                 subprocess.run(\n432                     [\"transmission-remote\", self._rpc, \"--exit\"],\n433                     capture_output=True,\n434                 )\n435             except Exception:\n",
       "col_offset": 16,
       "end_col_offset": 17,
       "filename": "hate_crack/api.py",
@@ -581,19 +906,19 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 336,
+      "line_number": 431,
       "line_range": [
-        336,
-        337,
-        338,
-        339
+        431,
+        432,
+        433,
+        434
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "339                 )\n340             except Exception:\n341                 pass\n342         if self._proc is not None:\n",
+      "code": "434                 )\n435             except Exception:\n436                 pass\n437         if self._proc is not None:\n",
       "col_offset": 12,
       "end_col_offset": 20,
       "filename": "hate_crack/api.py",
@@ -604,17 +929,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 340,
+      "line_number": 435,
       "line_range": [
-        340,
-        341
+        435,
+        436
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "351                         self._proc.kill()\n352                 except Exception:\n353                     pass\n354             except Exception:\n",
+      "code": "446                         self._proc.kill()\n447                 except Exception:\n448                     pass\n449             except Exception:\n",
       "col_offset": 16,
       "end_col_offset": 24,
       "filename": "hate_crack/api.py",
@@ -625,17 +950,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 352,
+      "line_number": 447,
       "line_range": [
-        352,
-        353
+        447,
+        448
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "353                     pass\n354             except Exception:\n355                 pass\n356         if self._cfg_dir:\n",
+      "code": "448                     pass\n449             except Exception:\n450                 pass\n451         if self._cfg_dir:\n",
       "col_offset": 12,
       "end_col_offset": 20,
       "filename": "hate_crack/api.py",
@@ -646,17 +971,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 354,
+      "line_number": 449,
       "line_range": [
-        354,
-        355
+        449,
+        450
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "364         import re\n365         import subprocess\n366 \n",
+      "code": "459         import re\n460         import subprocess\n461 \n",
       "col_offset": 8,
       "end_col_offset": 25,
       "filename": "hate_crack/api.py",
@@ -667,16 +992,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 365,
+      "line_number": 460,
       "line_range": [
-        365
+        460
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "367         before_ids = {e[\"id\"] for e in self.list()}\n368         result = subprocess.run(\n369             [\n370                 \"transmission-remote\",\n371                 self._rpc,\n372                 \"-a\",\n373                 torrent_path,\n374             ],\n375             capture_output=True,\n376             text=True,\n377         )\n378         out = result.stdout or \"\"\n",
+      "code": "462         before_ids = {e[\"id\"] for e in self.list()}\n463         result = subprocess.run(\n464             [\n465                 \"transmission-remote\",\n466                 self._rpc,\n467                 \"-a\",\n468                 torrent_path,\n469             ],\n470             capture_output=True,\n471             text=True,\n472         )\n473         out = result.stdout or \"\"\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -687,25 +1012,25 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 368,
+      "line_number": 463,
       "line_range": [
-        368,
-        369,
-        370,
-        371,
-        372,
-        373,
-        374,
-        375,
-        376,
-        377
+        463,
+        464,
+        465,
+        466,
+        467,
+        468,
+        469,
+        470,
+        471,
+        472
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "367         before_ids = {e[\"id\"] for e in self.list()}\n368         result = subprocess.run(\n369             [\n370                 \"transmission-remote\",\n371                 self._rpc,\n372                 \"-a\",\n373                 torrent_path,\n374             ],\n375             capture_output=True,\n376             text=True,\n377         )\n378         out = result.stdout or \"\"\n",
+      "code": "462         before_ids = {e[\"id\"] for e in self.list()}\n463         result = subprocess.run(\n464             [\n465                 \"transmission-remote\",\n466                 self._rpc,\n467                 \"-a\",\n468                 torrent_path,\n469             ],\n470             capture_output=True,\n471             text=True,\n472         )\n473         out = result.stdout or \"\"\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -716,25 +1041,25 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 368,
+      "line_number": 463,
       "line_range": [
-        368,
-        369,
-        370,
-        371,
-        372,
-        373,
-        374,
-        375,
-        376,
-        377
+        463,
+        464,
+        465,
+        466,
+        467,
+        468,
+        469,
+        470,
+        471,
+        472
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "391     def list(self) -> list:\n392         import subprocess\n393 \n",
+      "code": "486     def list(self) -> list:\n487         import subprocess\n488 \n",
       "col_offset": 8,
       "end_col_offset": 25,
       "filename": "hate_crack/api.py",
@@ -745,16 +1070,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 392,
+      "line_number": 487,
       "line_range": [
-        392
+        487
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "393 \n394         result = subprocess.run(\n395             [\"transmission-remote\", self._rpc, \"-l\"],\n396             capture_output=True,\n397             text=True,\n398         )\n399         if result.returncode != 0:\n",
+      "code": "488 \n489         result = subprocess.run(\n490             [\"transmission-remote\", self._rpc, \"-l\"],\n491             capture_output=True,\n492             text=True,\n493         )\n494         if result.returncode != 0:\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -765,20 +1090,20 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 394,
+      "line_number": 489,
       "line_range": [
-        394,
-        395,
-        396,
-        397,
-        398
+        489,
+        490,
+        491,
+        492,
+        493
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "393 \n394         result = subprocess.run(\n395             [\"transmission-remote\", self._rpc, \"-l\"],\n396             capture_output=True,\n397             text=True,\n398         )\n399         if result.returncode != 0:\n",
+      "code": "488 \n489         result = subprocess.run(\n490             [\"transmission-remote\", self._rpc, \"-l\"],\n491             capture_output=True,\n492             text=True,\n493         )\n494         if result.returncode != 0:\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -789,20 +1114,20 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 394,
+      "line_number": 489,
       "line_range": [
-        394,
-        395,
-        396,
-        397,
-        398
+        489,
+        490,
+        491,
+        492,
+        493
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "447     def info_file(self, torrent_id: int) -> str:\n448         import subprocess\n449 \n",
+      "code": "506     def info_file(self, torrent_id: int) -> str:\n507         import subprocess\n508 \n",
       "col_offset": 8,
       "end_col_offset": 25,
       "filename": "hate_crack/api.py",
@@ -813,16 +1138,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 448,
+      "line_number": 507,
       "line_range": [
-        448
+        507
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "449 \n450         result = subprocess.run(\n451             [\n452                 \"transmission-remote\",\n453                 self._rpc,\n454                 f\"-t{torrent_id}\",\n455                 \"--info-files\",\n456             ],\n457             capture_output=True,\n458             text=True,\n459         )\n460         if result.returncode != 0:\n",
+      "code": "508 \n509         result = subprocess.run(\n510             [\n511                 \"transmission-remote\",\n512                 self._rpc,\n513                 f\"-t{torrent_id}\",\n514                 \"--info-files\",\n515             ],\n516             capture_output=True,\n517             text=True,\n518         )\n519         if result.returncode != 0:\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -833,25 +1158,25 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 450,
+      "line_number": 509,
       "line_range": [
-        450,
-        451,
-        452,
-        453,
-        454,
-        455,
-        456,
-        457,
-        458,
-        459
+        509,
+        510,
+        511,
+        512,
+        513,
+        514,
+        515,
+        516,
+        517,
+        518
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "449 \n450         result = subprocess.run(\n451             [\n452                 \"transmission-remote\",\n453                 self._rpc,\n454                 f\"-t{torrent_id}\",\n455                 \"--info-files\",\n456             ],\n457             capture_output=True,\n458             text=True,\n459         )\n460         if result.returncode != 0:\n",
+      "code": "508 \n509         result = subprocess.run(\n510             [\n511                 \"transmission-remote\",\n512                 self._rpc,\n513                 f\"-t{torrent_id}\",\n514                 \"--info-files\",\n515             ],\n516             capture_output=True,\n517             text=True,\n518         )\n519         if result.returncode != 0:\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -862,25 +1187,25 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 450,
+      "line_number": 509,
       "line_range": [
-        450,
-        451,
-        452,
-        453,
-        454,
-        455,
-        456,
-        457,
-        458,
-        459
+        509,
+        510,
+        511,
+        512,
+        513,
+        514,
+        515,
+        516,
+        517,
+        518
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "490     def remove(self, torrent_id: int):\n491         import subprocess\n492 \n",
+      "code": "549     def remove(self, torrent_id: int):\n550         import subprocess\n551 \n",
       "col_offset": 8,
       "end_col_offset": 25,
       "filename": "hate_crack/api.py",
@@ -891,16 +1216,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 491,
+      "line_number": 550,
       "line_range": [
-        491
+        550
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "492 \n493         subprocess.run(\n494             [\n495                 \"transmission-remote\",\n496                 self._rpc,\n497                 f\"-t{torrent_id}\",\n498                 \"--remove\",\n499             ],\n500             capture_output=True,\n501         )\n502 \n",
+      "code": "551 \n552         subprocess.run(\n553             [\n554                 \"transmission-remote\",\n555                 self._rpc,\n556                 f\"-t{torrent_id}\",\n557                 \"--remove\",\n558             ],\n559             capture_output=True,\n560         )\n561 \n",
       "col_offset": 8,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -911,24 +1236,24 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 493,
+      "line_number": 552,
       "line_range": [
-        493,
-        494,
-        495,
-        496,
-        497,
-        498,
-        499,
-        500,
-        501
+        552,
+        553,
+        554,
+        555,
+        556,
+        557,
+        558,
+        559,
+        560
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "492 \n493         subprocess.run(\n494             [\n495                 \"transmission-remote\",\n496                 self._rpc,\n497                 f\"-t{torrent_id}\",\n498                 \"--remove\",\n499             ],\n500             capture_output=True,\n501         )\n502 \n",
+      "code": "551 \n552         subprocess.run(\n553             [\n554                 \"transmission-remote\",\n555                 self._rpc,\n556                 f\"-t{torrent_id}\",\n557                 \"--remove\",\n558             ],\n559             capture_output=True,\n560         )\n561 \n",
       "col_offset": 8,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -939,44 +1264,24 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 493,
+      "line_number": 552,
       "line_range": [
-        493,
-        494,
-        495,
-        496,
-        497,
-        498,
-        499,
-        500,
-        501
+        552,
+        553,
+        554,
+        555,
+        556,
+        557,
+        558,
+        559,
+        560
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "918     print(f\"[+] Downloading .torrent file from: {torrent_link}\")\n919     r2 = requests.get(torrent_link, headers=headers, stream=True)\n920     content_type = r2.headers.get(\"Content-Type\", \"\")\n",
-      "col_offset": 9,
-      "end_col_offset": 65,
-      "filename": "hate_crack/api.py",
-      "issue_confidence": "LOW",
-      "issue_cwe": {
-        "id": 400,
-        "link": "https://cwe.mitre.org/data/definitions/400.html"
-      },
-      "issue_severity": "MEDIUM",
-      "issue_text": "Call to requests without timeout",
-      "line_number": 919,
-      "line_range": [
-        919
-      ],
-      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b113_request_without_timeout.html",
-      "test_id": "B113",
-      "test_name": "request_without_timeout"
-    },
-    {
-      "code": "1001                     indices.update(range(start, end + 1))\n1002                 except Exception:\n1003                     continue\n1004             else:\n",
+      "code": "1202                     indices.update(range(start, end + 1))\n1203                 except Exception:\n1204                     continue\n1205             else:\n",
       "col_offset": 16,
       "end_col_offset": 28,
       "filename": "hate_crack/api.py",
@@ -987,17 +1292,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Continue detected.",
-      "line_number": 1002,
+      "line_number": 1203,
       "line_range": [
-        1002,
-        1003
+        1203,
+        1204
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
       "test_id": "B112",
       "test_name": "try_except_continue"
     },
     {
-      "code": "1006                     indices.add(int(part))\n1007                 except Exception:\n1008                     continue\n1009         return sorted(i for i in indices if 1 <= i <= max_index)\n",
+      "code": "1207                     indices.add(int(part))\n1208                 except Exception:\n1209                     continue\n1210         return sorted(i for i in indices if 1 <= i <= max_index)\n",
       "col_offset": 16,
       "end_col_offset": 28,
       "filename": "hate_crack/api.py",
@@ -1008,17 +1313,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Continue detected.",
-      "line_number": 1007,
+      "line_number": 1208,
       "line_range": [
-        1007,
-        1008
+        1208,
+        1209
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
       "test_id": "B112",
       "test_name": "try_except_continue"
     },
     {
-      "code": "1162     if ht == \"0\":\n1163         return hashlib.md5(raw).hexdigest()\n1164     if ht == \"100\":\n",
+      "code": "1453     if ht == \"0\":\n1454         return hashlib.md5(raw).hexdigest()\n1455     if ht == \"100\":\n",
       "col_offset": 15,
       "end_col_offset": 31,
       "filename": "hate_crack/api.py",
@@ -1029,16 +1334,16 @@
       },
       "issue_severity": "HIGH",
       "issue_text": "Use of weak MD5 hash for security. Consider usedforsecurity=False",
-      "line_number": 1163,
+      "line_number": 1454,
       "line_range": [
-        1163
+        1454
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b324_hashlib.html",
       "test_id": "B324",
       "test_name": "hashlib"
     },
     {
-      "code": "1164     if ht == \"100\":\n1165         return hashlib.sha1(raw).hexdigest()\n1166     if ht == \"1400\":\n",
+      "code": "1455     if ht == \"100\":\n1456         return hashlib.sha1(raw).hexdigest()\n1457     if ht == \"1400\":\n",
       "col_offset": 15,
       "end_col_offset": 32,
       "filename": "hate_crack/api.py",
@@ -1049,16 +1354,37 @@
       },
       "issue_severity": "HIGH",
       "issue_text": "Use of weak SHA1 hash for security. Consider usedforsecurity=False",
-      "line_number": 1165,
+      "line_number": 1456,
       "line_range": [
-        1165
+        1456
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b324_hashlib.html",
       "test_id": "B324",
       "test_name": "hashlib"
     },
     {
-      "code": "2284         raise\n2285     except Exception:\n2286         # If stdin status can't be determined, continue normally.\n2287         pass\n2288     api_harness = HashviewAPI(hashview_url, hashview_api_key, debug=debug_mode)\n",
+      "code": "2657                     break\n2658         except Exception:\n2659             pass\n2660 \n",
+      "col_offset": 8,
+      "end_col_offset": 16,
+      "filename": "hate_crack/api.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 703,
+        "link": "https://cwe.mitre.org/data/definitions/703.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Try, Except, Pass detected.",
+      "line_number": 2658,
+      "line_range": [
+        2658,
+        2659
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
+      "test_id": "B110",
+      "test_name": "try_except_pass"
+    },
+    {
+      "code": "2885         raise\n2886     except Exception:\n2887         # If stdin status can't be determined, continue normally.\n2888         pass\n2889     api_harness = HashviewAPI(\n",
       "col_offset": 4,
       "end_col_offset": 12,
       "filename": "hate_crack/api.py",
@@ -1069,18 +1395,18 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 2285,
+      "line_number": 2886,
       "line_range": [
-        2285,
-        2286,
-        2287
+        2886,
+        2887,
+        2888
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "2768                         indices.update(range(start, end + 1))\n2769                     except Exception:\n2770                         continue\n2771                 else:\n",
+      "code": "3982                         indices.update(range(start, end + 1))\n3983                     except Exception:\n3984                         continue\n3985                 else:\n",
       "col_offset": 20,
       "end_col_offset": 32,
       "filename": "hate_crack/api.py",
@@ -1091,17 +1417,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Continue detected.",
-      "line_number": 2769,
+      "line_number": 3983,
       "line_range": [
-        2769,
-        2770
+        3983,
+        3984
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
       "test_id": "B112",
       "test_name": "try_except_continue"
     },
     {
-      "code": "2773                         indices.add(int(part))\n2774                     except Exception:\n2775                         continue\n2776             return sorted(i for i in indices if 1 <= i <= max_index)\n",
+      "code": "3987                         indices.add(int(part))\n3988                     except Exception:\n3989                         continue\n3990             return sorted(i for i in indices if 1 <= i <= max_index)\n",
       "col_offset": 20,
       "end_col_offset": 32,
       "filename": "hate_crack/api.py",
@@ -1112,17 +1438,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Continue detected.",
-      "line_number": 2774,
+      "line_number": 3988,
       "line_range": [
-        2774,
-        2775
+        3988,
+        3989
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
       "test_id": "B112",
       "test_name": "try_except_continue"
     },
     {
-      "code": "2853                     indices.update(range(start, end + 1))\n2854                 except Exception:\n2855                     continue\n2856             else:\n",
+      "code": "4108                     indices.update(range(start, end + 1))\n4109                 except Exception:\n4110                     continue\n4111             else:\n",
       "col_offset": 16,
       "end_col_offset": 28,
       "filename": "hate_crack/api.py",
@@ -1133,17 +1459,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Continue detected.",
-      "line_number": 2854,
+      "line_number": 4109,
       "line_range": [
-        2854,
-        2855
+        4109,
+        4110
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
       "test_id": "B112",
       "test_name": "try_except_continue"
     },
     {
-      "code": "2858                     indices.add(int(part))\n2859                 except Exception:\n2860                     continue\n2861         return sorted(i for i in indices if 1 <= i <= max_index)\n",
+      "code": "4113                     indices.add(int(part))\n4114                 except Exception:\n4115                     continue\n4116         return sorted(i for i in indices if 1 <= i <= max_index)\n",
       "col_offset": 16,
       "end_col_offset": 28,
       "filename": "hate_crack/api.py",
@@ -1154,17 +1480,59 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Continue detected.",
-      "line_number": 2859,
+      "line_number": 4114,
       "line_range": [
-        2859,
-        2860
+        4114,
+        4115
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
       "test_id": "B112",
       "test_name": "try_except_continue"
     },
     {
-      "code": "2928     \"\"\"Extract a .7z archive using the 7z or 7za command.\"\"\"\n2929     import subprocess\n2930 \n",
+      "code": "4208                     indices.update(range(start, end + 1))\n4209                 except Exception:\n4210                     continue\n4211             else:\n",
+      "col_offset": 16,
+      "end_col_offset": 28,
+      "filename": "hate_crack/api.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 703,
+        "link": "https://cwe.mitre.org/data/definitions/703.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Try, Except, Continue detected.",
+      "line_number": 4209,
+      "line_range": [
+        4209,
+        4210
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
+      "test_id": "B112",
+      "test_name": "try_except_continue"
+    },
+    {
+      "code": "4213                     indices.add(int(part))\n4214                 except Exception:\n4215                     continue\n4216         return sorted(i for i in indices if 1 <= i <= max_index)\n",
+      "col_offset": 16,
+      "end_col_offset": 28,
+      "filename": "hate_crack/api.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 703,
+        "link": "https://cwe.mitre.org/data/definitions/703.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Try, Except, Continue detected.",
+      "line_number": 4214,
+      "line_range": [
+        4214,
+        4215
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
+      "test_id": "B112",
+      "test_name": "try_except_continue"
+    },
+    {
+      "code": "4324     \"\"\"Extract a .7z archive using the 7z or 7za command.\"\"\"\n4325     import subprocess\n4326 \n",
       "col_offset": 4,
       "end_col_offset": 21,
       "filename": "hate_crack/api.py",
@@ -1175,16 +1543,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 2929,
+      "line_number": 4325,
       "line_range": [
-        2929
+        4325
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "2940         print(f\"Extracting {archive_path} to {output_dir} ...\")\n2941         result = subprocess.run(\n2942             [sevenz_bin, \"e\", \"-y\", archive_path],\n2943             capture_output=True,\n2944             text=True,\n2945             cwd=output_dir,\n2946         )\n2947         print(result.stdout)\n",
+      "code": "4336         get_ui().say(f\"Extracting {archive_path} to {output_dir} ...\")\n4337         result = subprocess.run(\n4338             [sevenz_bin, \"e\", \"-y\", archive_path],\n4339             capture_output=True,\n4340             text=True,\n4341             cwd=output_dir,\n4342         )\n4343         get_ui().say(str(result.stdout))\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/api.py",
@@ -1195,84 +1563,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2941,
+      "line_number": 4337,
       "line_range": [
-        2941,
-        2942,
-        2943,
-        2944,
-        2945,
-        2946
+        4337,
+        4338,
+        4339,
+        4340,
+        4341,
+        4342
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "21         readline.parse_and_bind(\"set completion-query-items -1\")\n22     except Exception:\n23         pass\n24     try:\n",
-      "col_offset": 4,
-      "end_col_offset": 12,
-      "filename": "hate_crack/attacks.py",
-      "issue_confidence": "HIGH",
-      "issue_cwe": {
-        "id": 703,
-        "link": "https://cwe.mitre.org/data/definitions/703.html"
-      },
-      "issue_severity": "LOW",
-      "issue_text": "Try, Except, Pass detected.",
-      "line_number": 22,
-      "line_range": [
-        22,
-        23
-      ],
-      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
-      "test_id": "B110",
-      "test_name": "try_except_pass"
-    },
-    {
-      "code": "25         readline.parse_and_bind(\"tab: complete\")\n26     except Exception:\n27         pass\n28     try:\n",
-      "col_offset": 4,
-      "end_col_offset": 12,
-      "filename": "hate_crack/attacks.py",
-      "issue_confidence": "HIGH",
-      "issue_cwe": {
-        "id": 703,
-        "link": "https://cwe.mitre.org/data/definitions/703.html"
-      },
-      "issue_severity": "LOW",
-      "issue_text": "Try, Except, Pass detected.",
-      "line_number": 26,
-      "line_range": [
-        26,
-        27
-      ],
-      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
-      "test_id": "B110",
-      "test_name": "try_except_pass"
-    },
-    {
-      "code": "29         readline.parse_and_bind(\"bind ^I rl_complete\")\n30     except Exception:\n31         pass\n32     readline.set_completer(completer)\n",
-      "col_offset": 4,
-      "end_col_offset": 12,
-      "filename": "hate_crack/attacks.py",
-      "issue_confidence": "HIGH",
-      "issue_cwe": {
-        "id": 703,
-        "link": "https://cwe.mitre.org/data/definitions/703.html"
-      },
-      "issue_severity": "LOW",
-      "issue_text": "Try, Except, Pass detected.",
-      "line_number": 30,
-      "line_range": [
-        30,
-        31
-      ],
-      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
-      "test_id": "B110",
-      "test_name": "try_except_pass"
-    },
-    {
-      "code": "115                         combined_choice = f\"{combined_choice} -r {rule_path}\"\n116                     except Exception:\n117                         continue\n118                 selected_rules.append(combined_choice)\n",
+      "code": "178                         combined_choice = f\"{combined_choice} -r {rule_path}\"\n179                     except Exception:\n180                         continue\n181                 selected_rules.append(combined_choice)\n",
       "col_offset": 20,
       "end_col_offset": 32,
       "filename": "hate_crack/attacks.py",
@@ -1283,10 +1588,10 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Continue detected.",
-      "line_number": 116,
+      "line_number": 179,
       "line_range": [
-        116,
-        117
+        179,
+        180
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
       "test_id": "B112",
@@ -1335,7 +1640,7 @@
       "test_name": "try_except_pass"
     },
     {
-      "code": "26 import shutil\n27 import subprocess\n28 from typing import NamedTuple, Optional\n",
+      "code": "27 import shutil\n28 import subprocess\n29 import tempfile\n",
       "col_offset": 0,
       "end_col_offset": 17,
       "filename": "hate_crack/hashcat_paths.py",
@@ -1346,16 +1651,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 27,
+      "line_number": 28,
       "line_range": [
-        27
+        28
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "57     try:\n58         proc = subprocess.run(\n59             [hcat_bin, \"--version\"],\n60             stdout=subprocess.PIPE,\n61             stderr=subprocess.DEVNULL,\n62             timeout=15,\n63             check=False,\n64         )\n65         if proc.returncode == 0:\n",
+      "code": "198     try:\n199         proc = subprocess.run(\n200             [hcat_bin, \"--version\"],\n201             stdout=subprocess.PIPE,\n202             stderr=subprocess.DEVNULL,\n203             timeout=15,\n204             check=False,\n205         )\n206         if proc.returncode == 0:\n",
       "col_offset": 15,
       "end_col_offset": 9,
       "filename": "hate_crack/hashcat_paths.py",
@@ -1366,22 +1671,22 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 58,
+      "line_number": 199,
       "line_range": [
-        58,
-        59,
-        60,
-        61,
-        62,
-        63,
-        64
+        199,
+        200,
+        201,
+        202,
+        203,
+        204,
+        205
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "19 import signal\n20 import subprocess\n21 import shlex\n",
+      "code": "20 import signal\n21 import subprocess\n22 import shlex\n",
       "col_offset": 0,
       "end_col_offset": 17,
       "filename": "hate_crack/main.py",
@@ -1392,16 +1697,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 20,
+      "line_number": 21,
       "line_range": [
-        20
+        21
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "41     REQUESTS_AVAILABLE = True\n42 except Exception:\n43     pass\n44 \n",
+      "code": "43     REQUESTS_AVAILABLE = True\n44 except Exception:\n45     pass\n46 \n",
       "col_offset": 0,
       "end_col_offset": 8,
       "filename": "hate_crack/main.py",
@@ -1412,17 +1717,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 42,
+      "line_number": 44,
       "line_range": [
-        42,
-        43
+        44,
+        45
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "1291             try:\n1292                 test_result = subprocess.run(\n1293                     [binary_path],\n1294                     stdout=subprocess.PIPE,\n1295                     stderr=subprocess.PIPE,\n1296                     timeout=2,\n1297                 )\n1298                 # Binary should show usage and exit with error code (that's expected)\n",
+      "code": "1600             try:\n1601                 test_result = subprocess.run(\n1602                     [binary_path],\n1603                     stdout=subprocess.PIPE,\n1604                     stderr=subprocess.PIPE,\n1605                     timeout=2,\n1606                 )\n1607                 # Binary should show usage and exit with error code (that's expected)\n",
       "col_offset": 30,
       "end_col_offset": 17,
       "filename": "hate_crack/main.py",
@@ -1433,23 +1738,23 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1292,
+      "line_number": 1601,
       "line_range": [
-        1292,
-        1293,
-        1294,
-        1295,
-        1296,
-        1297
+        1601,
+        1602,
+        1603,
+        1604,
+        1605,
+        1606
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1497         popen_kwargs[\"stderr\"] = stderr_capture\n1498     hcatProcess = subprocess.Popen(cmd, **popen_kwargs)\n1499     interrupted = False\n",
-      "col_offset": 18,
-      "end_col_offset": 55,
+      "code": "2816                 with _process_control.child_ignores_sigint():\n2817                     hcatProcess = proc = subprocess.Popen(cmd, **popen_kwargs)\n2818                 if watcher is not None:\n",
+      "col_offset": 41,
+      "end_col_offset": 78,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -1458,18 +1763,18 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1498,
+      "line_number": 2817,
       "line_range": [
-        1498
+        2817
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1504                 gen.wait()\n1505             except Exception:\n1506                 pass\n1507     except KeyboardInterrupt:\n",
-      "col_offset": 12,
-      "end_col_offset": 20,
+      "code": "2833                         gen.wait()\n2834                     except Exception:\n2835                         pass\n2836             except KeyboardInterrupt:\n",
+      "col_offset": 20,
+      "end_col_offset": 28,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -1478,19 +1783,19 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 1505,
+      "line_number": 2834,
       "line_range": [
-        1505,
-        1506
+        2834,
+        2835
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "1513                 gen.kill()\n1514             except Exception:\n1515                 pass\n1516     finally:\n",
-      "col_offset": 12,
-      "end_col_offset": 20,
+      "code": "2847                         gen.kill()\n2848                     except Exception:\n2849                         pass\n2850             finally:\n",
+      "col_offset": 20,
+      "end_col_offset": 28,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -1499,17 +1804,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 1514,
+      "line_number": 2848,
       "line_range": [
-        1514,
-        1515
+        2848,
+        2849
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "1703     \"\"\"\n1704     import subprocess\n1705 \n",
+      "code": "3149     \"\"\"\n3150     import subprocess\n3151 \n",
       "col_offset": 4,
       "end_col_offset": 21,
       "filename": "hate_crack/main.py",
@@ -1520,16 +1825,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 1704,
+      "line_number": 3150,
       "line_range": [
-        1704
+        3150
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "1708     # site-packages when installed rather than the source checkout.\n1709     git_root_result = subprocess.run(\n1710         [\"git\", \"rev-parse\", \"--show-toplevel\"],\n1711         cwd=_repo_root,\n1712         capture_output=True,\n1713         text=True,\n1714     )\n1715     if git_root_result.returncode != 0:\n",
+      "code": "3154     # site-packages when installed rather than the source checkout.\n3155     git_root_result = subprocess.run(\n3156         [\"git\", \"rev-parse\", \"--show-toplevel\"],\n3157         cwd=_repo_root,\n3158         capture_output=True,\n3159         text=True,\n3160     )\n3161     if git_root_result.returncode != 0:\n",
       "col_offset": 22,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1540,21 +1845,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 1709,
+      "line_number": 3155,
       "line_range": [
-        1709,
-        1710,
-        1711,
-        1712,
-        1713,
-        1714
+        3155,
+        3156,
+        3157,
+        3158,
+        3159,
+        3160
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "1708     # site-packages when installed rather than the source checkout.\n1709     git_root_result = subprocess.run(\n1710         [\"git\", \"rev-parse\", \"--show-toplevel\"],\n1711         cwd=_repo_root,\n1712         capture_output=True,\n1713         text=True,\n1714     )\n1715     if git_root_result.returncode != 0:\n",
+      "code": "3154     # site-packages when installed rather than the source checkout.\n3155     git_root_result = subprocess.run(\n3156         [\"git\", \"rev-parse\", \"--show-toplevel\"],\n3157         cwd=_repo_root,\n3158         capture_output=True,\n3159         text=True,\n3160     )\n3161     if git_root_result.returncode != 0:\n",
       "col_offset": 22,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1565,21 +1870,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1709,
+      "line_number": 3155,
       "line_range": [
-        1709,
-        1710,
-        1711,
-        1712,
-        1713,
-        1714
+        3155,
+        3156,
+        3157,
+        3158,
+        3159,
+        3160
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1732     # discard the user's commits or working tree.\n1733     fetch_result = subprocess.run(\n1734         [\"git\", \"fetch\", \"--tags\", \"--force\", \"origin\"],\n1735         cwd=repo_root,\n1736         capture_output=True,\n1737         text=True,\n1738     )\n1739     if fetch_result.returncode != 0:\n",
+      "code": "3178     # discard the user's commits or working tree.\n3179     fetch_result = subprocess.run(\n3180         [\"git\", \"fetch\", \"--tags\", \"--force\", \"origin\"],\n3181         cwd=repo_root,\n3182         capture_output=True,\n3183         text=True,\n3184     )\n3185     if fetch_result.returncode != 0:\n",
       "col_offset": 19,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1590,21 +1895,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 1733,
+      "line_number": 3179,
       "line_range": [
-        1733,
-        1734,
-        1735,
-        1736,
-        1737,
-        1738
+        3179,
+        3180,
+        3181,
+        3182,
+        3183,
+        3184
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "1732     # discard the user's commits or working tree.\n1733     fetch_result = subprocess.run(\n1734         [\"git\", \"fetch\", \"--tags\", \"--force\", \"origin\"],\n1735         cwd=repo_root,\n1736         capture_output=True,\n1737         text=True,\n1738     )\n1739     if fetch_result.returncode != 0:\n",
+      "code": "3178     # discard the user's commits or working tree.\n3179     fetch_result = subprocess.run(\n3180         [\"git\", \"fetch\", \"--tags\", \"--force\", \"origin\"],\n3181         cwd=repo_root,\n3182         capture_output=True,\n3183         text=True,\n3184     )\n3185     if fetch_result.returncode != 0:\n",
       "col_offset": 19,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1615,21 +1920,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1733,
+      "line_number": 3179,
       "line_range": [
-        1733,
-        1734,
-        1735,
-        1736,
-        1737,
-        1738
+        3179,
+        3180,
+        3181,
+        3182,
+        3183,
+        3184
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1755     # local `main` tracking origin/main so future manual pulls also work.\n1756     branch_result = subprocess.run(\n1757         [\"git\", \"symbolic-ref\", \"--short\", \"HEAD\"],\n1758         cwd=repo_root,\n1759         capture_output=True,\n1760         text=True,\n1761     )\n1762     current_branch = (\n",
+      "code": "3201     # local `main` tracking origin/main so future manual pulls also work.\n3202     branch_result = subprocess.run(\n3203         [\"git\", \"symbolic-ref\", \"--short\", \"HEAD\"],\n3204         cwd=repo_root,\n3205         capture_output=True,\n3206         text=True,\n3207     )\n3208     current_branch = (\n",
       "col_offset": 20,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1640,21 +1945,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 1756,
+      "line_number": 3202,
       "line_range": [
-        1756,
-        1757,
-        1758,
-        1759,
-        1760,
-        1761
+        3202,
+        3203,
+        3204,
+        3205,
+        3206,
+        3207
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "1755     # local `main` tracking origin/main so future manual pulls also work.\n1756     branch_result = subprocess.run(\n1757         [\"git\", \"symbolic-ref\", \"--short\", \"HEAD\"],\n1758         cwd=repo_root,\n1759         capture_output=True,\n1760         text=True,\n1761     )\n1762     current_branch = (\n",
+      "code": "3201     # local `main` tracking origin/main so future manual pulls also work.\n3202     branch_result = subprocess.run(\n3203         [\"git\", \"symbolic-ref\", \"--short\", \"HEAD\"],\n3204         cwd=repo_root,\n3205         capture_output=True,\n3206         text=True,\n3207     )\n3208     current_branch = (\n",
       "col_offset": 20,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1665,21 +1970,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1756,
+      "line_number": 3202,
       "line_range": [
-        1756,
-        1757,
-        1758,
-        1759,
-        1760,
-        1761
+        3202,
+        3203,
+        3204,
+        3205,
+        3206,
+        3207
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1786     # `checkout -B` on the superproject cannot fix anyway.\n1787     status = subprocess.run(\n1788         [\"git\", \"status\", \"--porcelain\", \"--ignore-submodules=dirty\"],\n1789         cwd=repo_root,\n1790         capture_output=True,\n1791         text=True,\n1792     )\n1793     if status.stdout.strip():\n",
+      "code": "3243     # file, and the failure handler below surfaces that.\n3244     status = subprocess.run(\n3245         [\n3246             \"git\",\n3247             \"status\",\n3248             \"--porcelain\",\n3249             \"--untracked-files=no\",\n3250             \"--ignore-submodules=dirty\",\n3251         ],\n3252         cwd=repo_root,\n3253         capture_output=True,\n3254         text=True,\n3255     )\n3256     if status.stdout.strip():\n",
       "col_offset": 13,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1690,21 +1995,27 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 1787,
+      "line_number": 3244,
       "line_range": [
-        1787,
-        1788,
-        1789,
-        1790,
-        1791,
-        1792
+        3244,
+        3245,
+        3246,
+        3247,
+        3248,
+        3249,
+        3250,
+        3251,
+        3252,
+        3253,
+        3254,
+        3255
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "1786     # `checkout -B` on the superproject cannot fix anyway.\n1787     status = subprocess.run(\n1788         [\"git\", \"status\", \"--porcelain\", \"--ignore-submodules=dirty\"],\n1789         cwd=repo_root,\n1790         capture_output=True,\n1791         text=True,\n1792     )\n1793     if status.stdout.strip():\n",
+      "code": "3243     # file, and the failure handler below surfaces that.\n3244     status = subprocess.run(\n3245         [\n3246             \"git\",\n3247             \"status\",\n3248             \"--porcelain\",\n3249             \"--untracked-files=no\",\n3250             \"--ignore-submodules=dirty\",\n3251         ],\n3252         cwd=repo_root,\n3253         capture_output=True,\n3254         text=True,\n3255     )\n3256     if status.stdout.strip():\n",
       "col_offset": 13,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1715,21 +2026,27 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1787,
+      "line_number": 3244,
       "line_range": [
-        1787,
-        1788,
-        1789,
-        1790,
-        1791,
-        1792
+        3244,
+        3245,
+        3246,
+        3247,
+        3248,
+        3249,
+        3250,
+        3251,
+        3252,
+        3253,
+        3254,
+        3255
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1805 \n1806     checkout = subprocess.run(\n1807         # -B creates/resets a local `main` pointing at origin/main so this works\n1808         # whether or not a local `main` already exists (e.g. a stale master-only\n1809         # clone that has never had a main branch), and whether or not its\n1810         # history is related to origin's.\n1811         [\"git\", \"checkout\", \"-B\", branch, f\"origin/{branch}\"],\n1812         cwd=repo_root,\n1813         capture_output=True,\n1814         text=True,\n1815     )\n1816     if checkout.returncode != 0:\n",
+      "code": "3277 \n3278     checkout = subprocess.run(\n3279         # -B creates/resets a local `main` pointing at origin/main so this works\n3280         # whether or not a local `main` already exists (e.g. a stale master-only\n3281         # clone that has never had a main branch), and whether or not its\n3282         # history is related to origin's.\n3283         [\"git\", \"checkout\", \"-B\", branch, f\"origin/{branch}\"],\n3284         cwd=repo_root,\n3285         capture_output=True,\n3286         text=True,\n3287     )\n3288     if checkout.returncode != 0:\n",
       "col_offset": 15,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1740,25 +2057,25 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 1806,
+      "line_number": 3278,
       "line_range": [
-        1806,
-        1807,
-        1808,
-        1809,
-        1810,
-        1811,
-        1812,
-        1813,
-        1814,
-        1815
+        3278,
+        3279,
+        3280,
+        3281,
+        3282,
+        3283,
+        3284,
+        3285,
+        3286,
+        3287
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "1805 \n1806     checkout = subprocess.run(\n1807         # -B creates/resets a local `main` pointing at origin/main so this works\n1808         # whether or not a local `main` already exists (e.g. a stale master-only\n1809         # clone that has never had a main branch), and whether or not its\n1810         # history is related to origin's.\n1811         [\"git\", \"checkout\", \"-B\", branch, f\"origin/{branch}\"],\n1812         cwd=repo_root,\n1813         capture_output=True,\n1814         text=True,\n1815     )\n1816     if checkout.returncode != 0:\n",
+      "code": "3277 \n3278     checkout = subprocess.run(\n3279         # -B creates/resets a local `main` pointing at origin/main so this works\n3280         # whether or not a local `main` already exists (e.g. a stale master-only\n3281         # clone that has never had a main branch), and whether or not its\n3282         # history is related to origin's.\n3283         [\"git\", \"checkout\", \"-B\", branch, f\"origin/{branch}\"],\n3284         cwd=repo_root,\n3285         capture_output=True,\n3286         text=True,\n3287     )\n3288     if checkout.returncode != 0:\n",
       "col_offset": 15,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1769,25 +2086,25 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1806,
+      "line_number": 3278,
       "line_range": [
-        1806,
-        1807,
-        1808,
-        1809,
-        1810,
-        1811,
-        1812,
-        1813,
-        1814,
-        1815
+        3278,
+        3279,
+        3280,
+        3281,
+        3282,
+        3283,
+        3284,
+        3285,
+        3286,
+        3287
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1824     # origin/main rather than a dangling branch.master.merge ref.\n1825     subprocess.run(\n1826         [\"git\", \"branch\", f\"--set-upstream-to=origin/{branch}\", branch],\n1827         cwd=repo_root,\n1828         capture_output=True,\n1829         text=True,\n1830     )\n1831 \n",
+      "code": "3296     # origin/main rather than a dangling branch.master.merge ref.\n3297     subprocess.run(\n3298         [\"git\", \"branch\", f\"--set-upstream-to=origin/{branch}\", branch],\n3299         cwd=repo_root,\n3300         capture_output=True,\n3301         text=True,\n3302     )\n3303 \n",
       "col_offset": 4,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1798,21 +2115,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 1825,
+      "line_number": 3297,
       "line_range": [
-        1825,
-        1826,
-        1827,
-        1828,
-        1829,
-        1830
+        3297,
+        3298,
+        3299,
+        3300,
+        3301,
+        3302
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "1824     # origin/main rather than a dangling branch.master.merge ref.\n1825     subprocess.run(\n1826         [\"git\", \"branch\", f\"--set-upstream-to=origin/{branch}\", branch],\n1827         cwd=repo_root,\n1828         capture_output=True,\n1829         text=True,\n1830     )\n1831 \n",
+      "code": "3296     # origin/main rather than a dangling branch.master.merge ref.\n3297     subprocess.run(\n3298         [\"git\", \"branch\", f\"--set-upstream-to=origin/{branch}\", branch],\n3299         cwd=repo_root,\n3300         capture_output=True,\n3301         text=True,\n3302     )\n3303 \n",
       "col_offset": 4,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1823,21 +2140,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1825,
+      "line_number": 3297,
       "line_range": [
-        1825,
-        1826,
-        1827,
-        1828,
-        1829,
-        1830
+        3297,
+        3298,
+        3299,
+        3300,
+        3301,
+        3302
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1844         f\"make install && {uv} sync --reinstall-package hate_crack\",\n1845         shell=True,\n1846         cwd=repo_root,\n1847     )\n1848     if result.returncode != 0:\n1849         print(\"\\n  Upgrade failed. Check the output above for errors.\\n\")\n1850         raise SystemExit(1)\n1851 \n1852     print(\"\\n  Upgrade complete. Please restart hate_crack.\\n\")\n1853     raise SystemExit(0)\n1854 \n1855 \n1856 def _head_contains_release_tag(tag):\n1857     \"\"\"True when *tag* exists in the local checkout and HEAD already contains it.\n",
+      "code": "3316         f\"make install && {uv} sync --reinstall-package hate_crack\",\n3317         shell=True,\n3318         cwd=repo_root,\n3319     )\n3320     if result.returncode != 0:\n3321         get_ui().say(\"\\n  Upgrade failed. Check the output above for errors.\\n\")\n3322         raise SystemExit(1)\n3323 \n3324     get_ui().say(\"\\n  Upgrade complete. Please restart hate_crack.\\n\")\n3325     raise SystemExit(0)\n3326 \n3327 \n3328 def _head_contains_release_tag(tag):\n3329     \"\"\"True when *tag* exists in the local checkout and HEAD already contains it.\n",
       "col_offset": 13,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -1848,27 +2165,27 @@
       },
       "issue_severity": "HIGH",
       "issue_text": "subprocess call with shell=True identified, security issue.",
-      "line_number": 1845,
+      "line_number": 3317,
       "line_range": [
-        1836,
-        1837,
-        1838,
-        1839,
-        1840,
-        1841,
-        1842,
-        1843,
-        1844,
-        1845,
-        1846,
-        1847
+        3308,
+        3309,
+        3310,
+        3311,
+        3312,
+        3313,
+        3314,
+        3315,
+        3316,
+        3317,
+        3318,
+        3319
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b602_subprocess_popen_with_shell_equals_true.html",
       "test_id": "B602",
       "test_name": "subprocess_popen_with_shell_equals_true"
     },
     {
-      "code": "1888     try:\n1889         import subprocess\n1890 \n",
+      "code": "3360     try:\n3361         import subprocess\n3362 \n",
       "col_offset": 8,
       "end_col_offset": 25,
       "filename": "hate_crack/main.py",
@@ -1879,16 +2196,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Consider possible security implications associated with the subprocess module.",
-      "line_number": 1889,
+      "line_number": 3361,
       "line_range": [
-        1889
+        3361
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
       "test_id": "B404",
       "test_name": "blacklist"
     },
     {
-      "code": "1892         # tag object, which is not what merge-base wants.\n1893         tagged = subprocess.run(\n1894             [\"git\", \"rev-parse\", \"-q\", \"--verify\", f\"refs/tags/{tag}^{{commit}}\"],\n1895             cwd=_repo_root,\n1896             capture_output=True,\n1897             text=True,\n1898         )\n1899         if tagged.returncode != 0 or not tagged.stdout.strip():\n",
+      "code": "3364         # tag object, which is not what merge-base wants.\n3365         tagged = subprocess.run(\n3366             [\"git\", \"rev-parse\", \"-q\", \"--verify\", f\"refs/tags/{tag}^{{commit}}\"],\n3367             cwd=_repo_root,\n3368             capture_output=True,\n3369             text=True,\n3370         )\n3371         if tagged.returncode != 0 or not tagged.stdout.strip():\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -1899,21 +2216,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 1893,
+      "line_number": 3365,
       "line_range": [
-        1893,
-        1894,
-        1895,
-        1896,
-        1897,
-        1898
+        3365,
+        3366,
+        3367,
+        3368,
+        3369,
+        3370
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "1892         # tag object, which is not what merge-base wants.\n1893         tagged = subprocess.run(\n1894             [\"git\", \"rev-parse\", \"-q\", \"--verify\", f\"refs/tags/{tag}^{{commit}}\"],\n1895             cwd=_repo_root,\n1896             capture_output=True,\n1897             text=True,\n1898         )\n1899         if tagged.returncode != 0 or not tagged.stdout.strip():\n",
+      "code": "3364         # tag object, which is not what merge-base wants.\n3365         tagged = subprocess.run(\n3366             [\"git\", \"rev-parse\", \"-q\", \"--verify\", f\"refs/tags/{tag}^{{commit}}\"],\n3367             cwd=_repo_root,\n3368             capture_output=True,\n3369             text=True,\n3370         )\n3371         if tagged.returncode != 0 or not tagged.stdout.strip():\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -1924,21 +2241,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1893,
+      "line_number": 3365,
       "line_range": [
-        1893,
-        1894,
-        1895,
-        1896,
-        1897,
-        1898
+        3365,
+        3366,
+        3367,
+        3368,
+        3369,
+        3370
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1900             return False\n1901         contains = subprocess.run(\n1902             [\"git\", \"merge-base\", \"--is-ancestor\", tagged.stdout.strip(), \"HEAD\"],\n1903             cwd=_repo_root,\n1904             capture_output=True,\n1905             text=True,\n1906         )\n1907         return contains.returncode == 0\n",
+      "code": "3372             return False\n3373         contains = subprocess.run(\n3374             [\"git\", \"merge-base\", \"--is-ancestor\", tagged.stdout.strip(), \"HEAD\"],\n3375             cwd=_repo_root,\n3376             capture_output=True,\n3377             text=True,\n3378         )\n3379         return contains.returncode == 0\n",
       "col_offset": 19,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -1949,21 +2266,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 1901,
+      "line_number": 3373,
       "line_range": [
-        1901,
-        1902,
-        1903,
-        1904,
-        1905,
-        1906
+        3373,
+        3374,
+        3375,
+        3376,
+        3377,
+        3378
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "1900             return False\n1901         contains = subprocess.run(\n1902             [\"git\", \"merge-base\", \"--is-ancestor\", tagged.stdout.strip(), \"HEAD\"],\n1903             cwd=_repo_root,\n1904             capture_output=True,\n1905             text=True,\n1906         )\n1907         return contains.returncode == 0\n",
+      "code": "3372             return False\n3373         contains = subprocess.run(\n3374             [\"git\", \"merge-base\", \"--is-ancestor\", tagged.stdout.strip(), \"HEAD\"],\n3375             cwd=_repo_root,\n3376             capture_output=True,\n3377             text=True,\n3378         )\n3379         return contains.returncode == 0\n",
       "col_offset": 19,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -1974,21 +2291,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 1901,
+      "line_number": 3373,
       "line_range": [
-        1901,
-        1902,
-        1903,
-        1904,
-        1905,
-        1906
+        3373,
+        3374,
+        3375,
+        3376,
+        3377,
+        3378
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "1948                 _run_upgrade()\n1949     except Exception:\n1950         pass\n1951 \n",
+      "code": "3420                 _run_upgrade()\n3421     except Exception:\n3422         pass\n3423 \n",
       "col_offset": 4,
       "end_col_offset": 12,
       "filename": "hate_crack/main.py",
@@ -1999,59 +2316,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 1949,
+      "line_number": 3421,
       "line_range": [
-        1949,
-        1950
+        3421,
+        3422
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "2008         readline.parse_and_bind(\"tab: complete\")\n2009     except Exception:\n2010         pass\n2011     try:\n",
-      "col_offset": 4,
-      "end_col_offset": 12,
-      "filename": "hate_crack/main.py",
-      "issue_confidence": "HIGH",
-      "issue_cwe": {
-        "id": 703,
-        "link": "https://cwe.mitre.org/data/definitions/703.html"
-      },
-      "issue_severity": "LOW",
-      "issue_text": "Try, Except, Pass detected.",
-      "line_number": 2009,
-      "line_range": [
-        2009,
-        2010
-      ],
-      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
-      "test_id": "B110",
-      "test_name": "try_except_pass"
-    },
-    {
-      "code": "2012         readline.parse_and_bind(\"bind ^I rl_complete\")\n2013     except Exception:\n2014         pass\n2015     readline.set_completer(path_completer)\n",
-      "col_offset": 4,
-      "end_col_offset": 12,
-      "filename": "hate_crack/main.py",
-      "issue_confidence": "HIGH",
-      "issue_cwe": {
-        "id": 703,
-        "link": "https://cwe.mitre.org/data/definitions/703.html"
-      },
-      "issue_severity": "LOW",
-      "issue_text": "Try, Except, Pass detected.",
-      "line_number": 2013,
-      "line_range": [
-        2013,
-        2014
-      ],
-      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
-      "test_id": "B110",
-      "test_name": "try_except_pass"
-    },
-    {
-      "code": "2080         ):\n2081             sort_proc = subprocess.Popen(\n2082                 [\"sort\", \"-u\"],\n2083                 stdin=subprocess.PIPE,\n2084                 stdout=dst,\n2085                 text=True,\n2086                 env={**os.environ, \"LC_ALL\": \"C\"},\n2087             )\n2088             for line in src:\n",
+      "code": "3625         ):\n3626             sort_proc = subprocess.Popen(\n3627                 [\"sort\", \"-u\"],\n3628                 stdin=subprocess.PIPE,\n3629                 stdout=dst,\n3630                 text=True,\n3631                 env={**os.environ, \"LC_ALL\": \"C\"},\n3632             )\n3633             for line in src:\n",
       "col_offset": 24,
       "end_col_offset": 13,
       "filename": "hate_crack/main.py",
@@ -2062,22 +2337,22 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 2081,
+      "line_number": 3626,
       "line_range": [
-        2081,
-        2082,
-        2083,
-        2084,
-        2085,
-        2086,
-        2087
+        3626,
+        3627,
+        3628,
+        3629,
+        3630,
+        3631,
+        3632
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "2080         ):\n2081             sort_proc = subprocess.Popen(\n2082                 [\"sort\", \"-u\"],\n2083                 stdin=subprocess.PIPE,\n2084                 stdout=dst,\n2085                 text=True,\n2086                 env={**os.environ, \"LC_ALL\": \"C\"},\n2087             )\n2088             for line in src:\n",
+      "code": "3625         ):\n3626             sort_proc = subprocess.Popen(\n3627                 [\"sort\", \"-u\"],\n3628                 stdin=subprocess.PIPE,\n3629                 stdout=dst,\n3630                 text=True,\n3631                 env={**os.environ, \"LC_ALL\": \"C\"},\n3632             )\n3633             for line in src:\n",
       "col_offset": 24,
       "end_col_offset": 13,
       "filename": "hate_crack/main.py",
@@ -2088,22 +2363,22 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2081,
+      "line_number": 3626,
       "line_range": [
-        2081,
-        2082,
-        2083,
-        2084,
-        2085,
-        2086,
-        2087
+        3626,
+        3627,
+        3628,
+        3629,
+        3630,
+        3631,
+        3632
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "2224     _maybe_append_username_flag(cmd)\n2225     result = subprocess.run(\n2226         cmd,\n2227         stdout=subprocess.PIPE,\n2228         stderr=subprocess.PIPE,\n2229         check=False,\n2230     )\n2231     if result.returncode != 0:\n",
+      "code": "3770     _maybe_append_username_flag(cmd)\n3771     result = subprocess.run(\n3772         cmd,\n3773         stdout=subprocess.PIPE,\n3774         stderr=subprocess.PIPE,\n3775         check=False,\n3776     )\n3777     if result.returncode != 0:\n",
       "col_offset": 13,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -2114,23 +2389,23 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2225,
+      "line_number": 3771,
       "line_range": [
-        2225,
-        2226,
-        2227,
-        2228,
-        2229,
-        2230
+        3771,
+        3772,
+        3773,
+        3774,
+        3775,
+        3776
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "2456     _write_delimited_field(f\"{hcatHashFile}.out\", f\"{hcatHashFile}.working\", 2)\n2457     hcatProcess = subprocess.Popen(\n2458         [\n2459             sys.executable,\n2460             os.path.join(hate_path, \"PACK\", \"statsgen.py\"),\n2461             f\"{hcatHashFile}.working\",\n2462             \"-o\",\n2463             f\"{hcatHashFile}.masks\",\n2464         ]\n2465     )\n2466     try:\n",
-      "col_offset": 18,
-      "end_col_offset": 5,
+      "code": "4312         global hcatProcess\n4313         hcatProcess = subprocess.Popen(\n4314             [\n4315                 sys.executable,\n4316                 os.path.join(hate_path, \"PACK\", \"statsgen.py\"),\n4317                 f\"{hcatHashFile}.working\",\n4318                 \"-o\",\n4319                 f\"{hcatHashFile}.masks\",\n4320             ]\n4321         )\n4322         try:\n",
+      "col_offset": 22,
+      "end_col_offset": 9,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -2139,26 +2414,26 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2457,
+      "line_number": 4313,
       "line_range": [
-        2457,
-        2458,
-        2459,
-        2460,
-        2461,
-        2462,
-        2463,
-        2464,
-        2465
+        4313,
+        4314,
+        4315,
+        4316,
+        4317,
+        4318,
+        4319,
+        4320,
+        4321
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "2471 \n2472     hcatProcess = subprocess.Popen(\n2473         [\n2474             sys.executable,\n2475             os.path.join(hate_path, \"PACK\", \"maskgen.py\"),\n2476             f\"{hcatHashFile}.masks\",\n2477             \"--targettime\",\n2478             str(hcatTargetTime),\n2479             \"--optindex\",\n2480             \"-q\",\n2481             \"--pps\",\n2482             \"14000000000\",\n2483             \"--minlength=7\",\n2484             \"-o\",\n2485             f\"{hcatHashFile}.hcmask\",\n2486         ]\n2487     )\n2488     try:\n",
-      "col_offset": 18,
-      "end_col_offset": 5,
+      "code": "4331         global hcatProcess\n4332         hcatProcess = subprocess.Popen(\n4333             [\n4334                 sys.executable,\n4335                 os.path.join(hate_path, \"PACK\", \"maskgen.py\"),\n4336                 f\"{hcatHashFile}.masks\",\n4337                 \"--targettime\",\n4338                 str(hcatTargetTime),\n4339                 \"--optindex\",\n4340                 \"-q\",\n4341                 \"--pps\",\n4342                 \"14000000000\",\n4343                 \"--minlength=7\",\n4344                 \"-o\",\n4345                 f\"{hcatHashFile}.hcmask\",\n4346             ]\n4347         )\n4348         try:\n",
+      "col_offset": 22,
+      "end_col_offset": 9,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -2167,55 +2442,55 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2472,
+      "line_number": 4332,
       "line_range": [
-        2472,
-        2473,
-        2474,
-        2475,
-        2476,
-        2477,
-        2478,
-        2479,
-        2480,
-        2481,
-        2482,
-        2483,
-        2484,
-        2485,
-        2486,
-        2487
+        4332,
+        4333,
+        4334,
+        4335,
+        4336,
+        4337,
+        4338,
+        4339,
+        4340,
+        4341,
+        4342,
+        4343,
+        4344,
+        4345,
+        4346,
+        4347
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "2612         ):\n2613             expander_proc = subprocess.Popen(\n2614                 [expander_path], stdin=src, stdout=subprocess.PIPE\n2615             )\n2616             expander_stdout = expander_proc.stdout\n",
-      "col_offset": 28,
-      "end_col_offset": 13,
-      "filename": "hate_crack/main.py",
-      "issue_confidence": "HIGH",
-      "issue_cwe": {
-        "id": 78,
-        "link": "https://cwe.mitre.org/data/definitions/78.html"
-      },
-      "issue_severity": "LOW",
-      "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2613,
-      "line_range": [
-        2613,
-        2614,
-        2615
-      ],
-      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
-      "test_id": "B603",
-      "test_name": "subprocess_without_shell_equals_true"
-    },
-    {
-      "code": "2618                 raise RuntimeError(\"expander stdout pipe was not created\")\n2619             sort_proc = subprocess.Popen(\n2620                 [\"sort\", \"-u\"],\n2621                 stdin=expander_stdout,\n2622                 stdout=dst,\n2623                 env={**os.environ, \"LC_ALL\": \"C\"},\n2624             )\n2625             hcatProcess = sort_proc\n",
+      "code": "4583     ):\n4584         expander_proc = subprocess.Popen(\n4585             [expander_path], stdin=src, stdout=subprocess.PIPE\n4586         )\n4587         expander_stdout = expander_proc.stdout\n",
       "col_offset": 24,
-      "end_col_offset": 13,
+      "end_col_offset": 9,
+      "filename": "hate_crack/main.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 78,
+        "link": "https://cwe.mitre.org/data/definitions/78.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "subprocess call - check for execution of untrusted input.",
+      "line_number": 4584,
+      "line_range": [
+        4584,
+        4585,
+        4586
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
+      "test_id": "B603",
+      "test_name": "subprocess_without_shell_equals_true"
+    },
+    {
+      "code": "4589             raise RuntimeError(\"expander stdout pipe was not created\")\n4590         sort_proc = subprocess.Popen(\n4591             [\"sort\", \"-u\"],\n4592             stdin=expander_stdout,\n4593             stdout=dst,\n4594             env={**os.environ, \"LC_ALL\": \"C\"},\n4595         )\n4596         hcatProcess = sort_proc\n",
+      "col_offset": 20,
+      "end_col_offset": 9,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -2224,23 +2499,23 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 2619,
+      "line_number": 4590,
       "line_range": [
-        2619,
-        2620,
-        2621,
-        2622,
-        2623,
-        2624
+        4590,
+        4591,
+        4592,
+        4593,
+        4594,
+        4595
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "2618                 raise RuntimeError(\"expander stdout pipe was not created\")\n2619             sort_proc = subprocess.Popen(\n2620                 [\"sort\", \"-u\"],\n2621                 stdin=expander_stdout,\n2622                 stdout=dst,\n2623                 env={**os.environ, \"LC_ALL\": \"C\"},\n2624             )\n2625             hcatProcess = sort_proc\n",
-      "col_offset": 24,
-      "end_col_offset": 13,
+      "code": "4589             raise RuntimeError(\"expander stdout pipe was not created\")\n4590         sort_proc = subprocess.Popen(\n4591             [\"sort\", \"-u\"],\n4592             stdin=expander_stdout,\n4593             stdout=dst,\n4594             env={**os.environ, \"LC_ALL\": \"C\"},\n4595         )\n4596         hcatProcess = sort_proc\n",
+      "col_offset": 20,
+      "end_col_offset": 9,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -2249,21 +2524,101 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2619,
+      "line_number": 4590,
       "line_range": [
-        2619,
-        2620,
-        2621,
-        2622,
-        2623,
-        2624
+        4590,
+        4591,
+        4592,
+        4593,
+        4594,
+        4595
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "2753         _append_potfile_arg(hashcat_cmd)\n2754         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n2755         assert generator_proc.stdout is not None\n",
+      "code": "5193     # so ty narrows the guarded import's `Unknown | None` type here too.\n5194     assert rosetta_format_hcmask_line is not None\n5195     custom_charsets, tokens = _assign_mask_tokens(template.variable_charsets)\n",
+      "col_offset": 4,
+      "end_col_offset": 49,
+      "filename": "hate_crack/main.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 703,
+        "link": "https://cwe.mitre.org/data/definitions/703.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+      "line_number": 5194,
+      "line_range": [
+        5194
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html",
+      "test_id": "B101",
+      "test_name": "assert_used"
+    },
+    {
+      "code": "5400     or None if it cannot be expressed as valid ones at all.\"\"\"\n5401     assert RosettaMaskError is not None\n5402     assert rosetta_parse_hcmask_line is not None\n",
+      "col_offset": 4,
+      "end_col_offset": 39,
+      "filename": "hate_crack/main.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 703,
+        "link": "https://cwe.mitre.org/data/definitions/703.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+      "line_number": 5401,
+      "line_range": [
+        5401
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html",
+      "test_id": "B101",
+      "test_name": "assert_used"
+    },
+    {
+      "code": "5401     assert RosettaMaskError is not None\n5402     assert rosetta_parse_hcmask_line is not None\n5403     assert rosetta_keyspace is not None\n",
+      "col_offset": 4,
+      "end_col_offset": 48,
+      "filename": "hate_crack/main.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 703,
+        "link": "https://cwe.mitre.org/data/definitions/703.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+      "line_number": 5402,
+      "line_range": [
+        5402
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html",
+      "test_id": "B101",
+      "test_name": "assert_used"
+    },
+    {
+      "code": "5402     assert rosetta_parse_hcmask_line is not None\n5403     assert rosetta_keyspace is not None\n5404     try:\n",
+      "col_offset": 4,
+      "end_col_offset": 39,
+      "filename": "hate_crack/main.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 703,
+        "link": "https://cwe.mitre.org/data/definitions/703.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+      "line_number": 5403,
+      "line_range": [
+        5403
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html",
+      "test_id": "B101",
+      "test_name": "assert_used"
+    },
+    {
+      "code": "5795         hashcat_cmd.extend(_stdin_progress_flags(hcatBin, _product_count(resolved)))\n5796         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n5797         assert generator_proc.stdout is not None\n",
       "col_offset": 25,
       "end_col_offset": 80,
       "filename": "hate_crack/main.py",
@@ -2274,16 +2629,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2754,
+      "line_number": 5796,
       "line_range": [
-        2754
+        5796
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "2754         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n2755         assert generator_proc.stdout is not None\n2756         _run_hcat_cmd(\n",
+      "code": "5796         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n5797         assert generator_proc.stdout is not None\n5798         _run_hcat_cmd(\n",
       "col_offset": 8,
       "end_col_offset": 48,
       "filename": "hate_crack/main.py",
@@ -2294,16 +2649,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
-      "line_number": 2755,
+      "line_number": 5797,
       "line_range": [
-        2755
+        5797
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html",
       "test_id": "B101",
       "test_name": "assert_used"
     },
     {
-      "code": "2799         _append_potfile_arg(hashcat_cmd)\n2800         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n2801         assert generator_proc.stdout is not None\n",
+      "code": "5842         hashcat_cmd.extend(_stdin_progress_flags(hcatBin, _product_count(resolved)))\n5843         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n5844         assert generator_proc.stdout is not None\n",
       "col_offset": 25,
       "end_col_offset": 80,
       "filename": "hate_crack/main.py",
@@ -2314,16 +2669,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2800,
+      "line_number": 5843,
       "line_range": [
-        2800
+        5843
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "2800         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n2801         assert generator_proc.stdout is not None\n2802         _run_hcat_cmd(\n",
+      "code": "5843         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n5844         assert generator_proc.stdout is not None\n5845         _run_hcat_cmd(\n",
       "col_offset": 8,
       "end_col_offset": 48,
       "filename": "hate_crack/main.py",
@@ -2334,16 +2689,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
-      "line_number": 2801,
+      "line_number": 5844,
       "line_range": [
-        2801
+        5844
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html",
       "test_id": "B101",
       "test_name": "assert_used"
     },
     {
-      "code": "2836         _append_potfile_arg(hashcat_cmd)\n2837         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n2838         assert generator_proc.stdout is not None\n",
+      "code": "5880         hashcat_cmd.extend(_stdin_progress_flags(hcatBin))\n5881         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n5882         assert generator_proc.stdout is not None\n",
       "col_offset": 25,
       "end_col_offset": 80,
       "filename": "hate_crack/main.py",
@@ -2354,16 +2709,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 2837,
+      "line_number": 5881,
       "line_range": [
-        2837
+        5881
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "2837         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n2838         assert generator_proc.stdout is not None\n2839         _run_hcat_cmd(\n",
+      "code": "5881         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n5882         assert generator_proc.stdout is not None\n5883         _run_hcat_cmd(\n",
       "col_offset": 8,
       "end_col_offset": 48,
       "filename": "hate_crack/main.py",
@@ -2374,16 +2729,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
-      "line_number": 2838,
+      "line_number": 5882,
       "line_range": [
-        2838
+        5882
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html",
       "test_id": "B101",
       "test_name": "assert_used"
     },
     {
-      "code": "2911             _yolo_wordlists = list_wordlist_files(hcatWordlists)\n2912             hcatLeft = random.choice(_yolo_wordlists)\n2913             hcatRight = random.choice(_yolo_wordlists)\n",
+      "code": "6188             _yolo_wordlists = list_wordlist_files(hcatWordlists)\n6189             hcatLeft = random.choice(_yolo_wordlists)\n6190             hcatRight = random.choice(_yolo_wordlists)\n",
       "col_offset": 23,
       "end_col_offset": 53,
       "filename": "hate_crack/main.py",
@@ -2394,16 +2749,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
-      "line_number": 2912,
+      "line_number": 6189,
       "line_range": [
-        2912
+        6189
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b311-random",
       "test_id": "B311",
       "test_name": "blacklist"
     },
     {
-      "code": "2912             hcatLeft = random.choice(_yolo_wordlists)\n2913             hcatRight = random.choice(_yolo_wordlists)\n2914             left_path = os.path.join(hcatWordlists, hcatLeft)\n",
+      "code": "6189             hcatLeft = random.choice(_yolo_wordlists)\n6190             hcatRight = random.choice(_yolo_wordlists)\n6191             left_path = os.path.join(hcatWordlists, hcatLeft)\n",
       "col_offset": 24,
       "end_col_offset": 54,
       "filename": "hate_crack/main.py",
@@ -2414,18 +2769,18 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Standard pseudo-random generators are not suitable for security/cryptographic purposes.",
-      "line_number": 2913,
+      "line_number": 6190,
       "line_range": [
-        2913
+        6190
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b311-random",
       "test_id": "B311",
       "test_name": "blacklist"
     },
     {
-      "code": "3912         ):\n3913             hcatProcess = subprocess.Popen(\n3914                 [hcstat2gen_bin, hcstat2_path], stdin=stdin_f, stderr=subprocess.PIPE\n3915             )\n3916             try:\n",
-      "col_offset": 26,
-      "end_col_offset": 13,
+      "code": "7679             ):\n7680                 hcatProcess = subprocess.Popen(\n7681                     [hcstat2gen_bin, hcstat2_path],\n7682                     stdin=stdin_f,\n7683                     stderr=subprocess.PIPE,\n7684                 )\n7685                 try:\n",
+      "col_offset": 30,
+      "end_col_offset": 17,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -2434,18 +2789,20 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 3913,
+      "line_number": 7680,
       "line_range": [
-        3913,
-        3914,
-        3915
+        7680,
+        7681,
+        7682,
+        7683,
+        7684
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4026         _append_potfile_arg(hashcat_cmd)\n4027         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n4028         _run_hcat_cmd(\n",
+      "code": "7810         )\n7811         generator_proc = subprocess.Popen(generator_cmd, stdout=subprocess.PIPE)\n7812         _run_hcat_cmd(\n",
       "col_offset": 25,
       "end_col_offset": 80,
       "filename": "hate_crack/main.py",
@@ -2456,16 +2813,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4027,
+      "line_number": 7811,
       "line_range": [
-        4027
+        7811
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4079     ):\n4080         prince_proc = subprocess.Popen(prince_cmd, stdin=base, stdout=subprocess.PIPE)\n4081         _run_hcat_cmd(\n",
+      "code": "7954     ):\n7955         prince_proc = subprocess.Popen(prince_cmd, stdin=base, stdout=subprocess.PIPE)\n7956         _run_hcat_cmd(\n",
       "col_offset": 22,
       "end_col_offset": 86,
       "filename": "hate_crack/main.py",
@@ -2476,16 +2833,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4080,
+      "line_number": 7955,
       "line_range": [
-        4080
+        7955
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4146     _append_potfile_arg(hashcat_cmd)\n4147     pcfg_proc = subprocess.Popen(\n4148         pcfg_cmd, stdout=subprocess.PIPE, stdin=subprocess.PIPE\n4149     )\n4150     _run_hcat_cmd(\n",
+      "code": "8038     )\n8039     pcfg_proc = subprocess.Popen(\n8040         pcfg_cmd, stdout=subprocess.PIPE, stdin=subprocess.PIPE\n8041     )\n8042     _run_hcat_cmd(\n",
       "col_offset": 16,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -2496,18 +2853,18 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4147,
+      "line_number": 8039,
       "line_range": [
-        4147,
-        4148,
-        4149
+        8039,
+        8040,
+        8041
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4211         try:\n4212             subprocess.run(cmd, check=True)\n4213             os.replace(tmp_path, cache_path)\n",
+      "code": "8230         try:\n8231             subprocess.run(cmd, check=True)\n8232             os.replace(tmp_path, cache_path)\n",
       "col_offset": 12,
       "end_col_offset": 43,
       "filename": "hate_crack/main.py",
@@ -2518,16 +2875,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4212,
+      "line_number": 8231,
       "line_range": [
-        4212
+        8231
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4487     ):\n4488         permute_proc = subprocess.Popen(\n4489             [permute_path], stdin=wl_file, stdout=subprocess.PIPE\n4490         )\n4491         _run_hcat_cmd(\n",
+      "code": "8924     ):\n8925         permute_proc = subprocess.Popen(\n8926             [permute_path], stdin=wl_file, stdout=subprocess.PIPE\n8927         )\n8928         _run_hcat_cmd(\n",
       "col_offset": 23,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -2538,20 +2895,20 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4488,
+      "line_number": 8925,
       "line_range": [
-        4488,
-        4489,
-        4490
+        8925,
+        8926,
+        8927
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4570         print(f\"[*] Running: {_format_cmd(cmd)}\")\n4571         proc = subprocess.Popen(cmd)\n4572         try:\n",
-      "col_offset": 15,
-      "end_col_offset": 36,
+      "code": "9010             \"\"\"Returns the finished process, or None when interrupted.\"\"\"\n9011             proc = subprocess.Popen(cmd)\n9012             try:\n",
+      "col_offset": 19,
+      "end_col_offset": 40,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -2560,16 +2917,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4571,
+      "line_number": 9011,
       "line_range": [
-        4571
+        9011
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4627     _debug_cmd(hashcat_cmd)\n4628     enum_proc = subprocess.Popen(\n4629         enum_cmd, cwd=model_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE\n4630     )\n4631     try:\n",
+      "code": "9074     _debug_cmd(hashcat_cmd)\n9075     enum_proc = subprocess.Popen(\n9076         enum_cmd, cwd=model_dir, stdout=subprocess.PIPE, stderr=subprocess.PIPE\n9077     )\n9078     try:\n",
       "col_offset": 16,
       "end_col_offset": 5,
       "filename": "hate_crack/main.py",
@@ -2580,18 +2937,18 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4628,
+      "line_number": 9075,
       "line_range": [
-        4628,
-        4629,
-        4630
+        9075,
+        9076,
+        9077
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4727     with open(f\"{hcatHashFile}.combined\", \"wb\") as combined_out:\n4728         combine_proc = subprocess.Popen(\n4729             [combine_path, f\"{hcatHashFile}.working\", f\"{hcatHashFile}.working\"],\n4730             stdout=subprocess.PIPE,\n4731         )\n4732         hcatProcess = subprocess.Popen(\n",
+      "code": "9178     with open(f\"{hcatHashFile}.combined\", \"wb\") as combined_out:\n9179         combine_proc = subprocess.Popen(\n9180             [combine_path, f\"{hcatHashFile}.working\", f\"{hcatHashFile}.working\"],\n9181             stdout=subprocess.PIPE,\n9182         )\n9183         hcatProcess = subprocess.Popen(\n",
       "col_offset": 23,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -2602,19 +2959,19 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4728,
+      "line_number": 9179,
       "line_range": [
-        4728,
-        4729,
-        4730,
-        4731
+        9179,
+        9180,
+        9181,
+        9182
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4731         )\n4732         hcatProcess = subprocess.Popen(\n4733             [\"sort\", \"-u\"],\n4734             stdin=combine_proc.stdout,\n4735             stdout=combined_out,\n4736             env={**os.environ, \"LC_ALL\": \"C\"},\n4737         )\n4738         combine_proc.stdout.close()\n",
+      "code": "9182         )\n9183         hcatProcess = subprocess.Popen(\n9184             [\"sort\", \"-u\"],\n9185             stdin=combine_proc.stdout,\n9186             stdout=combined_out,\n9187             env={**os.environ, \"LC_ALL\": \"C\"},\n9188         )\n9189         combine_proc.stdout.close()\n",
       "col_offset": 22,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -2625,21 +2982,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Starting a process with a partial executable path",
-      "line_number": 4732,
+      "line_number": 9183,
       "line_range": [
-        4732,
-        4733,
-        4734,
-        4735,
-        4736,
-        4737
+        9183,
+        9184,
+        9185,
+        9186,
+        9187,
+        9188
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b607_start_process_with_partial_path.html",
       "test_id": "B607",
       "test_name": "start_process_with_partial_path"
     },
     {
-      "code": "4731         )\n4732         hcatProcess = subprocess.Popen(\n4733             [\"sort\", \"-u\"],\n4734             stdin=combine_proc.stdout,\n4735             stdout=combined_out,\n4736             env={**os.environ, \"LC_ALL\": \"C\"},\n4737         )\n4738         combine_proc.stdout.close()\n",
+      "code": "9182         )\n9183         hcatProcess = subprocess.Popen(\n9184             [\"sort\", \"-u\"],\n9185             stdin=combine_proc.stdout,\n9186             stdout=combined_out,\n9187             env={**os.environ, \"LC_ALL\": \"C\"},\n9188         )\n9189         combine_proc.stdout.close()\n",
       "col_offset": 22,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -2650,21 +3007,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4732,
+      "line_number": 9183,
       "line_range": [
-        4732,
-        4733,
-        4734,
-        4735,
-        4736,
-        4737
+        9183,
+        9184,
+        9185,
+        9186,
+        9187,
+        9188
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "4824     try:\n4825         result = subprocess.run(\n4826             [generate_rules_path, str(rule_count)],\n4827             capture_output=True,\n4828             text=True,\n4829             check=True,\n4830         )\n4831         with open(rules_path, \"w\") as f:\n",
+      "code": "9269     try:\n9270         result = subprocess.run(\n9271             [generate_rules_path, str(rule_count)],\n9272             capture_output=True,\n9273             text=True,\n9274             check=True,\n9275         )\n9276         with open(rules_path, \"w\") as f:\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -2675,21 +3032,21 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 4825,
+      "line_number": 9270,
       "line_range": [
-        4825,
-        4826,
-        4827,
-        4828,
-        4829,
-        4830
+        9270,
+        9271,
+        9272,
+        9273,
+        9274,
+        9275
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "5136                             print(f\"Found session file: {session_file}\")\n5137                 except Exception:\n5138                     pass\n5139 \n",
+      "code": "9758                             get_ui().say(f\"Found session file: {session_file}\")\n9759                 except Exception:\n9760                     pass\n9761 \n",
       "col_offset": 16,
       "end_col_offset": 24,
       "filename": "hate_crack/main.py",
@@ -2700,17 +3057,17 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Pass detected.",
-      "line_number": 5137,
+      "line_number": 9759,
       "line_range": [
-        5137,
-        5138
+        9759,
+        9760
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html",
       "test_id": "B110",
       "test_name": "try_except_pass"
     },
     {
-      "code": "5908     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n5909         result = subprocess.run(\n5910             [len_bin, str(min_len), str(max_len)], stdin=fin, stdout=fout\n5911         )\n5912     return result.returncode == 0\n",
+      "code": "10613     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n10614         result = subprocess.run(\n10615             [len_bin, str(min_len), str(max_len)], stdin=fin, stdout=fout\n10616         )\n10617     return result.returncode == 0\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -2721,18 +3078,18 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 5909,
+      "line_number": 10614,
       "line_range": [
-        5909,
-        5910,
-        5911
+        10614,
+        10615,
+        10616
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "5918     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n5919         result = subprocess.run([req_bin, str(mask)], stdin=fin, stdout=fout)\n5920     return result.returncode == 0\n",
+      "code": "10623     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n10624         result = subprocess.run([req_bin, str(mask)], stdin=fin, stdout=fout)\n10625     return result.returncode == 0\n",
       "col_offset": 17,
       "end_col_offset": 77,
       "filename": "hate_crack/main.py",
@@ -2743,16 +3100,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 5919,
+      "line_number": 10624,
       "line_range": [
-        5919
+        10624
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "5926     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n5927         result = subprocess.run([req_bin, str(mask)], stdin=fin, stdout=fout)\n5928     return result.returncode == 0\n",
+      "code": "10631     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n10632         result = subprocess.run([req_bin, str(mask)], stdin=fin, stdout=fout)\n10633     return result.returncode == 0\n",
       "col_offset": 17,
       "end_col_offset": 77,
       "filename": "hate_crack/main.py",
@@ -2763,16 +3120,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 5927,
+      "line_number": 10632,
       "line_range": [
-        5927
+        10632
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "5937     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n5938         result = subprocess.run(cmd, stdin=fin, stdout=fout)\n5939     return result.returncode == 0\n",
+      "code": "10642     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n10643         result = subprocess.run(cmd, stdin=fin, stdout=fout)\n10644     return result.returncode == 0\n",
       "col_offset": 17,
       "end_col_offset": 60,
       "filename": "hate_crack/main.py",
@@ -2783,16 +3140,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 5938,
+      "line_number": 10643,
       "line_range": [
-        5938
+        10643
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "5945     with open(infile, \"rb\") as fin:\n5946         result = subprocess.run([splitlen_bin, outdir], stdin=fin)\n5947     return result.returncode == 0\n",
+      "code": "10650     with open(infile, \"rb\") as fin:\n10651         result = subprocess.run([splitlen_bin, outdir], stdin=fin)\n10652     return result.returncode == 0\n",
       "col_offset": 17,
       "end_col_offset": 66,
       "filename": "hate_crack/main.py",
@@ -2803,16 +3160,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 5946,
+      "line_number": 10651,
       "line_range": [
-        5946
+        10651
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "5952     rli_bin = os.path.join(hate_path, \"hashcat-utils/bin/rli.bin\")\n5953     result = subprocess.run([rli_bin, infile, outfile, *remove_files])\n5954     return result.returncode == 0\n",
+      "code": "10657     rli_bin = os.path.join(hate_path, \"hashcat-utils/bin/rli.bin\")\n10658     result = subprocess.run([rli_bin, infile, outfile, *remove_files])\n10659     return result.returncode == 0\n",
       "col_offset": 13,
       "end_col_offset": 70,
       "filename": "hate_crack/main.py",
@@ -2823,16 +3180,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 5953,
+      "line_number": 10658,
       "line_range": [
-        5953
+        10658
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "5960     with open(outfile, \"wb\") as fout:\n5961         result = subprocess.run([rli2_bin, infile, remove_file], stdout=fout)\n5962     return result.returncode == 0\n",
+      "code": "10665     with open(outfile, \"wb\") as fout:\n10666         result = subprocess.run([rli2_bin, infile, remove_file], stdout=fout)\n10667     return result.returncode == 0\n",
       "col_offset": 17,
       "end_col_offset": 77,
       "filename": "hate_crack/main.py",
@@ -2843,16 +3200,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 5961,
+      "line_number": 10666,
       "line_range": [
-        5961
+        10666
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "5968     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n5969         result = subprocess.run(\n5970             [gate_bin, str(mod), str(offset)], stdin=fin, stdout=fout\n5971         )\n5972     return result.returncode == 0\n",
+      "code": "10673     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n10674         result = subprocess.run(\n10675             [gate_bin, str(mod), str(offset)], stdin=fin, stdout=fout\n10676         )\n10677     return result.returncode == 0\n",
       "col_offset": 17,
       "end_col_offset": 9,
       "filename": "hate_crack/main.py",
@@ -2863,18 +3220,18 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 5969,
+      "line_number": 10674,
       "line_range": [
-        5969,
-        5970,
-        5971
+        10674,
+        10675,
+        10676
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "6049     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n6050         result = subprocess.run([cleanup_path, str(mode)], stdin=fin, stdout=fout)\n6051     return result.returncode == 0\n",
+      "code": "10754     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n10755         result = subprocess.run([cleanup_path, str(mode)], stdin=fin, stdout=fout)\n10756     return result.returncode == 0\n",
       "col_offset": 17,
       "end_col_offset": 82,
       "filename": "hate_crack/main.py",
@@ -2885,16 +3242,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 6050,
+      "line_number": 10755,
       "line_range": [
-        6050
+        10755
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "6059     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n6060         result = subprocess.run([optimize_path], stdin=fin, stdout=fout)\n6061     return result.returncode == 0\n",
+      "code": "10764     with open(infile, \"rb\") as fin, open(outfile, \"wb\") as fout:\n10765         result = subprocess.run([optimize_path], stdin=fin, stdout=fout)\n10766     return result.returncode == 0\n",
       "col_offset": 17,
       "end_col_offset": 72,
       "filename": "hate_crack/main.py",
@@ -2905,18 +3262,18 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 6060,
+      "line_number": 10765,
       "line_range": [
-        6060
+        10765
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "6175             ]\n6176             pipalProcess = subprocess.Popen(pipal_cmd)\n6177             try:\n",
-      "col_offset": 27,
-      "end_col_offset": 54,
+      "code": "10946             def _run_pipal() -> int | None:\n10947                 pipalProcess = subprocess.Popen(pipal_cmd)\n10948                 try:\n",
+      "col_offset": 31,
+      "end_col_offset": 58,
       "filename": "hate_crack/main.py",
       "issue_confidence": "HIGH",
       "issue_cwe": {
@@ -2925,16 +3282,16 @@
       },
       "issue_severity": "LOW",
       "issue_text": "subprocess call - check for execution of untrusted input.",
-      "line_number": 6176,
+      "line_number": 10947,
       "line_range": [
-        6176
+        10947
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
       "test_id": "B603",
       "test_name": "subprocess_without_shell_equals_true"
     },
     {
-      "code": "186                 line = line_bytes.decode(\"utf-8\", errors=\"replace\")\n187             except Exception:\n188                 continue\n189             label = self._extract_username(line) or self.attack_name\n",
+      "code": "220                 line = line_bytes.decode(\"utf-8\", errors=\"replace\")\n221             except Exception:\n222                 continue\n223             label = self._extract_username(line) or self.attack_name\n",
       "col_offset": 12,
       "end_col_offset": 24,
       "filename": "hate_crack/notify/tailer.py",
@@ -2945,14 +3302,60 @@
       },
       "issue_severity": "LOW",
       "issue_text": "Try, Except, Continue detected.",
-      "line_number": 187,
+      "line_number": 221,
       "line_range": [
-        187,
-        188
+        221,
+        222
       ],
       "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b112_try_except_continue.html",
       "test_id": "B112",
       "test_name": "try_except_continue"
+    },
+    {
+      "code": "20 import shutil\n21 import subprocess\n22 import sys\n",
+      "col_offset": 0,
+      "end_col_offset": 17,
+      "filename": "hate_crack/pcfg_train.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 78,
+        "link": "https://cwe.mitre.org/data/definitions/78.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "Consider possible security implications associated with the subprocess module.",
+      "line_number": 21,
+      "line_range": [
+        21
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess",
+      "test_id": "B404",
+      "test_name": "blacklist"
+    },
+    {
+      "code": "286     with os.fdopen(fd, \"wb\") as log:\n287         proc = subprocess.Popen(\n288             cmd,\n289             stdin=subprocess.DEVNULL,\n290             stdout=log,\n291             stderr=subprocess.STDOUT,\n292             cwd=os.path.dirname(grammar_dir),\n293         )\n294         try:\n",
+      "col_offset": 15,
+      "end_col_offset": 9,
+      "filename": "hate_crack/pcfg_train.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 78,
+        "link": "https://cwe.mitre.org/data/definitions/78.html"
+      },
+      "issue_severity": "LOW",
+      "issue_text": "subprocess call - check for execution of untrusted input.",
+      "line_number": 287,
+      "line_range": [
+        287,
+        288,
+        289,
+        290,
+        291,
+        292,
+        293
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/plugins/b603_subprocess_without_shell_equals_true.html",
+      "test_id": "B603",
+      "test_name": "subprocess_without_shell_equals_true"
     }
   ]
 }

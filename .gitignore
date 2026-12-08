@@ -79,6 +79,26 @@ pp.save
 *.rosetta/
 *.spoonman/
 *.llm_patterns/
+# Trained PCFG grammars (menu 20, Extensive, `pcfg --train-cracked`), written
+# beside the hash file. The grammar's terminal files are the cracked words, the
+# .train file is the prefix-counted plaintexts, and the log can echo them, so
+# all of it is engagement data. Unlike the directories above, cleanup() keeps
+# these on purpose. The .tmp-*/.old-* directories survive only a training run
+# that crashed mid-swap. `.pcfg.log` used to look ignored only because of a
+# local `*.log` in .git/info/exclude, which does not clone.
+*.pcfg/
+*.pcfg.train
+*.pcfg.log
+*.pcfg.tmp-*/
+*.pcfg.old-*/
+# Pipal basewords saved for the PCFG Hints attack (pipal_hints.hints_path):
+# the root words of passwords already cracked, written beside the hash file.
+*.hints
+# The per-hash-file attack coverage store (coverage_store.STORE_SUFFIX). It
+# holds no plaintext, but it does record wordlist realpaths, which can name the
+# engagement. The trailing glob catches the -wal/-shm sidecars of WAL mode and
+# the -journal that network filesystems get instead.
+*.coverage.sqlite3*
 # hashcat --debug-mode 5 output. hate_crack writes one of these for every
 # rule-based attack without being asked (see _add_debug_mode_for_rules), and
 # each line pairs a rule with the plaintext it cracked. The default

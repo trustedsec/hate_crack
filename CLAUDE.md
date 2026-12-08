@@ -653,6 +653,7 @@ small single-purpose ones:
 | `terminal_proxy.py` | ~110 | runs hashcat on an owned pty with the operator's keys forwarded, so a watched run keeps its keypress menu |
 | `eta_probe.py` | ~80 | hashcat's own runtime estimate for a command (`--progress-only --status-json`) |
 | `prince_native.py` | ~120 | helpers for hashcat's `-a 10` PRINCE: probe, settings, princeprocessor `--case-permute` as a list expansion |
+| `pcfg_train.py` | ~335 | trains a pcfg_cracker grammar on cracked results: per-account training set, sandboxed `trainer.py` run, atomic install beside the hash file |
 | `rulegen.py` | 619 | rule-file generation |
 | `config_writer.py` | 618 | writes `.env` / `config.json` from prompts |
 | `config_loader.py` | 467 | the one config loader (see Config System) |
@@ -844,11 +845,11 @@ file is ignored, with a warning naming the key and its real home.
   gitignored. Home is chosen per key by "is this a secret", not by "is this
   bundled vs. third-party"; those two questions usually agree, and
   `BRAIN_PASSWORD` is the key where they don't.
-- **`config.json`** owns the other 62 settings — wordlists, masks, rules,
+- **`config.json`** owns the other 65 settings — wordlists, masks, rules,
   tuning, potfile, hashcat path and binary, pcfg/omen/prince limits, notify
   toggles, the eight other `brain_*` keys, and five preferences promoted from
   CLI flags. It is **first-class forever**; it was never deprecated and there
-  is no removal timeline. `ui_backend` is one of the 62; its `choices` is
+  is no removal timeline. `ui_backend` is one of the 65; its `choices` is
   pinned to `ui.BACKENDS` plus `ui.RETIRED_BACKENDS` by
   `tests/test_ui_config_key.py`, so adding a backend without offering it as a
   config value fails the suite.
