@@ -4,6 +4,7 @@ import pytest
 
 from hate_crack.attacks import (
     _prompt_pcfg_constraints,
+    extensive_crack,
     pcfg_attack,
     pcfg_hints_attack,
     prince_ling_attack,
@@ -51,6 +52,7 @@ def _make_ctx(hash_type: str = "1000", hash_file: str = "/tmp/hashes.txt") -> Ma
     ctx = MagicMock()
     ctx.hcatHashType = hash_type
     ctx.hcatHashFile = hash_file
+    ctx.pcfg_train_available.return_value = 0
     return ctx
 
 
@@ -297,3 +299,128 @@ def test_hints_pipal_without_basewords_aborts(tmp_path, pipal_result):
         pcfg_hints_attack(ctx)
     ctx.hcatPCFGHints.assert_not_called()
     assert ui.errors
+
+
+TRAINED = "/tmp/hashes.txt.pcfg"
+
+
+def _train_ctx(available=250, trained=TRAINED, weight=70):
+    ctx = _make_ctx()
+    ctx.pcfg_engine.return_value = "native"
+    ctx.pcfgNativeRuleset = "default-passwords"
+    ctx.pcfg_train_available.return_value = available
+    ctx.pcfg_train_weight.return_value = weight
+    ctx.hcatPCFGTrainCracked.return_value = trained
+    return ctx
+
+
+# Four blank constraint answers (mask, contains, pwmin, pwmax) come first.
+_BLANK_CONSTRAINTS = ["", "", "", ""]
+
+
+def test_train_prompt_accepts_defaults_and_merges():
+    ctx = _train_ctx()
+    ui, p = _ui(_BLANK_CONSTRAINTS + ["", ""])
+    with p, _no_rulesets():
+        pcfg_attack(ctx)
+    ctx.hcatPCFGNative.assert_called_once_with(
+        "1000",
+        "/tmp/hashes.txt",
+        rulesets=[TRAINED, "default-passwords"],
+        weights=[70, 30],
+    )
+    assert "250 cracked" in ui.prompts[4]
+    assert "[70]" in ui.prompts[5]
+
+
+def test_train_prompt_custom_weight():
+    ctx = _train_ctx()
+    ui, p = _ui(_BLANK_CONSTRAINTS + ["y", "85"])
+    with p, _no_rulesets():
+        pcfg_attack(ctx)
+    assert ctx.hcatPCFGNative.call_args.kwargs["weights"] == [85, 15]
+
+
+def test_train_prompt_declined_runs_stock():
+    ctx = _train_ctx()
+    ui, p = _ui(_BLANK_CONSTRAINTS + ["n"])
+    with p, _no_rulesets():
+        pcfg_attack(ctx)
+    ctx.hcatPCFGTrainCracked.assert_not_called()
+    ctx.hcatPCFGNative.assert_called_once_with("1000", "/tmp/hashes.txt")
+
+
+@pytest.mark.parametrize("bad", ["0", "100", "abc"])
+def test_train_prompt_invalid_weight_aborts(bad):
+    ctx = _train_ctx()
+    ui, p = _ui(_BLANK_CONSTRAINTS + ["", bad])
+    with p, _no_rulesets():
+        pcfg_attack(ctx)
+    ctx.hcatPCFGNative.assert_not_called()
+    assert ui.errors and "1 and 99" in ui.errors[0]
+
+
+def test_train_failure_runs_stock():
+    ctx = _train_ctx(trained=None)
+    ui, p = _ui(_BLANK_CONSTRAINTS + ["", ""])
+    with p, _no_rulesets():
+        pcfg_attack(ctx)
+    ctx.hcatPCFGNative.assert_called_once_with("1000", "/tmp/hashes.txt")
+
+
+def test_train_with_keyboard_walk_adds_third_ruleset():
+    ctx = _train_ctx()
+    ui, p = _ui(_BLANK_CONSTRAINTS + ["", "", "1"])
+    with p, _rulesets(_TWO):
+        pcfg_attack(ctx)
+    kwargs = ctx.hcatPCFGNative.call_args.kwargs
+    assert kwargs["rulesets"] == [
+        TRAINED,
+        "default-passwords",
+        "keyboard-walks-russian",
+    ]
+    assert kwargs["weights"] == [70, 30, 11]
+
+
+def test_legacy_engine_never_offers_training():
+    ctx = _train_ctx()
+    ctx.pcfg_engine.return_value = "legacy"
+    pcfg_attack(ctx)
+    ctx.pcfg_train_available.assert_not_called()
+    ctx.hcatPCFG.assert_called_once_with("1000", "/tmp/hashes.txt")
+
+
+def _extensive_train_ctx(available=500, trained=TRAINED):
+    ctx = _train_ctx(available=available, trained=trained)
+    ctx.pcfgTrainExtensiveRuntime = 3600
+    ctx.pipalPath = ""
+    return ctx
+
+
+def test_extensive_runs_trained_pcfg_before_good_measure():
+    ctx = _extensive_train_ctx()
+    with patch("hate_crack.attacks._notify.prompt_notify_for_attack"):
+        extensive_crack(ctx)
+    ctx.pcfg_train_available.assert_called_once_with(extensive=True)
+    ctx.hcatPCFGNative.assert_called_once_with(
+        "1000",
+        "/tmp/hashes.txt",
+        rulesets=[TRAINED, "default-passwords"],
+        weights=[70, 30],
+        runtime=3600,
+    )
+    names = [c[0] for c in ctx.mock_calls]
+    assert names.index("hcatPCFGNative") < names.index("hcatGoodMeasure")
+    assert names.index("hcatHybrid") < names.index("hcatPCFGNative")
+
+
+@pytest.mark.parametrize(
+    "engine,available,trained",
+    [("legacy", 500, TRAINED), ("native", 0, TRAINED), ("native", 500, None)],
+)
+def test_extensive_skips_trained_pcfg(engine, available, trained):
+    ctx = _extensive_train_ctx(available=available, trained=trained)
+    ctx.pcfg_engine.return_value = engine
+    with patch("hate_crack.attacks._notify.prompt_notify_for_attack"):
+        extensive_crack(ctx)
+    ctx.hcatPCFGNative.assert_not_called()

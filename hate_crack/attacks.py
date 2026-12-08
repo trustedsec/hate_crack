@@ -328,6 +328,41 @@ def _extensive_pipal_hints(ctx: Any) -> None:
         ctx.hcatPCFGHints(ctx.hcatHashType, ctx.hcatHashFile, hintwords=words)
 
 
+_KEYBOARD_WALK_WEIGHT_WITH_TRAINED = 11  # round(100 / 9): today's 9:1 stock:layout
+
+
+def _pcfg_trained_merge(ctx: Any, weight: int) -> tuple[list[str], list[int]] | None:
+    """Train on the cracked results; return ``(rulesets, weights)`` to merge
+    the trained grammar with the stock ruleset, or ``None`` if there is none."""
+    trained = ctx.hcatPCFGTrainCracked()
+    if not trained:
+        return None
+    stock = ctx.pcfgNativeRuleset or "default-passwords"
+    return [trained, stock], [weight, 100 - weight]
+
+
+def _extensive_trained_pcfg(ctx: Any) -> None:
+    """Optional Extensive stage: PCFG with a grammar trained on the cracks so far.
+
+    Runs only on the native engine, with the pcfg_cracker submodule, enough
+    cracks and a positive ``pcfgTrainExtensiveRuntime`` (which also bounds the
+    run, since -a 4 never ends on its own); skipped silently otherwise.
+    """
+    if ctx.pcfg_engine() != "native" or not ctx.pcfg_train_available(extensive=True):
+        return
+    merged = _pcfg_trained_merge(ctx, ctx.pcfg_train_weight())
+    if merged is None:
+        return
+    rulesets, weights = merged
+    ctx.hcatPCFGNative(
+        ctx.hcatHashType,
+        ctx.hcatHashFile,
+        rulesets=rulesets,
+        weights=weights,
+        runtime=ctx.pcfgTrainExtensiveRuntime,
+    )
+
+
 def extensive_crack(ctx: Any) -> None:
     # Orchestrator attack: chains ~14 primitives. We suppress each primitive's
     # own notifications and fire exactly one "Extensive Crack complete" at the
@@ -357,6 +392,7 @@ def extensive_crack(ctx: Any) -> None:
         ctx.hcatRecycle(ctx.hcatHashType, ctx.hcatHashFile, ctx.hcatCombinationCount)
         ctx.hcatHybrid(ctx.hcatHashType, ctx.hcatHashFile)
         ctx.hcatRecycle(ctx.hcatHashType, ctx.hcatHashFile, ctx.hcatHybridCount)
+        _extensive_trained_pcfg(ctx)
         _extensive_pipal_hints(ctx)
         ctx.hcatGoodMeasure(ctx.hcatHashType, ctx.hcatHashFile)
         ctx.hcatRecycle(ctx.hcatHashType, ctx.hcatHashFile, ctx.hcatExtraCount)
@@ -755,40 +791,82 @@ def _prompt_pcfg_constraints(ctx: Any) -> dict[str, Any] | None:
     return out
 
 
+def _ask_train_weight(ctx: Any) -> int | None:
+    """Ask for the trained grammar's share; ``None`` on an invalid answer."""
+    ui = get_ui()
+    default = ctx.pcfg_train_weight()
+    answer = ui.ask(f"Weight for the trained grammar, 1-99 [{default}]: ").strip()
+    if not answer:
+        return default
+    try:
+        weight = int(answer)
+    except ValueError:
+        weight = 0
+    if not 1 <= weight <= 99:
+        ui.error(f"[!] The weight must be a whole number between 1 and 99: {answer}")
+        return None
+    return weight
+
+
 def pcfg_attack(ctx: Any) -> None:
     _notify.prompt_notify_for_attack("PCFG")
-    if ctx.pcfg_engine() == "native":
-        constraints = _prompt_pcfg_constraints(ctx)
-        if constraints is None:
-            return
-        extra: dict[str, Any] = {}
-        layouts = [
-            n for n in pcfg_native.list_rulesets() if n.startswith("keyboard-walks-")
-        ]
-        if layouts:
-            ui = get_ui()
-            for i, name in enumerate(layouts, start=1):
-                ui.say(f"\t({i}) {name}")
-            answer = ui.ask(
-                "Add a keyboard-walk ruleset? (blank to skip): ",
-                choices=[(str(i), n) for i, n in enumerate(layouts, start=1)],
-            ).strip()
-            if answer:
-                try:
-                    idx = int(answer)
-                    if not 1 <= idx <= len(layouts):
-                        raise ValueError(answer)
-                except ValueError:
-                    ui.error(f"[!] Invalid keyboard-walk selection: {answer}")
-                    return
+    if ctx.pcfg_engine() != "native":
+        ctx.hcatPCFG(ctx.hcatHashType, ctx.hcatHashFile)
+        return
+    constraints = _prompt_pcfg_constraints(ctx)
+    if constraints is None:
+        return
+    extra: dict[str, Any] = {}
+    available = ctx.pcfg_train_available()
+    if available:
+        ui = get_ui()
+        stock = ctx.pcfgNativeRuleset or "default-passwords"
+        answer = (
+            ui.ask(
+                f"Train a grammar on {available} cracked passwords and merge it "
+                f"with {stock}? [Y/n]: "
+            )
+            .strip()
+            .lower()
+        )
+        if answer in ("", "y", "yes"):
+            weight = _ask_train_weight(ctx)
+            if weight is None:
+                return
+            merged = _pcfg_trained_merge(ctx, weight)
+            if merged is not None:
+                extra["rulesets"], extra["weights"] = merged
+    layouts = [
+        n for n in pcfg_native.list_rulesets() if n.startswith("keyboard-walks-")
+    ]
+    if layouts:
+        ui = get_ui()
+        for i, name in enumerate(layouts, start=1):
+            ui.say(f"\t({i}) {name}")
+        answer = ui.ask(
+            "Add a keyboard-walk ruleset? (blank to skip): ",
+            choices=[(str(i), n) for i, n in enumerate(layouts, start=1)],
+        ).strip()
+        if answer:
+            try:
+                idx = int(answer)
+                if not 1 <= idx <= len(layouts):
+                    raise ValueError(answer)
+            except ValueError:
+                ui.error(f"[!] Invalid keyboard-walk selection: {answer}")
+                return
+            if "rulesets" in extra:
+                extra["rulesets"] = extra["rulesets"] + [layouts[idx - 1]]
+                extra["weights"] = extra["weights"] + [
+                    _KEYBOARD_WALK_WEIGHT_WITH_TRAINED
+                ]
+            else:
                 extra["rulesets"] = [
                     ctx.pcfgNativeRuleset or "default-passwords",
                     layouts[idx - 1],
                 ]
                 extra["weights"] = [9, 1]
-        ctx.hcatPCFGNative(ctx.hcatHashType, ctx.hcatHashFile, **constraints, **extra)
-    else:
-        ctx.hcatPCFG(ctx.hcatHashType, ctx.hcatHashFile)
+    ctx.hcatPCFGNative(ctx.hcatHashType, ctx.hcatHashFile, **constraints, **extra)
 
 
 def pcfg_hints_attack(ctx: Any) -> None:

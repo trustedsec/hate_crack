@@ -36,6 +36,7 @@ def _extensive_ctx(tmp_path, engine, pipal_path):
     ctx.pcfg_engine.return_value = engine
     ctx.pipalPath = pipal_path
     ctx.pipal.return_value = ["alpha"]
+    ctx.pcfg_train_available.return_value = 0
     return ctx
 
 
