@@ -392,7 +392,7 @@ def test_legacy_engine_never_offers_training():
 
 def _extensive_train_ctx(available=500, trained=TRAINED):
     ctx = _train_ctx(available=available, trained=trained)
-    ctx.pcfgTrainExtensiveRuntime = 3600
+    ctx.pcfg_train_extensive_runtime.return_value = 3600
     ctx.pipalPath = ""
     return ctx
 
@@ -424,3 +424,30 @@ def test_extensive_skips_trained_pcfg(engine, available, trained):
     with patch("hate_crack.attacks._notify.prompt_notify_for_attack"):
         extensive_crack(ctx)
     ctx.hcatPCFGNative.assert_not_called()
+
+
+def test_extensive_uses_validated_runtime():
+    ctx = _extensive_train_ctx()
+    ctx.pcfg_train_extensive_runtime.return_value = 1234
+    ctx.pcfgTrainExtensiveRuntime = -5  # the raw global must not be used
+    with patch("hate_crack.attacks._notify.prompt_notify_for_attack"):
+        extensive_crack(ctx)
+    assert ctx.hcatPCFGNative.call_args.kwargs["runtime"] == 1234
+
+
+def test_menu_survives_ctrl_c_during_training():
+    ctx = _train_ctx()
+    ctx.hcatPCFGTrainCracked.side_effect = KeyboardInterrupt
+    ui, p = _ui(_BLANK_CONSTRAINTS + ["", ""])
+    with p, _no_rulesets():
+        pcfg_attack(ctx)
+    ctx.hcatPCFGNative.assert_not_called()
+
+
+def test_extensive_survives_ctrl_c_during_training():
+    ctx = _extensive_train_ctx()
+    ctx.hcatPCFGTrainCracked.side_effect = KeyboardInterrupt
+    with patch("hate_crack.attacks._notify.prompt_notify_for_attack"):
+        extensive_crack(ctx)
+    ctx.hcatPCFGNative.assert_not_called()
+    ctx.hcatGoodMeasure.assert_called()

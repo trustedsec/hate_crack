@@ -181,8 +181,6 @@ with open(os.path.join(rule, "Grammar", "grammar.txt"), "w") as fh:
 print("trained")
 """
 
-FAKE_READS_STDIN = "import sys\nsys.stdin.read()\n" + FAKE_OK
-
 FAKE_SLEEPS = "import time\ntime.sleep(60)\n"
 
 FAKE_NO_GRAMMAR = "print('Exiting...')\n"  # trainer.py exits 0 on failure
@@ -229,18 +227,6 @@ def test_run_trainer_installs_grammar_and_builds_argv(tmp_path, monkeypatch):
     assert seen["kwargs"]["stdin"] is subprocess.DEVNULL
     assert seen["kwargs"]["umask"] == 0o077
     assert not list(tmp_path.glob("h.txt.pcfg.tmp-*"))
-
-
-def test_run_trainer_does_not_hang_on_stdin(tmp_path):
-    grammar = tmp_path / "h.txt.pcfg"
-    pcfg_train.run_trainer(
-        _script(tmp_path, FAKE_READS_STDIN),
-        _train_input(tmp_path),
-        str(grammar),
-        str(tmp_path / "log"),
-        timeout=20,
-    )
-    assert grammar.is_dir()
 
 
 def test_run_trainer_replaces_an_existing_grammar(tmp_path):

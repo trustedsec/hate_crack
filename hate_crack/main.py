@@ -8140,7 +8140,7 @@ def hcatPCFGNative(
         get_ui().say(
             f"[*] PCFG: capping the run at {limit} base words (pcfgNativeLimit)."
         )
-    if runtime:
+    if runtime and runtime > 0:
         cmd.extend(["--runtime", str(runtime)])
     # An empty default adds no positional; hashcat then uses its own ruleset.
     cmd.extend(rulesets or ([pcfgNativeRuleset] if pcfgNativeRuleset else []))
@@ -8206,6 +8206,11 @@ def _pcfg_train_setting(name):
 def pcfg_train_weight():
     """The trained grammar's share of a merge, 1-99 (``pcfgTrainWeight``)."""
     return _pcfg_train_setting("pcfgTrainWeight")
+
+
+def pcfg_train_extensive_runtime():
+    """Seconds the Extensive trained-PCFG stage may run (``pcfgTrainExtensiveRuntime``)."""
+    return _pcfg_train_setting("pcfgTrainExtensiveRuntime")
 
 
 def _pcfg_trainer_script():

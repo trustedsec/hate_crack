@@ -1090,6 +1090,19 @@ class TestPcfgTrainWeight:
         assert "pcfgTrainWeight" in get_ui.return_value.warn.call_args.args[0]
 
 
+class TestPcfgTrainExtensiveRuntime:
+    def test_negative_runtime_warns_and_uses_default(self, main_module, monkeypatch):
+        monkeypatch.setattr(main_module, "pcfgTrainExtensiveRuntime", -5)
+        monkeypatch.setattr(main_module, "_pcfg_train_warned", set())
+        with patch("hate_crack.main.get_ui") as get_ui:
+            assert main_module.pcfg_train_extensive_runtime() == 3600
+        assert "pcfgTrainExtensiveRuntime" in get_ui.return_value.warn.call_args.args[0]
+
+    def test_native_ignores_non_positive_runtime(self, main_module, tmp_path):
+        run, _ = TestHcatPCFGNative()._run(main_module, tmp_path, runtime=-5)
+        assert "--runtime" not in run.call_args.args[0]
+
+
 def test_train_config_rows_match_spec():
     from hate_crack.config_schema import CONFIG_SCHEMA
 

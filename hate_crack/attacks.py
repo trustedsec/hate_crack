@@ -350,7 +350,11 @@ def _extensive_trained_pcfg(ctx: Any) -> None:
     """
     if ctx.pcfg_engine() != "native" or not ctx.pcfg_train_available(extensive=True):
         return
-    merged = _pcfg_trained_merge(ctx, ctx.pcfg_train_weight())
+    try:
+        merged = _pcfg_trained_merge(ctx, ctx.pcfg_train_weight())
+    except KeyboardInterrupt:
+        get_ui().warn("[!] PCFG training interrupted; skipping this stage.")
+        return
     if merged is None:
         return
     rulesets, weights = merged
@@ -359,7 +363,7 @@ def _extensive_trained_pcfg(ctx: Any) -> None:
         ctx.hcatHashFile,
         rulesets=rulesets,
         weights=weights,
-        runtime=ctx.pcfgTrainExtensiveRuntime,
+        runtime=ctx.pcfg_train_extensive_runtime(),
     )
 
 
@@ -833,7 +837,11 @@ def pcfg_attack(ctx: Any) -> None:
             weight = _ask_train_weight(ctx)
             if weight is None:
                 return
-            merged = _pcfg_trained_merge(ctx, weight)
+            try:
+                merged = _pcfg_trained_merge(ctx, weight)
+            except KeyboardInterrupt:
+                get_ui().warn("[!] PCFG training interrupted; returning to the menu.")
+                return
             if merged is not None:
                 extra["rulesets"], extra["weights"] = merged
     layouts = [

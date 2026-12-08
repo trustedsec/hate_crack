@@ -937,6 +937,15 @@ def test_pcfg_train_failure_keeps_explicit_stock_weights(tmp_path):
     assert ctx.calls[0][2] == {"rulesets": ["alpha", "beta"], "weights": [3, 2]}
 
 
+def test_pcfg_train_failure_drops_all_zero_stock_weights(tmp_path):
+    ctx = _train_spy(tmp_path, trained=None)
+    args = _parse(
+        ["pcfg", ctx.hcatHashFile, "1000", "--train-cracked", "--weights", "100:0"]
+    )
+    assert ni.run_noninteractive(ctx, args) == 0
+    assert ctx.calls == [("hcatPCFGNative", ("1000", ctx.hcatHashFile), {})]
+
+
 @pytest.mark.parametrize("flags", [["--train-cracked"], ["--train-weight", "60"]])
 def test_pcfg_legacy_refuses_train_flags(tmp_path, flags):
     ctx = _spy_ctx(tmp_path, pcfg_engine=lambda: "legacy")

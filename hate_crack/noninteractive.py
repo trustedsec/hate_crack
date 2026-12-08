@@ -1164,7 +1164,7 @@ def _train_cracked_kwargs(ctx: Any, args: Any) -> dict[str, Any]:
         fallback: dict[str, Any] = {}
         if args.ruleset:
             fallback["rulesets"] = args.ruleset
-        if explicit is not None:
+        if explicit is not None and sum(explicit[1:]) > 0:
             fallback["weights"] = explicit[1:]
         return fallback
     if explicit is None:
