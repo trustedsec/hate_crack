@@ -821,7 +821,7 @@ The PCFG Attack (option 20) uses hashcat's built-in attack mode 4 when the hashc
 - **`pcfgTrainMinCracked`** — Native engine only. Unique cracked passwords needed before hate_crack trains a grammar on them (default: `100`). Below it, menu 20 does not offer training and Extensive skips the stage.
 - **`pcfgTrainWeight`** — The trained grammar's share, 1-99, when it is merged with `pcfgNativeRuleset` (default: `70`, so `weights=70:30`). Menu 20 shows it as the default answer; an out-of-range value warns and uses 70.
 - **`pcfgTrainExtensiveRuntime`** — Seconds Extensive Pure_Hate spends on the trained-grammar PCFG stage (default: `3600`). It is passed as hashcat's `--runtime`, because `-a 4` does not end on its own. `0` disables the stage.
-- **`pcfgRuleset`** — Pipe only (and PRINCE-LING). Name of the trained grammar to use (default: `Default`), resolved to `pcfg_cracker/Rules/<name>/`. Train your own with pcfg_cracker's `trainer.py` and set this to the ruleset name, or an absolute path to a ruleset directory.
+- **`pcfgRuleset`** — Pipe only (and PRINCE-LING). Name of the trained grammar to use (default: `Default`), resolved to `pcfg_cracker/Rules/<name>/`. Train your own with pcfg_cracker's `trainer.py` and set this to the ruleset name.
 - **`pcfgMaxCandidates`** — Maximum candidates `pcfg_guesser.py` emits for the PCFG attack (default: `50000000`).
 - **`pcfgPrinceLingMaxCandidates`** — Maximum base words `prince_ling.py` writes into the cached PRINCE base wordlist (default: `10000000`).
 - **`pcfgMode`** — How `pcfg_guesser.py` orders guesses: `true_prob_order` (default, strict probability order) or `random_walk` (samples from the grammar).
@@ -1791,7 +1791,7 @@ Menu option 26. Runs hashcat's bundled `hints` ruleset, which models structure o
 * Scripted runs use `--from-pipal` for the same thing; it combines with `--hintwords` and `--hintfile`
 * Every Pipal-derived list is also saved to `<hashfile>.hints`, one word per line, so you can edit it and reuse it with `--hintfile`
 * Extensive Pure_Hate runs this attack automatically (Pipal basewords as hints, just before the Good Measure step) when hashcat has the native `-a 4` engine and `PIPAL_PATH` is set; otherwise it skips the step silently
-* Just before that step, Extensive Pure_Hate also runs a PCFG attack with a grammar trained on the passwords cracked so far, merged at `pcfgTrainWeight` and stopped after `pcfgTrainExtensiveRuntime` seconds, when hashcat has the native `-a 4` engine, the `pcfg_cracker` submodule is present, and at least `pcfgTrainMinCracked` hashes are cracked; otherwise it skips the step silently
+* Just before that step, Extensive Pure_Hate also runs a PCFG attack with a grammar trained on the passwords cracked so far, merged at `pcfgTrainWeight` and stopped after `pcfgTrainExtensiveRuntime` seconds, when the native PCFG engine is in use (`pcfgEngine` `auto` on a hashcat with `-a 4`, or `native`), the `pcfg_cracker` submodule is present, and at least `pcfgTrainMinCracked` hashes are cracked; otherwise it skips the step silently
 * Then asks for the same optional shape constraints as the PCFG attack (mask or contains, then minimum and maximum length; a mask fixes the length, so the length prompts are skipped after one; `contains` has the same hashcat build requirement described under the PCFG Attack)
 * `hintrank` and `hintrepeat` are not asked by the menu; they are scripted-flag-only (`--hintrank zipf|linear|flat`, default `zipf`, and `--hintrepeat`)
 * See hashcat's `docs/hashcat-pcfg.md` for the ruleset's behaviour
