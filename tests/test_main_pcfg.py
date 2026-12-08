@@ -928,6 +928,10 @@ class TestHcatPCFGTrainCracked:
     def test_user_hash_input_uses_field_two(self, main_module, train_env, monkeypatch):
         orig = train_env / "users.txt"
         orig.write_text(f"u1:{NT_A}\nu2:{NT_A}\nu3:{NT_A}\n")
+        live = train_env / "users.txt.nt"
+        live.write_text(f"{NT_A}\n{NT_B}\n")
+        (train_env / "users.txt.nt.out").write_text(f"{NT_A}:alpha1\n{NT_B}:beta2\n")
+        monkeypatch.setattr(main_module, "hcatHashFile", str(live))
         monkeypatch.setattr(main_module, "hcatHashFileOrig", str(orig))
         monkeypatch.setattr(main_module, "pwdump_format", False)
         monkeypatch.setattr(
@@ -953,6 +957,43 @@ class TestHcatPCFGTrainCracked:
             path = main_module.hcatPCFGTrainCracked()
         assert path == str(live) + ".pcfg"
         assert (train_env / "md5.txt.pcfg.train").read_bytes() == b"2 alpha1\n"
+
+    def test_non_ntlm_cwd_copy_weights_from_live_file(
+        self, main_module, train_env, monkeypatch
+    ):
+        other = train_env / "elsewhere"
+        other.mkdir()
+        orig = other / "orig.txt"
+        orig.write_text("unrelated:content\n")
+        live = train_env / "copy.txt"
+        live.write_text(f"{NT_A}\n{NT_A}\n")
+        (train_env / "copy.txt.out").write_text(f"{NT_A}:alpha1\n")
+        monkeypatch.setattr(main_module, "hcatHashFile", str(live))
+        monkeypatch.setattr(main_module, "hcatHashFileOrig", str(orig))
+        monkeypatch.setattr(main_module, "pwdump_format", False)
+        monkeypatch.setattr(
+            main_module.pcfg_train, "run_trainer", _fake_run_trainer([])
+        )
+        with patch("hate_crack.main.get_ui"):
+            main_module.hcatPCFGTrainCracked()
+        assert (other / "orig.txt.pcfg.train").read_bytes() == b"2 alpha1\n"
+
+    def test_io_error_building_training_set_falls_back(
+        self, main_module, train_env, monkeypatch
+    ):
+        grammar = train_env / "dump.txt.pcfg"
+        grammar.mkdir()
+        old = time.time() - 100
+        os.utime(grammar, (old, old))
+
+        def boom(*a, **k):
+            raise PermissionError("read-only")
+
+        monkeypatch.setattr(main_module.pcfg_train, "build_training_set", boom)
+        with patch("hate_crack.main.get_ui") as get_ui:
+            assert main_module.hcatPCFGTrainCracked() == str(grammar)
+        warnings = " ".join(c.args[0] for c in get_ui.return_value.warn.call_args_list)
+        assert "training failed" in warnings
 
     def test_below_threshold_returns_none(self, main_module, train_env, monkeypatch):
         calls = []

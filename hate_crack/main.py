@@ -8234,9 +8234,10 @@ def hcatPCFGTrainCracked():
 
     The grammar lives beside the original hash file as ``<file>.pcfg/`` and is
     retrained only when the cracked file has changed since. Each crack is
-    weighted by how many times its hash appears in the original input: field 4
-    of a pwdump file, field 2 of ``user:hash``, otherwise whole lines of the
-    live hash file.
+    weighted by how many times its hash appears in the original input, but only
+    when the live hash file is that input's NTLM extraction (``<file>.nt``):
+    field 4 of a pwdump file, field 2 of ``user:hash``. In every other case the
+    weight is the count of whole lines in the live hash file.
 
     Returns the grammar directory, or ``None`` when there is none to use. A
     failed retrain falls back to the previous grammar, with a warning that it
@@ -8264,17 +8265,19 @@ def hcatPCFGTrainCracked():
     if count == 0 or count < minimum:
         ui.say(f"[*] PCFG: only {count} cracked; need {minimum} to train.")
         return None
-    if hcatHashFileOrig and os.path.abspath(hcatHashFileOrig) != os.path.abspath(
-        hcatHashFile
+    if hcatHashFileOrig and os.path.abspath(hcatHashFile) == (
+        os.path.abspath(hcatHashFileOrig) + ".nt"
     ):
         source, field = hcatHashFileOrig, (4 if pwdump_format else 2)
     else:
         source, field = hcatHashFile, None
-    stats = pcfg_train.build_training_set(cracked, source, paths.training, field=field)
-    ui.say(f"[*] PCFG: training a grammar on {stats.cracked} cracked passwords...")
     try:
+        stats = pcfg_train.build_training_set(
+            cracked, source, paths.training, field=field
+        )
+        ui.say(f"[*] PCFG: training a grammar on {stats.cracked} cracked passwords...")
         pcfg_train.run_trainer(script, paths.training, paths.grammar, paths.log)
-    except pcfg_train.TrainerError as exc:
+    except (pcfg_train.TrainerError, OSError) as exc:
         return _fallback(f"[!] PCFG training failed: {exc}")
     ui.say(
         f"[*] PCFG: trained on {stats.cracked} cracked ({stats.accounts} accounts)"
