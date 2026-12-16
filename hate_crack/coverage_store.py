@@ -101,6 +101,18 @@ CREATE TABLE IF NOT EXISTS covered (
     entry_h    INTEGER NOT NULL,
     PRIMARY KEY (target_id, wl_id, variant_id, kind, entry_h)
 ) WITHOUT ROWID;
+-- The canonical text of each completed plain mask, keyed like its covered row.
+-- Additive: an older build ignores it, so the schema version is not bumped.
+-- completed_masks joins it to covered, so a reset hides these without
+-- touching this table.
+CREATE TABLE IF NOT EXISTS mask_texts (
+    target_id  INTEGER NOT NULL,
+    hash_mode  TEXT NOT NULL,
+    variant_id INTEGER NOT NULL,
+    entry_h    INTEGER NOT NULL,
+    text       TEXT NOT NULL,
+    PRIMARY KEY (target_id, hash_mode, variant_id, entry_h)
+);
 """
 
 # v1 -> v2. Applied whenever a column is missing, not only when user_version
@@ -540,10 +552,12 @@ class CoverageStore:
         detail: str = "",
         hashcat_version: str = "",
         hash_mode: str = "",
+        mask_texts: Sequence[tuple[int, str]] = (),
     ) -> int:
         """Log one completed run and its coverage, atomically.
 
-        ``rows`` are ``(wl_id, entry_h)``. Returns how many were new. A repeat
+        ``rows`` are ``(wl_id, entry_h)``; ``mask_texts`` are ``(entry_h, text)``
+        pairs kept for ``completed_masks``. Returns how many were new. A repeat
         adds no rows (``INSERT OR IGNORE``) but still logs the run, because a
         run that added nothing still establishes that this attack has seen
         these wordlists. Any failure rolls the whole run back.
@@ -583,6 +597,15 @@ class CoverageStore:
                     ],
                 )
                 added = conn.total_changes - before
+                conn.executemany(
+                    "INSERT OR IGNORE INTO mask_texts "
+                    "(target_id, hash_mode, variant_id, entry_h, text) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    [
+                        (target_id, hash_mode, variant_id, entry_h, text)
+                        for entry_h, text in mask_texts
+                    ],
+                )
                 conn.execute(
                     "UPDATE runs SET new_entries = ? WHERE id = ?", (added, run_id)
                 )
@@ -592,6 +615,31 @@ class CoverageStore:
             self._fail(exc, "could not record coverage")
             return 0
         return added
+
+    def completed_masks(self, target: str, hash_mode: str) -> list[str]:
+        """Sorted canonical text of the plain masks completed under ``hash_mode``.
+
+        Joined to ``covered``, so a reset (which deletes those rows) hides them.
+        Any failure returns an empty list.
+        """
+        conn = self._connect()
+        if conn is None:
+            return []
+        try:
+            target_id = self._existing_target_id(conn, target)
+            if target_id is None:
+                return []
+            rows = conn.execute(
+                "SELECT DISTINCT m.text FROM mask_texts m JOIN covered c "
+                "ON c.target_id = m.target_id AND c.variant_id = m.variant_id "
+                "AND c.entry_h = m.entry_h "
+                "WHERE m.target_id = ? AND m.hash_mode = ? "
+                "AND c.wl_id = ? AND c.kind = ? ORDER BY m.text",
+                (target_id, hash_mode, NO_WORDLIST, KINDS["mask"]),
+            ).fetchall()
+        except sqlite3.Error:
+            return []
+        return [row[0] for row in rows]
 
     def log_run(
         self,

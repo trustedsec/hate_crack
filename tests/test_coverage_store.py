@@ -569,3 +569,57 @@ def test_legacy_removal_keeps_the_db_when_a_sibling_cannot_be_removed(tmp_path, 
     cs.remove_legacy_store(home=str(tmp_path))
     assert (base / cs.LEGACY_STORE_NAME).exists()
     assert "[!] Could not remove the legacy coverage store" in capsys.readouterr().out
+
+
+# -- completed plain mask texts (#397) -----------------------------------------
+
+
+def _record_masks(store, mode="1000", masks=("?d?d?d?d", "?l?l?l?l?l")):
+    hashes = [(i + 1, m) for i, m in enumerate(masks)]
+    return store.record(
+        target="t1",
+        kind="mask",
+        variant="",
+        attack="Brute Force",
+        wordlist_ids=(),
+        rows=[(cs.NO_WORDLIST, h) for h, _ in hashes],
+        hash_mode=mode,
+        mask_texts=hashes,
+    )
+
+
+def test_completed_masks_round_trip(store):
+    _record_masks(store)
+    assert store.completed_masks("t1", "1000") == sorted(["?d?d?d?d", "?l?l?l?l?l"])
+
+
+def test_completed_masks_filters_by_hash_mode(store):
+    _record_masks(store)
+    assert store.completed_masks("t1", "3000") == []
+
+
+def test_reset_hides_completed_masks(store):
+    _record_masks(store)
+    store.reset_coverage("t1", "x")
+    assert store.completed_masks("t1", "1000") == []
+
+
+def test_v2_store_without_table_gains_it(store, hash_file):
+    store.log_run("t1", "x")
+    store.close()
+    path = cs.store_path_for(str(hash_file))
+    raw = sqlite3.connect(path)
+    raw.execute("DROP TABLE mask_texts")
+    raw.commit()
+    raw.close()
+    reopened = cs.CoverageStore(path)
+    try:
+        _record_masks(reopened)
+        assert reopened.completed_masks("t1", "1000") == sorted(
+            ["?d?d?d?d", "?l?l?l?l?l"]
+        )
+    finally:
+        reopened.close()
+    check = sqlite3.connect(path)
+    assert check.execute("PRAGMA user_version").fetchone()[0] == 2
+    check.close()
