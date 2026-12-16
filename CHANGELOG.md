@@ -13,6 +13,9 @@ Dates are omitted for releases predating this file; see the git tags for exact t
 - **`hcatCachePath` shares one hashcat cache across a team box.** Also settable with the `HCAT_CACHE_PATH` environment variable. Passed as `--cache-path` on builds that have it, so kernels and wordlist seek databases are built once. The directory must exist; a missing one is reported at startup and hashcat keeps its default cache rather than refusing every attack. A `--cache-path` in `hcatTuning` is adopted as the setting.
 - **`hcatProfileDir` keeps each engagement's potfile and sessions apart.** Passed as `--profile-dir` on builds that have it, created if missing. An `auto` potfile follows the profile, attack coverage reads hashcat's session log from it, and a relative value resolves against the working directory so one setting covers every engagement. `HCAT_PROFILE_DIR` overrides it per run. A `--profile-dir` in `hcatTuning` is adopted when the setting is empty.
 
+### Fixed
+- **Coverage from older hashcat builds is dropped for WPA, PDF owner passwords and WD drives.** Hash modes 22000/22001 (WPA, where FT-PSK handshakes with key version 2 were rejected), 25400 (PDF owner passwords, crack lines were written without a separator so `--show` never matched them) and 47200 (WD drives behind a PLX bridge reported Exhausted on Intel GPUs) now count coverage recorded before the hashcat fix as stale, so that ground runs again (#395).
+
 ## [2.42.0] - 2026-12-04
 
 ### Changed

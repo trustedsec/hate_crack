@@ -67,8 +67,23 @@ def test_every_fix_cites_a_commit_after_v8():
     for mode, fix in st.PARSER_FIXES.items():
         assert mode.isdigit()
         assert re.fullmatch(r"[0-9a-f]{8}", fix.commit)
-        assert fix.fixed_in[:3] == (8, 0, 0) and fix.fixed_in[3] > 0
+        assert fix.fixed_in > (8, 0, 0, 0)
         assert fix.summary
+
+
+def test_wpa_fix_position():
+    assert st.is_stale("22000", "v8.0.0-259-gaaaaaaa", "v8.0.0-260-g2735bc389") is True
+    assert st.is_stale("22001", "v8.0.0-260-g2735bc389", "v8.1.0") is False
+
+
+def test_pdf_owner_fix_position():
+    assert st.is_stale("25400", "v8.1.0-29-gaaaaaaa", "v8.1.0-30-g0273d26fc") is True
+    assert st.is_stale("25400", "v8.1.0-30-g0273d26fc", "v8.1.0-30-g0273d26fc") is False
+
+
+def test_wd_fix_position():
+    assert st.is_stale("47200", "v8.1.0-84-gaaaaaaa", "v8.1.0-85-g759f53a4f") is True
+    assert st.is_stale("47200", "v8.1.0", "v8.1.0-84-gaaaaaaa") is False
 
 
 def test_the_roadmap_modes_are_covered():
@@ -82,5 +97,9 @@ def test_the_roadmap_modes_are_covered():
         "11600",
         "5300",
         "5400",
+        "22000",
+        "22001",
+        "25400",
+        "47200",
     ):
         assert mode in st.PARSER_FIXES
