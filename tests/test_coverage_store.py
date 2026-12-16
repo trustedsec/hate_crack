@@ -623,3 +623,17 @@ def test_v2_store_without_table_gains_it(store, hash_file):
     check = sqlite3.connect(path)
     assert check.execute("PRAGMA user_version").fetchone()[0] == 2
     check.close()
+
+
+def test_forget_target_hides_completed_masks(store):
+    _record_masks(store)
+    store.forget_target("t1")
+    assert store.completed_masks("t1", "1000") == []
+
+
+def test_reset_does_not_revive_masks_under_another_mode(store):
+    _record_masks(store, mode="1000")
+    store.reset_coverage("t1", "x")
+    _record_masks(store, mode="3000")
+    assert store.completed_masks("t1", "1000") == []
+    assert store.completed_masks("t1", "3000") == sorted(["?d?d?d?d", "?l?l?l?l?l"])

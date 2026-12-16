@@ -771,6 +771,7 @@ class CoverageStore:
                 deleted = conn.execute(
                     "DELETE FROM covered WHERE target_id = ?", (target_id,)
                 ).rowcount
+                conn.execute("DELETE FROM mask_texts WHERE target_id = ?", (target_id,))
                 conn.execute(
                     "DELETE FROM run_wordlists WHERE run_id IN "
                     "(SELECT id FROM runs WHERE target_id = ?)",
@@ -825,6 +826,7 @@ class CoverageStore:
                 deleted = conn.execute(
                     "DELETE FROM covered WHERE target_id = ?", (target_id,)
                 ).rowcount
+                conn.execute("DELETE FROM mask_texts WHERE target_id = ?", (target_id,))
                 conn.execute(
                     "DELETE FROM run_wordlists WHERE run_id IN "
                     "(SELECT id FROM runs WHERE target_id = ? AND kind != ?)",
