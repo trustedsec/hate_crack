@@ -362,6 +362,33 @@ The Hashview "all common types" listing sweeps every mode above.
 
 hashcat also ships `tools/krb5db2hashcat.py`, which turns the Kerberos keys in a domain database dump into hashcat lines for modes 28800 (etype 17), 28900 (etype 18) and 38400 (etype 1/2/3). It reads mimikatz `lsadump::dcsync` / `lsadump::lsa /inject` output, impacket `secretsdump.py` and `gosecretsdump` key lines (pass `--realm`, since those carry no salt), and DSInternals `Get-ADDBAccount` / `Get-ADReplAccount` output. Run it from a hashcat source checkout or install, then feed its output to hate_crack as a normal hash file.
 
+### Credential-store extractors
+
+hashcat master has added modes for password managers, backup tools and saved-credential stores, each with an extractor in hashcat's `tools/` directory. hate_crack passes any mode number straight to hashcat, so no hate_crack change is needed: run the extractor from a hashcat source checkout, then feed its output to hate_crack as a normal hash file with that mode. Listed by how much they tend to be worth on an engagement.
+
+| Extractor | Mode | Input | Notes |
+|---|---|---|---|
+| `mremoteng2hashcat.py` | 47700 | mRemoteNG `confCons.xml` | Holds saved RDP and SSH credentials on admin workstations. The KDF is cheap. A file without a custom master password cracks with mRemoteNG's built-in default. For Latin-1 passwords, add `--encoding-to iso-8859-1`. |
+| `filezilla2hashcat.py` | 48300 | FileZilla `sitemanager.xml`, `recentservers.xml` or `filezilla.xml` | Recovers the client master password, which unlocks the saved FTP and SFTP credentials. |
+| `bitwardenserver2hashcat.py` | 23410, 23411 | Self-hosted Bitwarden or Vaultwarden server database | Master password verifiers. |
+| `bitwarden2hashcat.py --pin` | 23420-23423 | Bitwarden client data | The PIN-length hint makes a `?d` brute-force mask. |
+| `openssl2hashcat.py --pbkdf2` | 2310 | `openssl enc -pbkdf2` file | |
+| `samourai2hashcat.py` | 2310 | Samourai Wallet backup | |
+| `wd2hashcat.py` | 47200 | WD My Passport or My Book drive with a JMicron JMS538S, Initio INIC-1607E or PLX OXUF943SE bridge | |
+| `odf2hashcat.py` | 18410 | LibreOffice 24.8+ document with whole-package encryption | Starts on CUDA and HIP GPUs at the default cost only from v8.1.0-77. |
+| `veracrypt2hashcat.py --pim` | 29400 | VeraCrypt 1.26.29+ Argon2id volume | Needs one hash line per PIM. Keyfiles are not supported. |
+| `restic2hashcat.py` | 47300 | restic repository key file from `keys/` | A key with p greater than 1, which is most of them, needs `--self-test-disable` in `hcatTuning`. |
+| `borg2hashcat.py` | 47400 | BorgBackup 1.x key file | Borg 2 keys are not supported. |
+| `keyring2hashcat.py` | 36420 | GNOME Keyring file in `~/.local/share/keyrings` | The password is usually the Linux login password. |
+| `rclone2hashcat.py` | 47500 | Encrypted `rclone.conf` | Non-ASCII passwords crack only from NFKC-normalized wordlists. |
+| `cryptomator2hashcat.py` | 47600 | Cryptomator `masterkey.cryptomator` or the vault folder | A vault with a non-default r needs `--self-test-disable` in `hcatTuning`. |
+| `age2hashcat.py` | 47800 | age file encrypted with a passphrase | Uses 256 MiB per candidate at the default logN. |
+| `aegis2hashcat.py` | 47900 | Aegis authenticator backup | Holds TOTP seeds. |
+| `2fas2hashcat.py` | 48000 | 2FAS authenticator backup | Holds TOTP seeds. |
+| `kopia2hashcat.py` | 48100 | Kopia repository format blob (`kopia.repository`) | scrypt at 64 MiB per candidate. Every hash in a run must share N. PBKDF2-keyed repositories are not supported. |
+| `matrixssss2hashcat.py` | 48200 | Matrix Secret Storage key description (JSON) | Cracks the recovery passphrase, 500,000 PBKDF2 iterations. |
+
+Every row needs a hashcat master build, not a release: the extractors and modes were added after v8.1.0 (v8.1.0-25 to v8.1.0-86), and so were the `--pin`, `--pbkdf2` and `--pim` options of the three older scripts. `hashcat -m <mode> --hash-info` says whether a build has a mode.
 -------------------------------------------------------------------
 ## Troubleshooting
 
