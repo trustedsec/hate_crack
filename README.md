@@ -372,10 +372,10 @@ hashcat master has added modes for password managers, backup tools and saved-cre
 | `filezilla2hashcat.py` | 48300 | FileZilla `sitemanager.xml`, `recentservers.xml` or `filezilla.xml` | Recovers the client master password, which unlocks the saved FTP and SFTP credentials. |
 | `bitwardenserver2hashcat.py` | 23410, 23411 | Self-hosted Bitwarden or Vaultwarden server database | Master password verifiers. |
 | `bitwarden2hashcat.py --pin` | 23420-23423 | Bitwarden client data | The PIN-length hint makes a `?d` brute-force mask. |
-| `openssl2hashcat.py --pbkdf2` | 2310 | `openssl enc -pbkdf2` file | |
-| `samourai2hashcat.py` | 2310 | Samourai Wallet backup | |
+| `openssl2hashcat.py --pbkdf2` | 2310 | File from `openssl enc` (AES-CBC) written with `-pbkdf2` or `-iter` | The file does not record the iteration count or digest; pass them, or `--pbkdf2` alone for the 10000-iteration SHA-256 default. Add `--saltlen` for a non-8-byte salt. Give `-p` or `-a`, since padding alone lets about 1 wrong password in 255 through. |
+| `samourai2hashcat.py` | 2310 | Samourai Wallet or Ashigaru backup (`samourai.txt`, `ashigaru.txt`) | Version 2 backups only. Version 1 is the Blockchain.info wallet format, mode 15200. The password is the wallet's BIP39 passphrase or the backup password. |
 | `wd2hashcat.py` | 47200 | WD My Passport or My Book drive with a JMicron JMS538S, Initio INIC-1607E or PLX OXUF943SE bridge | |
-| `odf2hashcat.py` | 18410 | LibreOffice 24.8+ document with whole-package encryption | Starts on CUDA and HIP GPUs at the default cost only from v8.1.0-77. |
+| `odf2hashcat.py` | 18410 | ODF document saved by LibreOffice 24.8+ with whole-package encryption | Starts on CUDA and HIP GPUs at the default cost only from v8.1.0-77. |
 | `veracrypt2hashcat.py --pim` | 29400 | VeraCrypt 1.26.29+ Argon2id volume | Needs one hash line per PIM. Keyfiles are not supported. |
 | `restic2hashcat.py` | 47300 | restic repository key file from `keys/` | A key with p greater than 1, which is most of them, needs `--self-test-disable` in `hcatTuning`. |
 | `borg2hashcat.py` | 47400 | BorgBackup 1.x key file | Borg 2 keys are not supported. |
@@ -389,6 +389,7 @@ hashcat master has added modes for password managers, backup tools and saved-cre
 | `matrixssss2hashcat.py` | 48200 | Matrix Secret Storage key description (JSON) | Cracks the recovery passphrase, 500,000 PBKDF2 iterations. |
 
 Every row needs a hashcat master build, not a release: the extractors and modes were added after v8.1.0 (v8.1.0-25 to v8.1.0-86), and so were the `--pin`, `--pbkdf2` and `--pim` options of the three older scripts. `hashcat -m <mode> --hash-info` says whether a build has a mode.
+
 -------------------------------------------------------------------
 ## Troubleshooting
 
