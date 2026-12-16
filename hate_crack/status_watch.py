@@ -42,6 +42,7 @@ class StatusTick:
     progress_done: int
     progress_total: int
     status: int
+    mask_rejected: int = 0
 
 
 def _count(value: object) -> int:
@@ -82,6 +83,7 @@ def parse_line(line: str) -> tuple[str, StatusTick | None]:
                 progress_done=progress[0],
                 progress_total=progress[1],
                 status=_count(data.get("status")),
+                mask_rejected=_count(data.get("mask_rejected")),
             )
             text = line[:start]
             tail = line[end:]

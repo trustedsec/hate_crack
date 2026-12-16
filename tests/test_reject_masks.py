@@ -260,3 +260,42 @@ def test_run_hcat_cmd_records_pure_masks_then_rejects_on_slow_run(
         )
     argv = launched[0]
     assert argv[argv.index("--reject-masks") + 1] == hash_file + ".reject.hcmask"
+
+
+def _watcher_with(rejected):
+    from hate_crack import status_watch as sw
+
+    watcher = sw.PlateauWatcher()
+    watcher.last = sw.StatusTick(1, 2, 0, 0, 0, 0, 3, mask_rejected=rejected)
+    return watcher
+
+
+def test_summary_reports_rejected_count(main_module, capsys):
+    cmd = SLOW + ["--reject-masks", "x.reject.hcmask"]
+    main_module._report_mask_rejected(cmd, _watcher_with(5))
+    assert (
+        "[*] 5 candidates skipped by --reject-masks "
+        "(already covered by completed masks)." in capsys.readouterr().out
+    )
+
+
+@pytest.mark.parametrize(
+    "cmd,watcher",
+    [
+        (SLOW + ["--reject-masks", "x"], "zero"),
+        (SLOW, "five"),
+        (SLOW + ["--reject-masks", "x"], None),
+        (SLOW + ["--reject-masks", "x"], "nolast"),
+    ],
+)
+def test_summary_silent_otherwise(main_module, capsys, cmd, watcher):
+    from hate_crack import status_watch as sw
+
+    watcher = {
+        "zero": _watcher_with(0),
+        "five": _watcher_with(5),
+        "nolast": sw.PlateauWatcher(),
+        None: None,
+    }[watcher]
+    main_module._report_mask_rejected(cmd, watcher)
+    assert capsys.readouterr().out == ""

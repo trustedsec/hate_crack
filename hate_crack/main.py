@@ -2796,6 +2796,25 @@ def _status_watch_for(cmd, hash_file):
     return cmd, _status_watch.PlateauWatcher()
 
 
+def _report_mask_rejected(cmd, watcher):
+    """Say how many candidates --reject-masks dropped, from the last tick.
+
+    Only a status-watched run has a tick, and only a run that carried the flag
+    can have rejected anything.
+    """
+    last = getattr(watcher, "last", None)
+    if last is None or not last.mask_rejected:
+        return
+    if not any(
+        str(a) == "--reject-masks" or str(a).startswith("--reject-masks=") for a in cmd
+    ):
+        return
+    get_ui().say(
+        f"[*] {last.mask_rejected} candidates skipped by --reject-masks "
+        "(already covered by completed masks)."
+    )
+
+
 def _on_plateau(proc, watcher, attack_name, keys):
     """React once to an attack reaching its projected recovery ceiling.
 
@@ -3106,6 +3125,8 @@ def _run_hcat_cmd_uncovered(
         elif captured_stderr:
             sys.stderr.write(captured_stderr.decode(errors="replace"))
             sys.stderr.flush()
+
+    _report_mask_rejected(cmd, watcher)
 
     # Only incur a lineCount read when notifications will actually fire.
     # This avoids disturbing existing tests that assert a specific number
