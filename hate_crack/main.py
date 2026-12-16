@@ -2331,6 +2331,95 @@ def _is_brain_flag(arg) -> bool:
     return text == "-z" or text.startswith("--brain-")
 
 
+_MASK_MODIFIER_FLAGS = frozenset(
+    {
+        "-r",
+        "--rules-file",
+        "-i",
+        "--increment",
+        "--increment-min",
+        "--increment-max",
+        "-1",
+        "-2",
+        "-3",
+        "-4",
+        "--custom-charset1",
+        "--custom-charset2",
+        "--custom-charset3",
+        "--custom-charset4",
+        "--hex-charset",
+    }
+)
+
+
+def _pure_mask_run(cmd) -> bool:
+    """True only for a plain ``-a 3`` run that enumerates its masks verbatim.
+
+    Rules, increment and custom charsets all change what a mask line expands
+    to, so a run carrying any of them does not prove its plain mask text was
+    covered. A flag may be bare or written ``--flag=value``.
+    """
+    if _cmd_attack_mode(cmd) != 3:
+        return False
+    for arg in cmd:
+        if str(arg).split("=", 1)[0] in _MASK_MODIFIER_FLAGS:
+            return False
+    return True
+
+
+def _runs_slow_candidates(cmd) -> bool:
+    """True when hashcat will generate candidates on the host (``-S``).
+
+    That is a literal ``-S``/``--slow-candidates``, or a brain client with
+    features 1 or 3, which imply it. ``--reject-masks`` only acts there.
+    """
+    args = [str(arg) for arg in cmd]
+    if "-S" in args or "--slow-candidates" in args:
+        return True
+    if not any(a in ("--brain-client", "-z") for a in args):
+        return False
+    for index, arg in enumerate(args):
+        if arg == "--brain-client-features" and index + 1 < len(args):
+            return args[index + 1] in ("1", "3")
+        if arg.startswith("--brain-client-features="):
+            return arg.split("=", 1)[1] in ("1", "3")
+    return False
+
+
+def _maybe_add_reject_masks(cmd, hash_file, hash_mode):
+    """Append ``--reject-masks <hash_file>.reject.hcmask`` when it can help.
+
+    The file lists the plain masks already completed against this target and
+    mode, so a slow-candidate run (where hashcat checks candidates against the
+    list) does not regenerate them. Returns ``cmd`` unchanged unless coverage
+    is on, the run is slow, the build knows the flag, the operator has not set
+    one, and at least one mask is recorded.
+    """
+    if not _coverage_enabled or not hash_file or not hash_mode:
+        return cmd
+    if not _runs_slow_candidates(cmd):
+        return cmd
+    if any(
+        str(a) == "--reject-masks" or str(a).startswith("--reject-masks=") for a in cmd
+    ):
+        return cmd
+    if not _hashcat_paths.help_mentions(hcatBin, r"--reject-masks\b"):
+        return cmd
+    target = _coverage.target_id(hash_file)
+    if target is None:
+        return cmd
+    masks = _coverage_store(hash_file).completed_masks(target, hash_mode)
+    if not masks:
+        return cmd
+    path = f"{hash_file}.reject.hcmask"
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(masks) + "\n")
+    except OSError:
+        return cmd
+    return list(cmd) + ["--reject-masks", path]
+
+
 def _maybe_add_brain(cmd, hash_file, stdin):
     """Append hashcat brain client flags when this run qualifies.
 
@@ -2579,6 +2668,7 @@ def _run_hcat_cmd(
         cmd, plan, temp_paths = applied
 
     cmd = _maybe_add_brain(cmd, hash_file, stdin)
+    cmd = _maybe_add_reject_masks(cmd, hash_file, hash_mode)
 
     # hashcat exits 1 for a queue whose last item was bypassed (b1b1f3ea), so
     # the exit code alone cannot prove the keyspace was enumerated. Snapshot
@@ -2627,6 +2717,7 @@ def _run_hcat_cmd(
             rows=plan.record_rows,
             hashcat_version=_hashcat_paths.hashcat_version(hcatBin),
             hash_mode=hash_mode,
+            mask_texts=plan.record_texts if _pure_mask_run(cmd) else (),
         )
     elif completed and _coverage_enabled and attack_name and hash_file:
         # Attacks that carry no spec are never filtered, but the issue asks for
