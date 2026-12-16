@@ -15,6 +15,7 @@ Dates are omitted for releases predating this file; see the git tags for exact t
 
 ### Fixed
 - **Coverage from older hashcat builds is dropped for WPA, PDF owner passwords and WD drives.** Hash modes 22000/22001 (WPA, where FT-PSK handshakes with key version 2 were rejected), 25400 (PDF owner passwords, crack lines were written without a separator so `--show` never matched them) and 47200 (WD drives behind a PLX bridge reported Exhausted on Intel GPUs) now count coverage recorded before the hashcat fix as stale, so that ground runs again (#395).
+- **IKE-PSK (modes 5300 and 5400) runs without `-O`.** hashcat's optimized IKE-PSK kernels loaded hashes with long nonces or messages that they could never crack, so those hashes were reported as uncracked. `_run_hcat_cmd` now drops `-O` (also when it came from `hcatTuning`) for these two modes and warns once. Coverage recorded before hashcat v8.1.0-5 for 5300 and 5400 now counts as stale (#396).
 
 ## [2.42.0] - 2026-12-04
 

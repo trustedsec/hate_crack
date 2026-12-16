@@ -198,3 +198,71 @@ class TestOptInOptimizedAttacks:
             main_module.hcatOmen("1000", str(tmp_path / "hashes.txt"), 500000)
 
         return [cmd for cmd in captured if cmd and cmd[0] == "hashcat"]
+
+
+class _FakeHashcat:
+    def __init__(self, cmd, **_kwargs):
+        self.cmd = list(cmd)
+        self.pid = 4242
+        self.returncode = 1
+
+    def wait(self, timeout=None):
+        return 1
+
+    def kill(self):
+        pass
+
+    def terminate(self):
+        pass
+
+
+def _launched_argv(main_module, monkeypatch, cmd):
+    launched = []
+
+    def fake_popen(argv, **kwargs):
+        launched.append(list(argv))
+        return _FakeHashcat(argv, **kwargs)
+
+    monkeypatch.setattr(main_module.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(main_module, "_optimized_ike_warned", False)
+    monkeypatch.setattr(main_module, "non_interactive", True)
+    main_module._run_hcat_cmd(cmd, attack_name="Dictionary")
+    assert len(launched) == 1
+    return launched[0]
+
+
+class TestIkeDropsOptimizedKernel:
+    def test_drop_optimized_for_ike(self, main_module, monkeypatch):
+        monkeypatch.setattr(main_module, "_optimized_ike_warned", False)
+        out = main_module._drop_optimized_for_mode(
+            ["hashcat", "-m", "5300", "-O", "h"], "5300"
+        )
+        assert "-O" not in out
+        keep = ["hashcat", "-m", "1000", "-O", "h"]
+        assert main_module._drop_optimized_for_mode(keep, "1000") == keep
+
+    def test_warns_once(self, main_module, monkeypatch):
+        monkeypatch.setattr(main_module, "_optimized_ike_warned", False)
+        warnings = []
+        ui = MagicMock()
+        ui.warn.side_effect = warnings.append
+        monkeypatch.setattr(main_module, "get_ui", lambda: ui)
+        cmd = ["hashcat", "-m", "5400", "-O", "h"]
+        main_module._drop_optimized_for_mode(cmd, "5400")
+        main_module._drop_optimized_for_mode(cmd, "5400")
+        assert len(warnings) == 1
+
+    def test_tuning_O_dropped_for_ike(self, main_module, monkeypatch):
+        argv = _launched_argv(
+            main_module,
+            monkeypatch,
+            ["hashcat", "-m", "5400", "-O", "--optimized-kernel-enable", "h"],
+        )
+        assert "-O" not in argv
+        assert "--optimized-kernel-enable" not in argv
+
+    def test_other_modes_keep_O(self, main_module, monkeypatch):
+        argv = _launched_argv(
+            main_module, monkeypatch, ["hashcat", "-m", "0", "-O", "h"]
+        )
+        assert "-O" in argv

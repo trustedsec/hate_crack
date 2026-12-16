@@ -575,6 +575,30 @@ def _insert_optimized_flag(cmd):
         cmd.append("-O")
 
 
+_OPTIMIZED_REFUSED_MODES: frozenset[str] = frozenset({"5300", "5400"})
+
+
+def _drop_optimized_for_mode(cmd, hash_mode):
+    """Return *cmd* without -O when hashcat's optimized kernel is unsafe for the mode.
+
+    The optimized IKE-PSK kernels (5300, 5400) accept hashes with long nonces
+    or messages that they can never crack (5984dc31), so a run with -O reports
+    them as uncracked. Warns once per process when it drops the flag.
+    """
+    global _optimized_ike_warned
+    if hash_mode not in _OPTIMIZED_REFUSED_MODES:
+        return cmd
+    if "-O" not in cmd and "--optimized-kernel-enable" not in cmd:
+        return cmd
+    if not _optimized_ike_warned:
+        get_ui().warn(
+            f"[!] Mode {hash_mode}: dropping -O; hashcat's optimized IKE-PSK "
+            "kernel refuses hashes with long nonces or messages."
+        )
+        _optimized_ike_warned = True
+    return [a for a in cmd if a not in ("-O", "--optimized-kernel-enable")]
+
+
 def _bypass_eta_args(cmd):
     """``["--bypass-eta=N"]`` for a command that queues masks, or ``[]``.
 
@@ -1378,6 +1402,7 @@ hcatFingerprintMaxRuntime = int(config_parser.get("hcatFingerprintMaxRuntime", 0
 _fingerprint_runtime_warned = False
 plateau_stop = config_parser.get("plateau_stop", "off")
 _bypass_eta_warned = False
+_optimized_ike_warned = False
 
 try:
     _cfg_optimized = config_parser["optimizedKernelAttacks"]
@@ -2543,6 +2568,7 @@ def _run_hcat_cmd(
     global _hcat_launch_count, _coverage_skip_count
 
     hash_mode = _cmd_hash_mode(cmd)
+    cmd = _drop_optimized_for_mode(cmd, hash_mode)
 
     if coverage is not None and _coverage_enabled:
         _reset_stale_coverage(coverage.hash_file, hash_mode)

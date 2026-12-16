@@ -39,9 +39,11 @@ _HOST_CHECK = ParserFix(
     (8, 0, 0, 216), "4daf9b0a", "a pause could skip candidates in the host check"
 )
 _IKE = ParserFix(
-    (8, 0, 0, 253),
-    "2dc30805",
-    "cracked hash lines were written changed, so older potfile entries stop matching",
+    (8, 1, 0, 5),
+    "5984dc31",
+    "cracked hash lines were written changed, so older potfile entries stop "
+    "matching (2dc30805), and the optimized kernels loaded long-nonce hashes "
+    "they could never crack",
 )
 
 _WPA_FT = ParserFix(

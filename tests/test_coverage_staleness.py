@@ -103,3 +103,8 @@ def test_the_roadmap_modes_are_covered():
         "47200",
     ):
         assert mode in st.PARSER_FIXES
+
+
+def test_ike_coverage_before_v810_5_is_stale():
+    assert st.is_stale("5300", "v8.1.0-4-gaaaaaaa", "v8.1.0-5-g5984dc31a") is True
+    assert st.is_stale("5400", "v8.1.0-5-g5984dc31a", "v8.1.0-5-g5984dc31a") is False
