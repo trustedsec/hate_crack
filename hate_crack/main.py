@@ -2368,22 +2368,54 @@ def _pure_mask_run(cmd) -> bool:
 
 
 def _runs_slow_candidates(cmd) -> bool:
-    """True when hashcat will generate candidates on the host (``-S``).
+    """True when the command carries a literal ``-S``/``--slow-candidates``.
 
-    That is a literal ``-S``/``--slow-candidates``, or a brain client with
-    features 1 or 3, which imply it. ``--reject-masks`` only acts there.
+    Only the literal flag counts. hashcat refuses ``--reject-masks`` with
+    "--reject-masks needs --slow-candidates." when -S is absent, even under a
+    brain client whose features (1 or 3) would imply host generation, so a
+    brain-implied slow run must not get the option (verified live on
+    v8.1.0-87).
     """
     args = [str(arg) for arg in cmd]
-    if "-S" in args or "--slow-candidates" in args:
-        return True
-    if not any(a in ("--brain-client", "-z") for a in args):
-        return False
-    for index, arg in enumerate(args):
-        if arg == "--brain-client-features" and index + 1 < len(args):
-            return args[index + 1] in ("1", "3")
-        if arg.startswith("--brain-client-features="):
-            return arg.split("=", 1)[1] in ("1", "3")
-    return False
+    return "-S" in args or "--slow-candidates" in args
+
+
+def _strip_reject_masks_unless_slow(cmd):
+    """Drop ``--reject-masks`` and its operand when ``cmd`` no longer runs -S.
+
+    The brain fallback strips the client flags, and with them the features-1/3
+    host generation that made --reject-masks meaningful. A literal ``-S``
+    survives the strip, so only then is the flag kept.
+    """
+    if _runs_slow_candidates(cmd):
+        return cmd
+    result = []
+    skip_next = False
+    for arg in cmd:
+        if skip_next:
+            skip_next = False
+            continue
+        text = str(arg)
+        if text == "--reject-masks":
+            skip_next = True
+            continue
+        if text.startswith("--reject-masks="):
+            continue
+        result.append(arg)
+    return result
+
+
+def _escape_hcmask(mask: str) -> str:
+    """Escape a mask for one line of an hcmask file.
+
+    hashcat splits a line on unescaped commas and treats a backslash as
+    "take the next byte literally", so both need a backslash, and a leading
+    ``#`` would make the line a comment.
+    """
+    text = mask.replace("\\", "\\\\").replace(",", "\\,")
+    if text.startswith("#"):
+        text = "\\" + text
+    return text
 
 
 def _maybe_add_reject_masks(cmd, hash_file, hash_mode):
@@ -2414,7 +2446,7 @@ def _maybe_add_reject_masks(cmd, hash_file, hash_mode):
     path = f"{hash_file}.reject.hcmask"
     try:
         with open(path, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(masks) + "\n")
+            fh.write("\n".join(_escape_hcmask(m) for m in masks) + "\n")
     except OSError:
         return cmd
     return list(cmd) + ["--reject-masks", path]
@@ -3057,7 +3089,7 @@ def _run_hcat_cmd_uncovered(
                     "brain for the rest of this run and retrying without it."
                 )
                 _brain_enabled = False
-            fallback_cmd = _strip_brain_flags(cmd)
+            fallback_cmd = _strip_reject_masks_unless_slow(_strip_brain_flags(cmd))
             # Re-enter the inner runner, not the coverage wrapper: coverage
             # has already been applied to this cmd, and applying it twice
             # would filter an already-filtered rule file.

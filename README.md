@@ -1020,7 +1020,7 @@ Three deliberate limits:
   of the same wordlist and rules is correctly recognised as a repeat, but a
   second loopback run has more cracks to recycle and is never skipped.
 
-**Completed masks are rejected on slow-candidate runs.** When a plain mask run (`-a 3`, no rules, increment or custom charsets) finishes cleanly, hate_crack also keeps the mask text. A later run under `-S` (a literal `--slow-candidates`, or a brain client with features 1 or 3) against the same hash file and mode then gets `--reject-masks <hashfile>.reject.hcmask`, rewritten each run, so hashcat drops candidates those masks already tried. It needs a hashcat build that has `--reject-masks`; otherwise nothing is added, and a `--reject-masks` in `hcatTuning` is left alone. The rejected count is shown when a run is status-watched.
+**Completed masks are rejected on slow-candidate runs.** When a plain mask run (`-a 3`, no rules, increment or custom charsets) finishes cleanly, hate_crack also keeps the mask text. A later run with a literal `-S` (`--slow-candidates`) against the same hash file and mode then gets `--reject-masks <hashfile>.reject.hcmask`, rewritten each run, so hashcat drops candidates those masks already tried. It needs a hashcat build that has `--reject-masks`; otherwise nothing is added. Brain features 1 and 3 imply host generation but do not count, because hashcat refuses `--reject-masks` without a literal `-S`. A `--reject-masks` in `hcatTuning` is left alone. The rejected count is shown when a run is status-watched.
 
 Set `coverage_enabled` to `false` in `config.json` to turn this off, or pass
 `--no-coverage` for a single run — which neither consults nor updates the store.

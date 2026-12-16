@@ -61,27 +61,24 @@ def test_flag_added_when_slow_supported_and_masks_recorded(
     assert out[-1] == hash_file + ".reject.hcmask"
 
 
-def test_brain_client_features_three_counts_as_slow(
-    monkeypatch, main_module, hash_file
-):
+def test_brain_implied_slow_does_not_get_flag(monkeypatch, main_module, hash_file):
+    # hashcat refuses --reject-masks without a literal -S, even under brain
+    # features 1 or 3 (verified live on v8.1.0-87).
     _setup(monkeypatch, main_module)
     _record(hash_file)
-    cmd = [
-        "hashcat",
-        "-m",
-        "13100",
-        "-a",
-        "0",
-        "--brain-client",
-        "--brain-client-features",
-        "3",
-    ]
+    for features in ("1", "3"):
+        cmd = ["hashcat", "-m", "13100", "-a", "0", "--brain-client"]
+        cmd += ["--brain-client-features", features]
+        out = main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100")
+        assert out == cmd
+
+
+def test_literal_long_slow_flag_gets_flag(monkeypatch, main_module, hash_file):
+    _setup(monkeypatch, main_module)
+    _record(hash_file)
+    cmd = ["hashcat", "-m", "13100", "-a", "0", "--slow-candidates", "--brain-client"]
     assert "--reject-masks" in main_module._maybe_add_reject_masks(
         cmd, hash_file, "13100"
-    )
-    cmd2 = cmd[:-1] + ["2"]
-    assert "--reject-masks" not in main_module._maybe_add_reject_masks(
-        cmd2, hash_file, "13100"
     )
 
 
@@ -153,3 +150,113 @@ def test_pure_mask_run_other_attack_mode(main_module):
 
 def test_pure_mask_run_plain(main_module):
     assert main_module._pure_mask_run(["hashcat", "-a", "3", "h", "?d?d"]) is True
+
+
+def test_escape_hcmask_comma_backslash_and_leading_hash(main_module):
+    assert main_module._escape_hcmask("a,b") == "a\\,b"
+    assert main_module._escape_hcmask("a\\b") == "a\\\\b"
+    assert main_module._escape_hcmask("#x?d") == "\\#x?d"
+    assert main_module._escape_hcmask("x#?d") == "x#?d"
+
+
+def test_written_file_escapes_special_masks(monkeypatch, main_module, hash_file):
+    _setup(monkeypatch, main_module)
+    store = ac.get_store(hash_file)
+    texts = [(1, "#?d?d"), (2, "?d,?d")]
+    store.record(
+        target=ac.target_id(hash_file),
+        kind="mask",
+        variant="",
+        attack="Brute Force",
+        wordlist_ids=(),
+        rows=[(cs.NO_WORDLIST, h) for h, _ in texts],
+        hash_mode="13100",
+        mask_texts=texts,
+    )
+    out = main_module._maybe_add_reject_masks(list(SLOW), hash_file, "13100")
+    with open(out[-1]) as fh:
+        assert sorted(fh.read().splitlines()) == sorted(["\\#?d?d", "?d\\,?d"])
+
+
+@pytest.mark.parametrize(
+    "cmd, expected",
+    [
+        (["h", "-a", "0", "--reject-masks", "x", "w"], ["h", "-a", "0", "w"]),
+        (["h", "-a", "0", "--reject-masks=x", "w"], ["h", "-a", "0", "w"]),
+        (
+            ["h", "-a", "0", "-S", "--reject-masks", "x", "w"],
+            ["h", "-a", "0", "-S", "--reject-masks", "x", "w"],
+        ),
+    ],
+)
+def test_fallback_strips_reject_masks_unless_literal_slow(main_module, cmd, expected):
+    assert main_module._strip_reject_masks_unless_slow(cmd) == expected
+
+
+def test_brain_fallback_rerun_has_no_reject_masks(monkeypatch, main_module):
+    cmd = [
+        "h", "-a", "0", "--brain-client", "--brain-client-features", "3",
+        "--reject-masks", "x", "w",
+    ]  # fmt: skip
+    stripped = main_module._strip_reject_masks_unless_slow(
+        main_module._strip_brain_flags(cmd)
+    )
+    assert stripped == ["h", "-a", "0", "w"]
+
+
+class _FakePopen:
+    def __init__(self, cmd, **kwargs):
+        self.pid = 1
+        self.returncode = 1
+
+    def wait(self, timeout=None):
+        return 1
+
+    def kill(self):
+        pass
+
+    def terminate(self):
+        pass
+
+
+def test_run_hcat_cmd_records_pure_masks_then_rejects_on_slow_run(
+    monkeypatch, main_module, hash_file, tmp_path
+):
+    from unittest.mock import patch
+
+    launched = []
+
+    def fake_popen(cmd, **kwargs):
+        launched.append(list(cmd))
+        return _FakePopen(cmd)
+
+    monkeypatch.setattr(main_module, "_brain_enabled", False)
+    _setup(monkeypatch, main_module)
+    monkeypatch.setattr(main_module, "non_interactive", False)
+    target = ac.target_id(hash_file)
+    store = ac.get_store(hash_file)
+    base = ["hashcat", "-m", "13100", "-a", "3"]
+    with patch.object(main_module.subprocess, "Popen", fake_popen):
+        # a run with rules records no text
+        spec_r = ac.CoverageSpec(hash_file=hash_file, masks=("?l?l?l",))
+        main_module._run_hcat_cmd(
+            [*base, "-r", "x.rule", hash_file, "?l?l?l"],
+            "Brute",
+            hash_file,
+            coverage=spec_r,
+        )
+        assert store.completed_masks(target, "13100") == []
+        # a pure run does
+        spec = ac.CoverageSpec(hash_file=hash_file, masks=("?d?d?d",))
+        main_module._run_hcat_cmd(
+            [*base, hash_file, "?d?d?d"], "Brute", hash_file, coverage=spec
+        )
+        assert store.completed_masks(target, "13100") == ["?d?d?d"]
+        launched.clear()
+        main_module._run_hcat_cmd(
+            ["hashcat", "-m", "13100", "-a", "0", "-S", hash_file, "wl.txt"],
+            "Dictionary",
+            hash_file,
+        )
+    argv = launched[0]
+    assert argv[argv.index("--reject-masks") + 1] == hash_file + ".reject.hcmask"
