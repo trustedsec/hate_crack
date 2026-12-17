@@ -2374,12 +2374,39 @@ def _runs_slow_candidates(cmd) -> bool:
 
     Only the literal flag counts. hashcat refuses ``--reject-masks`` with
     "--reject-masks needs --slow-candidates." when -S is absent, even under a
-    brain client whose features (1 or 3) would imply host generation, so a
-    brain-implied slow run must not get the option (verified live on
-    v8.1.0-87).
+    brain client whose features (1 or 3) already imply host generation
+    (verified live on v8.1.0-87). A brain features 1/3 run therefore
+    qualifies for ``--reject-masks`` only because
+    ``_maybe_add_reject_masks`` adds the literal ``-S`` itself; see
+    ``_brain_implies_slow``.
     """
     args = [str(arg) for arg in cmd]
     return "-S" in args or "--slow-candidates" in args
+
+
+def _brain_implies_slow(cmd) -> bool:
+    """True when a brain client run already generates candidates on the host.
+
+    That is a ``--brain-client`` (or ``-z``) whose effective
+    ``--brain-client-features`` value has bit 1 set: features 1 and 3. The
+    last features flag wins, in separated or ``=`` form, and hashcat's
+    default of 3 applies when none is given. A non-integer value is not
+    guessed at.
+    """
+    args = [str(arg) for arg in cmd]
+    if not any(a == "-z" or a == "--brain-client" for a in args):
+        return False
+    features = "3"
+    for i, arg in enumerate(args):
+        if arg == "--brain-client-features":
+            if i + 1 < len(args):
+                features = args[i + 1]
+        elif arg.startswith("--brain-client-features="):
+            features = arg.split("=", 1)[1]
+    try:
+        return bool(int(features) & 1)
+    except ValueError:
+        return False
 
 
 def _strip_reject_masks_unless_slow(cmd):
@@ -2428,11 +2455,22 @@ def _maybe_add_reject_masks(cmd, hash_file, hash_mode):
     list) does not regenerate them. Returns ``cmd`` unchanged unless coverage
     is on, the run is slow, the build knows the flag, the operator has not set
     one, and at least one mask is recorded.
+
+    A brain client run with features 1 or 3 qualifies too: it generates on the
+    host, but hashcat still demands a literal ``-S`` for the option, so one
+    is appended alongside it (a no-op for the run itself). A
+    ``--backend-vector-width`` in the command blocks that, because hashcat
+    refuses it together with ``-S`` (exit 254).
     """
     if not _coverage_enabled or not hash_file or not hash_mode:
         return cmd
+    add_slow = False
     if not _runs_slow_candidates(cmd):
-        return cmd
+        if not _brain_implies_slow(cmd) or any(
+            str(a).split("=", 1)[0] == "--backend-vector-width" for a in cmd
+        ):
+            return cmd
+        add_slow = True
     if any(
         str(a) == "--reject-masks" or str(a).startswith("--reject-masks=") for a in cmd
     ):
@@ -2458,7 +2496,7 @@ def _maybe_add_reject_masks(cmd, hash_file, hash_mode):
         f"[*] Rejecting {len(masks)} completed mask(s) already run against "
         "this hash file (--reject-masks)."
     )
-    return list(cmd) + ["--reject-masks", path]
+    return list(cmd) + (["-S"] if add_slow else []) + ["--reject-masks", path]
 
 
 def _maybe_add_brain(cmd, hash_file, stdin):
@@ -2709,9 +2747,11 @@ def _run_hcat_cmd(
         cmd, plan, temp_paths = applied
 
     cmd = _maybe_add_brain(cmd, hash_file, stdin)
+    had_slow = _runs_slow_candidates(cmd)
     cmd = _maybe_add_reject_masks(
         cmd, coverage.hash_file if coverage is not None else hash_file, hash_mode
     )
+    added_slow = not had_slow and _runs_slow_candidates(cmd)
 
     # hashcat exits 1 for a queue whose last item was bypassed (b1b1f3ea), so
     # the exit code alone cannot prove the keyspace was enumerated. Snapshot
@@ -2737,6 +2777,7 @@ def _run_hcat_cmd(
             companion_procs=companion_procs,
             reraise_interrupt=reraise_interrupt,
             out_path=out_path,
+            _added_slow=added_slow,
         )
     finally:
         for path in temp_paths:
@@ -2900,6 +2941,7 @@ def _run_hcat_cmd_uncovered(
     reraise_interrupt: bool = False,
     out_path: str | None = None,
     _brain_retry: bool = False,
+    _added_slow: bool = False,
 ) -> bool:
     """Execute a hashcat subprocess and bracket it with notify hooks.
 
@@ -3090,6 +3132,7 @@ def _run_hcat_cmd_uncovered(
                     reraise_interrupt=reraise_interrupt,
                     out_path=out_path,
                     _brain_retry=_brain_retry,
+                    _added_slow=_added_slow,
                 )
         elif (
             not interrupted
@@ -3119,6 +3162,10 @@ def _run_hcat_cmd_uncovered(
                     "brain for the rest of this run and retrying without it."
                 )
                 _brain_enabled = False
+            if _added_slow:
+                # The -S was ours (the operator had none), so every one goes
+                # with the brain flags; the reject list then goes with it.
+                cmd = [a for a in cmd if str(a) != "-S"]
             fallback_cmd = _strip_reject_masks_unless_slow(_strip_brain_flags(cmd))
             # Re-enter the inner runner, not the coverage wrapper: coverage
             # has already been applied to this cmd, and applying it twice
@@ -3132,6 +3179,7 @@ def _run_hcat_cmd_uncovered(
                 reraise_interrupt=reraise_interrupt,
                 out_path=out_path,
                 _brain_retry=True,
+                _added_slow=False,
             )
         elif captured_stderr:
             sys.stderr.write(captured_stderr.decode(errors="replace"))

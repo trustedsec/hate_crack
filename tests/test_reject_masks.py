@@ -61,16 +61,88 @@ def test_flag_added_when_slow_supported_and_masks_recorded(
     assert out[-1] == hash_file + ".reject.hcmask"
 
 
-def test_brain_implied_slow_does_not_get_flag(monkeypatch, main_module, hash_file):
+BRAIN = ["hashcat", "-m", "13100", "-a", "3", "h.txt", "?d?d"]
+
+
+def _brain_cmd(*extra):
+    return [*BRAIN, "--brain-client", *extra]
+
+
+def _expect_added(main_module, cmd, hash_file):
+    out = main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100")
+    assert out[:-3] == cmd
+    assert out[-3:] == ["-S", "--reject-masks", f"{hash_file}.reject.hcmask"]
+    assert out.count("-S") == 1
+
+
+def test_brain_features_3_gets_literal_s_and_reject_masks(
+    monkeypatch, main_module, hash_file
+):
     # hashcat refuses --reject-masks without a literal -S, even under brain
-    # features 1 or 3 (verified live on v8.1.0-87).
+    # features 1 or 3 (verified live on v8.1.0-87), so -S is added with it.
     _setup(monkeypatch, main_module)
     _record(hash_file)
-    for features in ("1", "3"):
-        cmd = ["hashcat", "-m", "13100", "-a", "0", "--brain-client"]
-        cmd += ["--brain-client-features", features]
-        out = main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100")
-        assert out == cmd
+    _expect_added(
+        main_module, _brain_cmd("--brain-client-features", "3", "--brain-port", "1"),
+        hash_file,
+    )  # fmt: skip
+
+
+def test_brain_features_default_counts_as_slow(monkeypatch, main_module, hash_file):
+    _setup(monkeypatch, main_module)
+    _record(hash_file)
+    _expect_added(main_module, _brain_cmd(), hash_file)
+    _expect_added(main_module, [*BRAIN, "-z"], hash_file)
+
+
+def test_brain_features_inline_1_counts_as_slow(monkeypatch, main_module, hash_file):
+    _setup(monkeypatch, main_module)
+    _record(hash_file)
+    _expect_added(main_module, _brain_cmd("--brain-client-features=1"), hash_file)
+    # the last features flag wins
+    _expect_added(
+        main_module,
+        _brain_cmd("--brain-client-features", "2", "--brain-client-features=3"),
+        hash_file,
+    )
+
+
+def test_brain_features_2_left_alone(monkeypatch, main_module, hash_file):
+    _setup(monkeypatch, main_module)
+    _record(hash_file)
+    cmd = _brain_cmd("--brain-client-features", "2")
+    assert main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100") == cmd
+    import os
+
+    assert not os.path.exists(hash_file + ".reject.hcmask")
+
+
+@pytest.mark.parametrize(
+    "extra", [["--backend-vector-width", "1"], ["--backend-vector-width=1"]]
+)
+def test_brain_with_backend_vector_width_left_alone(
+    monkeypatch, main_module, hash_file, extra
+):
+    # hashcat refuses -S together with --backend-vector-width (exit 254).
+    _setup(monkeypatch, main_module)
+    _record(hash_file)
+    cmd = _brain_cmd("--brain-client-features", "3", *extra)
+    assert main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100") == cmd
+
+
+def test_brain_no_recorded_masks_adds_no_s(monkeypatch, main_module, hash_file):
+    _setup(monkeypatch, main_module)
+    cmd = _brain_cmd("--brain-client-features", "3")
+    assert main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100") == cmd
+
+
+def test_literal_s_with_brain_not_duplicated(monkeypatch, main_module, hash_file):
+    _setup(monkeypatch, main_module)
+    _record(hash_file)
+    cmd = _brain_cmd("--brain-client-features", "3", "-S")
+    out = main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100")
+    assert out == [*cmd, "--reject-masks", f"{hash_file}.reject.hcmask"]
+    assert out.count("-S") == 1
 
 
 def test_literal_long_slow_flag_gets_flag(monkeypatch, main_module, hash_file):
@@ -375,3 +447,58 @@ def test_reject_masks_uses_coverage_hash_file(monkeypatch, main_module):
             hash_file="other.txt",
         )
     assert seen == ["from-coverage.txt"]
+
+
+def _run_brain_fallback(monkeypatch, main_module, hash_file, cmd):
+    from unittest.mock import MagicMock, patch
+
+    _setup(monkeypatch, main_module)
+    monkeypatch.setattr(main_module, "_brain_enabled", False)
+    monkeypatch.setattr(main_module, "non_interactive", False)
+    _record(hash_file, "3200")
+    launched = []
+
+    def fake_popen(cmd, **kwargs):
+        launched.append(list(cmd))
+        proc = _FakePopen(cmd)
+        if len(launched) == 1:
+            proc.returncode = 255
+            kwargs["stderr"].write(
+                b"Brain server 127.0.0.1:6863 is not reachable: Connection refused\n"
+            )
+        else:
+            proc.returncode = 0
+        return proc
+
+    with (
+        patch.object(main_module.subprocess, "Popen", fake_popen),
+        patch("hate_crack.main._notify") as mock_notify,
+    ):
+        mock_notify.is_suppressed.return_value = False
+        mock_notify.get_settings.return_value = MagicMock(enabled=False)
+        mock_notify.start_tailer.return_value = None
+        main_module._run_hcat_cmd(cmd, "Brute", hash_file)
+    return launched
+
+
+def test_brain_fallback_drops_added_s(monkeypatch, main_module, hash_file):
+    cmd = ["hashcat", "-m", "3200", "-a", "3", hash_file, "?d?d"]
+    cmd += ["--brain-client", "--brain-client-features", "3"]
+    launched = _run_brain_fallback(monkeypatch, main_module, hash_file, cmd)
+    assert len(launched) == 2
+    assert launched[0][-3:] == ["-S", "--reject-masks", hash_file + ".reject.hcmask"]
+    retry = launched[1]
+    assert "-S" not in retry
+    assert not any(str(a).startswith("--reject-masks") for a in retry)
+    assert not any(str(a).startswith("--brain-") for a in retry)
+
+
+def test_brain_fallback_keeps_operator_s(monkeypatch, main_module, hash_file):
+    cmd = ["hashcat", "-m", "3200", "-a", "3", "-S", hash_file, "?d?d"]
+    cmd += ["--brain-client", "--brain-client-features", "3"]
+    launched = _run_brain_fallback(monkeypatch, main_module, hash_file, cmd)
+    assert len(launched) == 2
+    retry = launched[1]
+    assert retry.count("-S") == 1
+    assert "--reject-masks" in retry
+    assert not any(str(a).startswith("--brain-") for a in retry)
