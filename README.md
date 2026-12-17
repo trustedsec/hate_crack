@@ -2000,6 +2000,20 @@ Access a submenu for downloading large-scale password corpora and specialized wo
 * Useful for spotting overlap between your own hash list and hashes the community hasn't cracked yet
 * Supports mode selection from the listed hash counts per algorithm
 
+**Submitting founds** - Sends hashes you cracked from a combined-left list back to Hashmob (submenu item 3, or the `hashmob submit-founds` subcommand)
+* hate_crack runs `hashcat --show` against the list with your potfile and submits each cracked `hash:plaintext` pair. **The plaintexts are uploaded to a third party, Hashmob, and cannot be withdrawn**, so only submit hashes you are free to share
+* A found is **verified** when hate_crack can recompute the hash from the plaintext (unsalted MD5, SHA-1, SHA-2, NTLM and the like). Founds in modes it cannot recompute are **unverified**; they are skipped unless you opt in (`a` at the menu prompt, `--include-unverified` on the command line). A pair that fails verification is reported as invalid and never sent
+* Founds already submitted are remembered and skipped, so re-running is safe
+* The menu asks for a yes with a default of No. The subcommand never prompts and refuses to send without `--yes`. On a first run use `--dry-run`, which prints the verified, unverified, invalid and already-submitted counts and sends nothing
+* Needs `HASHMOB_API_KEY` in `.env`
+
+```bash
+hate_crack.py hashmob submit-founds --file combined_left_all_1000.txt --dry-run
+hate_crack.py hashmob submit-founds --file combined_left_all_1000.txt --yes [--mode N] [--include-unverified]
+```
+
+The mode is read from a `combined_left_<tier>_<mode>.txt` file name; pass `--mode` for any other name. Exit codes: `0` success, a dry run, or nothing new to submit; `1` when `hashcat --show` fails or any batch is rejected or fails; `2` for a usage error (missing file, mode unknown, or neither `--yes` nor `--dry-run`).
+
 -------------------------------------------------------------------
 ### Version History
 

@@ -2167,6 +2167,82 @@ def _coverage_reset(hash_file: str) -> str:
     )
 
 
+def _run_hashmob_submit_command(args) -> int:
+    """Scripted `hashmob submit-founds`. Never prompts; returns the exit code.
+
+    0 on success, a dry run, or nothing new; 1 when `hashcat --show` fails or
+    any batch fails; 2 on a usage error.
+    """
+    import hate_crack.api as _api_module
+    from hate_crack.hashview_cache import load_cache
+
+    ui = get_ui()
+    left_file = resolve_path(args.file)
+    if not left_file or not os.path.isfile(left_file):
+        ui.error(f"✗ Error: File not found: {args.file}")
+        return 2
+    mode = args.mode
+    if mode is None:
+        mode = _hashmob_submit.infer_mode_from_filename(left_file)
+    if mode is None:
+        ui.error(
+            "✗ Error: cannot infer the hashcat mode from the file name; pass --mode."
+        )
+        return 2
+    if not (args.yes or args.dry_run):
+        ui.error(
+            "✗ Error: submitting uploads plaintexts to Hashmob and cannot be "
+            "withdrawn; pass --yes to confirm, or --dry-run to preview."
+        )
+        return 2
+
+    founds = _collect_hashmob_founds(mode, left_file)
+    if founds is None:
+        return 1
+    prepared = _hashmob_submit.prepare_founds(mode, founds, load_cache())
+    ui.say(
+        f"[*] {len(prepared.verified)} verified, "
+        f"{len(prepared.unverified)} unverified, "
+        f"{len(prepared.invalid)} invalid, "
+        f"{prepared.already_submitted} already submitted"
+    )
+    if prepared.invalid:
+        ui.warn(
+            f"[!] {len(prepared.invalid)} invalid founds will not be submitted "
+            f"(first: {prepared.invalid[0][1]})"
+        )
+    chosen = list(prepared.verified)
+    if args.include_unverified:
+        chosen += prepared.unverified
+    elif prepared.unverified:
+        ui.say(
+            f"[*] Skipping {len(prepared.unverified)} unverified founds "
+            "(use --include-unverified to submit them)."
+        )
+    if not chosen:
+        ui.say("[*] Nothing new to submit.")
+        return 0
+    if args.dry_run:
+        ui.say(f"[*] Dry run: would submit {len(chosen)} founds. Nothing sent.")
+        return 0
+
+    result = _api_module.submit_hashmob_founds(
+        mode,
+        [
+            (_hashmob_submit.wire_line(f), _hashmob_submit.submitted_key(f, mode))
+            for f in chosen
+        ],
+    )
+    if result.failed:
+        ui.warn(
+            f"[!] Submitted {result.submitted}, failed {result.failed}: "
+            + "; ".join(result.errors)
+        )
+        return 1
+    ui.success(f"[+] Submitted {result.submitted} founds to Hashmob.")
+    return 0
+
+
 def _run_coverage_command(args) -> int:
     """`hate_crack coverage status|history|forget|reset --hashfile X`."""
     command = getattr(args, "coverage_command", None)
@@ -11849,6 +11925,39 @@ def main():
             action="store_true",
             help="Limit to recovered hashes only",
         )
+
+        hashmob_parser = subparsers.add_parser(
+            "hashmob", help="Hashmob actions that need no hash file"
+        )
+        hashmob_subparsers = hashmob_parser.add_subparsers(dest="hashmob_command")
+        hm_submit = hashmob_subparsers.add_parser(
+            "submit-founds",
+            help="Submit hashes cracked from a Hashmob combined-left list",
+        )
+        hm_submit.add_argument(
+            "--file", required=True, help="Combined-left file the hashes came from"
+        )
+        hm_submit.add_argument(
+            "--mode",
+            type=int,
+            default=None,
+            help="Hashcat mode (inferred from a combined_left_<tier>_<mode>.txt name)",
+        )
+        hm_submit.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Print what would be submitted and send nothing",
+        )
+        hm_submit.add_argument(
+            "--include-unverified",
+            action="store_true",
+            help="Also submit founds in modes hate_crack cannot verify",
+        )
+        hm_submit.add_argument(
+            "--yes",
+            action="store_true",
+            help="Confirm that the founds may be uploaded to Hashmob",
+        )
         return parser, hashview_parser
 
     # Removed add_common_args(parser) since config items are now only set via config file
@@ -11893,7 +12002,10 @@ def main():
 
     has_attack_subcommand = any(arg in _noninteractive.ATTACK_COMMANDS for arg in argv)
     use_subcommand_parser = (
-        "hashview" in argv or "coverage" in argv or has_attack_subcommand
+        "hashview" in argv
+        or "coverage" in argv
+        or "hashmob" in argv
+        or has_attack_subcommand
     )
     parser, hashview_parser = _build_parser(
         include_positional=not use_subcommand_parser,
@@ -11902,6 +12014,9 @@ def main():
     args = parser.parse_args(argv)
 
     if getattr(args, "command", None) in _noninteractive.ATTACK_COMMANDS:
+        non_interactive = True
+    # Not an attack, so not in ATTACK_SPECS, but a scripted run all the same.
+    if getattr(args, "command", None) == "hashmob":
         non_interactive = True
 
     # Resolve and install the UI backend here, as soon as non_interactive is
@@ -12013,6 +12128,15 @@ def main():
 
     if getattr(args, "command", None) == "coverage":
         sys.exit(_run_coverage_command(args))
+
+    if getattr(args, "command", None) == "hashmob":
+        if args.hashmob_command == "submit-founds":
+            sys.exit(_run_hashmob_submit_command(args))
+        hashmob_parser_help = "hate_crack.py hashmob submit-founds --help"
+        get_ui().error(
+            f"✗ Error: No hashmob subcommand provided; see {hashmob_parser_help}"
+        )
+        sys.exit(2)
 
     if getattr(args, "command", None) == "hashview":
         if not hashview_api_key:
