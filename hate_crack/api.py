@@ -1,5 +1,7 @@
 import concurrent.futures
 import json
+from dataclasses import dataclass
+from dataclasses import field as _dc_field
 import re
 import sys
 import os
@@ -3692,6 +3694,100 @@ def download_hashmob_combined_left(mode, out_path=None, *, variant="all"):
     except Exception as e:
         get_ui().error(f"Error downloading Hashmob combined-left list: {e}")
         return False
+
+
+HASHMOB_SUBMIT_URL = "https://hashmob.net/api/v2/submit"
+HASHMOB_SUBMIT_BATCH = 1000
+_HASHMOB_SUBMIT_FIELD = "founds"
+
+
+@dataclass
+class SubmitResult:
+    submitted: int = 0
+    failed: int = 0
+    errors: list[str] = _dc_field(default_factory=list)
+
+
+def submit_hashmob_founds(
+    mode: int,
+    entries: list[tuple[str, str]],
+    *,
+    batch_size: int = HASHMOB_SUBMIT_BATCH,
+) -> SubmitResult:
+    """Submit cracked hashes to Hashmob, one algorithm per request.
+
+    ``entries`` are ready-made ``(wire_line, cache_key)`` pairs (built by
+    ``hashmob_submit``, which imports this module, so it cannot be imported
+    here). A batch's keys are appended to the submitted cache only after
+    Hashmob answers 200 for that batch. A 422 fails that batch and carries on;
+    any other status, a transport error, or exhausted 429 backoff stops the
+    run and counts the remaining entries as failed.
+    """
+    result = SubmitResult()
+    if not entries:
+        return result
+    api_key = get_hashmob_api_key()
+    if not api_key:
+        result.failed = len(entries)
+        result.errors.append("HASHMOB_API_KEY is not configured; nothing submitted.")
+        return result
+
+    assert _is_hashmob_host(HASHMOB_SUBMIT_URL)  # nosec B101
+    headers = {"api-key": api_key}
+    size = max(1, batch_size)
+    total = len(entries)
+
+    for start in range(0, total, size):
+        batch = entries[start : start + size]
+        payload = {
+            "algorithm": mode,
+            _HASHMOB_SUBMIT_FIELD: [line for line, _key in batch],
+        }
+
+        def _attempt(payload=payload):
+            _hashmob_limiter.wait()
+            resp = requests.post(
+                HASHMOB_SUBMIT_URL, json=payload, headers=headers, timeout=60
+            )
+            if resp.status_code == 429:
+                raise _Hashmob429(_parse_retry_after(resp))
+            return resp
+
+        try:
+            resp = _with_hashmob_backoff(_attempt)
+        except requests.RequestException as e:
+            result.errors.append(f"Submit request failed: {e}")
+            result.failed += total - start
+            return result
+
+        # requests.Response is falsy for 4xx/5xx, so test identity, not truth.
+        if resp is False:
+            result.errors.append("Hashmob rate limit: gave up submitting.")
+            result.failed += total - start
+            return result
+
+        if resp.status_code == 200:
+            append_to_cache(key for _line, key in batch)
+            result.submitted += len(batch)
+            get_ui().say(f"[+] Submitted {result.submitted}/{total} founds")
+        elif resp.status_code == 422:
+            result.failed += len(batch)
+            try:
+                detail = resp.json().get("error_message", {})
+            except ValueError:
+                detail = {}
+            messages = (
+                detail.get(_HASHMOB_SUBMIT_FIELD) if isinstance(detail, dict) else None
+            )
+            text = "; ".join(str(m) for m in messages) if messages else str(detail)
+            result.errors.append(f"Hashmob rejected a batch (422): {text}")
+            get_ui().warn(f"[!] Hashmob rejected a batch of {len(batch)}: {text}")
+        else:
+            result.errors.append(f"Hashmob returned HTTP {resp.status_code}.")
+            result.failed += total - start
+            return result
+
+    return result
 
 
 def list_official_wordlists():

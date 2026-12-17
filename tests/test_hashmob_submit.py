@@ -1,4 +1,10 @@
 import hashlib
+from unittest.mock import MagicMock, patch
+
+import pytest
+import requests
+
+from hate_crack import api
 
 from hate_crack.hashmob_submit import (
     Found,
@@ -107,3 +113,111 @@ def test_wire_line():
     assert wire_line(Found("hash", b"hc-fixture-1")) == "hash:hc-fixture-1"
     assert wire_line(Found("hash", b"\xff\x00")) == "hash:$HEX[ff00]"
     assert wire_line(Found("hash:salt", b"hc-fixture-1")) == "hash:salt:hc-fixture-1"
+
+
+def _resp(status=200, body=None, headers=None):
+    r = MagicMock()
+    r.status_code = status
+    r.json.return_value = body if body is not None else {}
+    r.headers = headers or {}
+    return r
+
+
+@pytest.fixture
+def submit_env(tmp_path):
+    cache = tmp_path / "cache.txt"
+    limiter = MagicMock()
+    with (
+        patch("hate_crack.api.requests.post") as post,
+        patch("hate_crack.api.get_hashmob_api_key", return_value="k"),
+        patch("hate_crack.api._hashmob_limiter", limiter),
+        patch("hate_crack.hashview_cache._cache_path", lambda: cache),
+        patch("hate_crack.api.time.sleep") as sleep,
+    ):
+        yield post, cache, sleep
+
+
+def _entries(n):
+    return [(f"h{i}:hc-fixture-{i}", f"key{i}") for i in range(n)]
+
+
+def _cached(cache):
+    return cache.read_text().split() if cache.exists() else []
+
+
+def test_submit_posts_documented_payload(submit_env):
+    post, _cache, _ = submit_env
+    post.return_value = _resp(200)
+    result = api.submit_hashmob_founds(0, _entries(2))
+    assert post.call_count == 1
+    args, kwargs = post.call_args
+    assert args[0] == api.HASHMOB_SUBMIT_URL
+    assert kwargs["json"] == {
+        "algorithm": 0,
+        "founds": ["h0:hc-fixture-0", "h1:hc-fixture-1"],
+    }
+    assert kwargs["headers"] == {"api-key": "k"}
+    assert result.submitted == 2
+    assert result.failed == 0
+
+
+def test_submit_batches(submit_env):
+    post, _cache, _ = submit_env
+    post.return_value = _resp(200)
+    result = api.submit_hashmob_founds(0, _entries(5), batch_size=2)
+    sizes = [len(c.kwargs["json"]["founds"]) for c in post.call_args_list]
+    assert sizes == [2, 2, 1]
+    assert result.submitted == 5
+
+
+def test_submit_caches_only_accepted_batches(submit_env):
+    post, cache, _ = submit_env
+    post.side_effect = [
+        _resp(200),
+        _resp(422, {"error_message": {"founds": ["bad found"]}}),
+        _resp(200),
+    ]
+    result = api.submit_hashmob_founds(0, _entries(6), batch_size=2)
+    assert result.submitted == 4
+    assert result.failed == 2
+    assert _cached(cache) == ["key0", "key1", "key4", "key5"]
+    assert any("bad found" in e for e in result.errors)
+
+
+def test_submit_connection_error_stops_and_reports(submit_env):
+    post, cache, _ = submit_env
+    post.side_effect = [_resp(200), requests.ConnectionError("down")]
+    result = api.submit_hashmob_founds(0, _entries(5), batch_size=2)
+    assert post.call_count == 2
+    assert _cached(cache) == ["key0", "key1"]
+    assert result.submitted == 2
+    assert result.failed == 3
+    assert result.errors
+
+
+def test_submit_retries_on_429(submit_env):
+    post, _cache, sleep = submit_env
+    post.side_effect = [_resp(429, headers={"Retry-After": "0"}), _resp(200)]
+    result = api.submit_hashmob_founds(0, _entries(3))
+    assert post.call_count == 2
+    assert sleep.called
+    assert result.submitted == 3
+
+
+def test_submit_without_api_key_sends_nothing(submit_env):
+    post, cache, _ = submit_env
+    with patch("hate_crack.api.get_hashmob_api_key", return_value=None):
+        result = api.submit_hashmob_founds(0, _entries(3))
+    post.assert_not_called()
+    assert result.failed == 3
+    assert result.submitted == 0
+    assert len(result.errors) == 1
+    assert "HASHMOB_API_KEY" in result.errors[0]
+    assert _cached(cache) == []
+
+
+def test_submit_empty_entries_sends_nothing(submit_env):
+    post, _cache, _ = submit_env
+    result = api.submit_hashmob_founds(0, [])
+    post.assert_not_called()
+    assert (result.submitted, result.failed, result.errors) == (0, 0, [])
