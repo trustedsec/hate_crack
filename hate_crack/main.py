@@ -583,7 +583,9 @@ def _drop_optimized_for_mode(cmd, hash_mode):
 
     The optimized IKE-PSK kernels (5300, 5400) accept hashes with long nonces
     or messages that they can never crack (5984dc31), so a run with -O reports
-    them as uncracked. Warns once per process when it drops the flag.
+    them as uncracked. That describes builds before the fix; the warning below
+    speaks of builds after it, which refuse such hashes outright instead.
+    Warns once per process when it drops the flag.
     """
     global _optimized_ike_warned
     if hash_mode not in _OPTIMIZED_REFUSED_MODES:
@@ -2437,6 +2439,9 @@ def _maybe_add_reject_masks(cmd, hash_file, hash_mode):
         return cmd
     if not _hashcat_paths.help_mentions(hcatBin, r"--reject-masks\b"):
         return cmd
+    # A spec-less run never reaches _apply_coverage, so drop mask coverage an
+    # older, buggy hashcat recorded here too. Free for modes with no fix.
+    _reset_stale_coverage(hash_file, hash_mode)
     target = _coverage.target_id(hash_file)
     if target is None:
         return cmd
@@ -2449,6 +2454,10 @@ def _maybe_add_reject_masks(cmd, hash_file, hash_mode):
             fh.write("\n".join(_escape_hcmask(m) for m in masks) + "\n")
     except OSError:
         return cmd
+    get_ui().say(
+        f"[*] Rejecting {len(masks)} completed mask(s) already run against "
+        "this hash file (--reject-masks)."
+    )
     return list(cmd) + ["--reject-masks", path]
 
 
@@ -2700,7 +2709,9 @@ def _run_hcat_cmd(
         cmd, plan, temp_paths = applied
 
     cmd = _maybe_add_brain(cmd, hash_file, stdin)
-    cmd = _maybe_add_reject_masks(cmd, hash_file, hash_mode)
+    cmd = _maybe_add_reject_masks(
+        cmd, coverage.hash_file if coverage is not None else hash_file, hash_mode
+    )
 
     # hashcat exits 1 for a queue whose last item was bypassed (b1b1f3ea), so
     # the exit code alone cannot prove the keyspace was enumerated. Snapshot
@@ -9616,6 +9627,8 @@ def cleanup():
             os.remove(hcatHashFile + ".masks")
         if os.path.exists(hcatHashFile + ".hcmask"):
             os.remove(hcatHashFile + ".hcmask")
+        if os.path.exists(hcatHashFile + ".reject.hcmask"):
+            os.remove(hcatHashFile + ".reject.hcmask")
         # Belt-and-braces: hcatSmartMask already removes these itself once its
         # attack finishes, but a hard kill between writing one and that cleanup
         # would otherwise leave it behind. Globbed rather than named because

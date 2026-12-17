@@ -299,3 +299,79 @@ def test_summary_silent_otherwise(main_module, capsys, cmd, watcher):
     }[watcher]
     main_module._report_mask_rejected(cmd, watcher)
     assert capsys.readouterr().out == ""
+
+
+def test_stale_coverage_is_dropped_before_reject_masks(
+    monkeypatch, main_module, hash_file
+):
+    # A spec-less run (PRINCE, PCFG, ...) never enters _apply_coverage, so the
+    # stale-coverage reset has to happen inside the reject-masks helper too.
+    _setup(monkeypatch, main_module)
+    store = ac.get_store(hash_file)
+    texts = [(i + 1, m) for i, m in enumerate(MASKS)]
+    store.record(
+        target=ac.target_id(hash_file),
+        kind="mask",
+        variant="",
+        attack="Brute Force",
+        wordlist_ids=(),
+        rows=[(cs.NO_WORDLIST, h) for h, _ in texts],
+        hashcat_version="v8.1.0-4-gaaaaaaa",
+        hash_mode="5300",
+        mask_texts=texts,
+    )
+    monkeypatch.setattr(
+        main_module._hashcat_paths,
+        "hashcat_version",
+        lambda _bin="hashcat": "v8.1.0-5-g5984dc31a",
+    )
+    cmd = ["hashcat", "-m", "5300", "-a", "0", "-S", "h.txt", "wl.txt"]
+    assert main_module._maybe_add_reject_masks(list(cmd), hash_file, "5300") == cmd
+
+
+def test_adding_the_flag_says_so(monkeypatch, main_module, hash_file):
+    _setup(monkeypatch, main_module)
+    _record(hash_file)
+    lines = []
+
+    class _UI:
+        def say(self, msg, *a, **k):
+            lines.append(msg)
+
+    monkeypatch.setattr(main_module, "get_ui", lambda: _UI())
+    main_module._maybe_add_reject_masks(list(SLOW), hash_file, "13100")
+    assert lines == [
+        "[*] Rejecting 2 completed mask(s) already run against this hash file "
+        "(--reject-masks)."
+    ]
+
+
+def test_reject_masks_uses_coverage_hash_file(monkeypatch, main_module):
+    seen = []
+
+    class _Stop(Exception):
+        pass
+
+    def _spy(cmd, hf, mode):
+        seen.append(hf)
+        raise _Stop
+
+    monkeypatch.setattr(main_module, "_coverage_enabled", True)
+    monkeypatch.setattr(main_module, "_maybe_add_reject_masks", _spy)
+    monkeypatch.setattr(main_module, "_maybe_add_brain", lambda cmd, hf, stdin: cmd)
+    monkeypatch.setattr(
+        main_module, "_apply_coverage", lambda cmd, *a, **k: (cmd, None, [])
+    )
+    monkeypatch.setattr(main_module, "_reset_stale_coverage", lambda *a: None)
+
+    class _Cov:
+        hash_file = "from-coverage.txt"
+
+    with pytest.raises(_Stop):
+        main_module._run_hcat_cmd(
+            ["hashcat", "-m", "13100", "-a", "0", "x.txt", "wl"],
+            "Test",
+            coverage=_Cov(),
+            hash_file="other.txt",
+        )
+    assert seen == ["from-coverage.txt"]
