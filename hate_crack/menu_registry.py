@@ -63,6 +63,10 @@ class MenuAction:
     label: str
     handler: Callable[[], Any] | _LateHandler
     available: Callable[[], bool] | _LateTruthy = lambda: True
+    # False for entries that work before a hash file is loaded. Those rows make
+    # up the menu shown when hate_crack starts without one, so a new tool that
+    # needs no hash file appears there by setting this, not by a second list.
+    needs_hashfile: bool = True
 
 
 MAIN_MENU: tuple[MenuAction, ...] = (
@@ -95,20 +99,32 @@ MAIN_MENU: tuple[MenuAction, ...] = (
     MenuAction("27", "Token Mask Attack", _late("token_mask_crack")),
     MenuAction("28", "Association Attack", _late("association_crack")),
     MenuAction("29", "Table Attack", _late("table_crack")),
-    MenuAction("80", "Wordlist Tools", _late("wordlist_tools_submenu")),
-    MenuAction("81", "Rule File Tools", _late("rule_tools_submenu")),
-    MenuAction("82", "Notifications", _late("notifications_submenu")),
-    MenuAction("83", "Mask Tools", _late("mask_tools_submenu")),
+    MenuAction(
+        "80", "Wordlist Tools", _late("wordlist_tools_submenu"), needs_hashfile=False
+    ),
+    MenuAction(
+        "81", "Rule File Tools", _late("rule_tools_submenu"), needs_hashfile=False
+    ),
+    MenuAction(
+        "82", "Notifications", _late("notifications_submenu"), needs_hashfile=False
+    ),
+    MenuAction("83", "Mask Tools", _late("mask_tools_submenu"), needs_hashfile=False),
     MenuAction("85", "Attack Coverage", _late("coverage_submenu")),
     MenuAction("93", "Regenerate .out from POT file", _late("restore_potfile_output")),
     MenuAction(
-        "94", "Hashview API", _late("hashview_api"), available=_hashview_configured
+        "94",
+        "Hashview API",
+        _late("hashview_api"),
+        available=_hashview_configured,
+        needs_hashfile=False,
     ),
     MenuAction("95", "Analyze hashes with Pipal", _late("pipal")),
     MenuAction("96", "Export Output to Excel Format", _late("export_excel")),
     MenuAction("97", "Display Cracked Hashes", _late("show_results")),
-    MenuAction("98", "Display README/CHANGELOG", _late("show_readme")),
-    MenuAction("99", "Quit", _late("quit_hc")),
+    MenuAction(
+        "98", "Display README/CHANGELOG", _late("show_readme"), needs_hashfile=False
+    ),
+    MenuAction("99", "Quit", _late("quit_hc"), needs_hashfile=False),
 )
 
 
@@ -116,15 +132,38 @@ def _bound(fn: Any, module: Any) -> Any:
     return fn.bind(module) if hasattr(fn, "bind") else fn
 
 
+def _visible(module: Any, *, hashfile_loaded: bool) -> list[MenuAction]:
+    return [
+        a
+        for a in MAIN_MENU
+        if (hashfile_loaded or not a.needs_hashfile) and _bound(a.available, module)()
+    ]
+
+
 def menu_items(module: Any) -> list[tuple[str, str]]:
     """Ordered (key, label) pairs; availability is read from ``module`` now."""
-    return [(a.key, a.label) for a in MAIN_MENU if _bound(a.available, module)()]
+    return [(a.key, a.label) for a in _visible(module, hashfile_loaded=True)]
 
 
 def menu_options(module: Any) -> dict[str, Callable[[], Any]]:
     """Key -> handler; handlers resolve their function on ``module`` per call."""
     return {
+        a.key: _bound(a.handler, module) for a in _visible(module, hashfile_loaded=True)
+    }
+
+
+def no_hash_menu_items(module: Any) -> list[tuple[str, str]]:
+    """The startup menu shown when no hash file was given.
+
+    The rows of ``MAIN_MENU`` with ``needs_hashfile=False``, under the same
+    keys and availability as the full menu.
+    """
+    return [(a.key, a.label) for a in _visible(module, hashfile_loaded=False)]
+
+
+def no_hash_menu_options(module: Any) -> dict[str, Callable[[], Any]]:
+    """Key -> handler for :func:`no_hash_menu_items`."""
+    return {
         a.key: _bound(a.handler, module)
-        for a in MAIN_MENU
-        if _bound(a.available, module)()
+        for a in _visible(module, hashfile_loaded=False)
     }

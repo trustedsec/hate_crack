@@ -71,7 +71,7 @@ def test_brain_overrides_a_disabled_config():
 def _run_main(monkeypatch, argv):
     monkeypatch.setattr(sys, "argv", ["hate_crack.py"] + argv)
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "5")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "99")
     with pytest.raises(SystemExit) as exc:
         hc_main.main()
     return exc.value.code

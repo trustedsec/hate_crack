@@ -69,7 +69,12 @@ from hate_crack.cli import (  # noqa: E402
     setup_logging,
 )
 from hate_crack import attacks as _attacks  # noqa: E402
-from hate_crack.menu_registry import menu_items, menu_options  # noqa: E402
+from hate_crack.menu_registry import (  # noqa: E402
+    menu_items,
+    menu_options,
+    no_hash_menu_items,
+    no_hash_menu_options,
+)
 from hate_crack import config_loader as _config_loader  # noqa: E402
 from hate_crack import config_schema as _config_schema  # noqa: E402
 from hate_crack import pcfg_native  # noqa: E402
@@ -12133,13 +12138,6 @@ def main():
         ascii_art()
         if not SKIP_INIT and check_for_updates_enabled:
             check_for_updates()
-        _no_hash_items = [
-            ("1", "Hashview API"),
-            ("2", "Wordlist Tools"),
-            ("3", "Rule File Tools"),
-            ("4", "Mask Tools"),
-            ("5", "Exit"),
-        ]
         # The flag states the intent, so go straight to Hashview. Prompting
         # first and then overriding the answer meant even "Exit" opened
         # Hashview (issue #203).
@@ -12153,8 +12151,11 @@ def main():
             get_ui().say("\n" + "=" * 60)
             get_ui().say("No hash file provided. What would you like to do?")
             get_ui().say("=" * 60)
+            # Built from the registry's needs_hashfile=False rows, so the keys,
+            # labels and Hashview availability match the full main menu.
+            no_hash_options = no_hash_menu_options(_THIS_MODULE)
             choice = interactive_menu(
-                _no_hash_items,
+                no_hash_menu_items(_THIS_MODULE),
                 title="No hash file provided. What would you like to do?",
                 prompt="\nSelect an option: ",
             )
@@ -12164,25 +12165,19 @@ def main():
                 # scolding the user. Matches the main menu, which likewise
                 # treats a None choice as "ask again".
                 continue
-            if choice == "1":
-                hashview_api()
-                # Nothing loaded means the user backed out; re-show the menu.
-                if hcatHashFile:
-                    menu_loop = False
-            elif choice == "2":
-                wordlist_tools_submenu()
-            elif choice == "3":
-                rule_tools_submenu()
-            elif choice == "4":
-                mask_tools_submenu()
-            elif choice == "5":
-                sys.exit(0)
-            else:
+            handler = no_hash_options.get(choice)
+            if handler is None:
                 # --weakpass/--hashmob/--rules all exit before this loop,
                 # --download-hashview is handled above, and a cancel is
                 # handled as None, so the only way here is an answer that
                 # matches no menu key.
                 get_ui().warn("\n[!] Invalid selection.")
+                continue
+            handler()
+            # Hashview can download and load a hash file; once one is loaded,
+            # continue to the full menu. Backing out loads nothing.
+            if hcatHashFile:
+                menu_loop = False
 
     # At this point, a hashfile must be loaded
     if not hcatHashFile:
