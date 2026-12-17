@@ -23,6 +23,7 @@ from hate_crack.config_loader import (
 )
 from hate_crack.config_schema import CONFIG_SCHEMA, ConfigValueError
 from hate_crack.formatting import print_multicolumn_list
+from hate_crack.progress import TransferProgress
 from hate_crack import hashcat_paths
 from hate_crack.plaintext import encode_hex_wrapper
 from hate_crack.hashview_cache import append_to_cache, cache_key, load_cache
@@ -156,25 +157,17 @@ def _stream_response_to_file(
         except Exception:
             pass
         downloaded = 0
+        progress = TransferProgress(total) if show_progress else None
         os.makedirs(os.path.dirname(os.path.abspath(dest_path)), exist_ok=True)
         with open(temp_path, "wb") as f:
             for chunk in r.iter_content(chunk_size=chunk_size):
                 if chunk:
                     f.write(chunk)
                     downloaded += len(chunk)
-                    if show_progress:
-                        if total:
-                            done = int(50 * downloaded / total)
-                            percent = 100 * downloaded / total
-                            bar = "=" * done + " " * (50 - done)
-                            sys.stdout.write(
-                                f"\r[{bar}] {percent:6.2f}% ({downloaded // 1024} KB/{total // 1024} KB)"
-                            )
-                        else:
-                            sys.stdout.write(f"\rDownloaded {downloaded // 1024} KB")
-                        sys.stdout.flush()
-        if show_progress:
-            sys.stdout.write("\n")
+                    if progress is not None:
+                        progress.update(downloaded)
+        if progress is not None:
+            progress.finish()
         os.replace(temp_path, dest_path)
         get_ui().say(f"Downloaded {dest_path}")
         return True
@@ -2226,8 +2219,6 @@ class HashviewAPI:
         output_file=None,
         potfile_path=None,
     ):
-        import sys
-
         # Hashview's GET /v1/hashfiles/<id> returns exactly the uncracked
         # ("left") ciphertexts for the hashfile (see v1_api_get_hashfile). The
         # older /v1/hashfiles/<id>/left route no longer exists and 404s.
@@ -2249,21 +2240,16 @@ class HashviewAPI:
         total = int(resp.headers.get("content-length", 0))
         downloaded = 0
         chunk_size = 8192
+        progress = TransferProgress(total) if total > 0 else None
         with open(output_file, "wb") as f:
             for chunk in resp.iter_content(chunk_size=chunk_size):
                 if chunk:
                     f.write(chunk)
                     downloaded += len(chunk)
-                    if total > 0:
-                        done = int(50 * downloaded / total)
-                        bar = "[" + "=" * done + " " * (50 - done) + "]"
-                        percent = 100 * downloaded / total
-                        sys.stdout.write(
-                            f"\rDownloading: {bar} {percent:5.1f}% ({downloaded}/{total} bytes)"
-                        )
-                        sys.stdout.flush()
-            if total > 0:
-                sys.stdout.write("\n")
+                    if progress is not None:
+                        progress.update(downloaded)
+            if progress is not None:
+                progress.finish()
         # If content-length is not provided, just print size at end
         if total == 0:
             get_ui().say(f"Downloaded {downloaded} bytes.")

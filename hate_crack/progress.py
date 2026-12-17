@@ -13,6 +13,7 @@ corpus profile of a multi-million-line wordlist looks exactly like a hang.
 
 from __future__ import annotations
 
+import shutil
 import sys
 import threading
 import time
@@ -108,3 +109,126 @@ def spinner(message: str) -> "Generator[SpinnerHandle, None, None]":
         finally:
             sys.stdout.write("\033[2K\r")
             sys.stdout.flush()
+
+
+_TRANSFER_INTERVAL = 0.5  # seconds between repaints of a download line
+_RATE_WARMUP = 1.0  # seconds before a transfer rate or ETA is shown
+_BYTE_UNITS = ("B", "KiB", "MiB", "GiB", "TiB")
+
+
+def format_bytes(n: float) -> str:
+    """Render a byte count with a binary unit: ``1536`` -> ``"1.5 KiB"``."""
+    value = float(n)
+    for unit in _BYTE_UNITS:
+        if value < 1024 or unit == _BYTE_UNITS[-1]:
+            return f"{int(value)} B" if unit == "B" else f"{value:.1f} {unit}"
+        value /= 1024
+    raise AssertionError("unreachable")
+
+
+def _format_eta(seconds: float) -> str:
+    seconds = int(seconds)
+    return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}"
+
+
+class TransferProgress:
+    """A single, throttled progress line for a byte transfer.
+
+    Download loops call :meth:`update` once per chunk.  Repainting on every
+    chunk -- the old behaviour -- redraws thousands of times a second on a fast
+    link and is unreadable, so this repaints at most once per *interval*.  The
+    line is clamped to the terminal width: once a ``\\r``-redrawn line wraps,
+    the carriage return only reaches the last row and every repaint scrolls.
+
+    On a non-TTY stream nothing is repainted; :meth:`finish` writes one
+    summary line instead, so logs do not fill with carriage returns.
+    """
+
+    def __init__(
+        self,
+        total: int,
+        *,
+        stream=None,
+        interval: float = _TRANSFER_INTERVAL,
+        clock=time.monotonic,
+        width: int | None = None,
+    ) -> None:
+        self.total = max(int(total or 0), 0)
+        self.stream = stream if stream is not None else sys.stdout
+        self.interval = interval
+        self.clock = clock
+        self._width = width
+        self.start = clock()
+        self._last_paint: float | None = None
+        self.downloaded = 0
+        try:
+            self._tty = bool(self.stream.isatty())
+        except Exception:
+            self._tty = False
+
+    def _columns(self) -> int:
+        if self._width is not None:
+            return self._width
+        return shutil.get_terminal_size((80, 24)).columns
+
+    def render(self) -> str:
+        """The status line for the current state, fitted to the terminal."""
+        elapsed = max(self.clock() - self.start, 1e-9)
+        rate = self.downloaded / elapsed
+        parts = []
+        if self.total:
+            fraction = min(self.downloaded / self.total, 1.0)
+            parts.append(f"{100 * fraction:5.1f}%")
+            parts.append(
+                f"{format_bytes(self.downloaded)} / {format_bytes(self.total)}"
+            )
+        else:
+            parts.append(format_bytes(self.downloaded))
+        # A rate measured over the first few milliseconds is noise (one chunk
+        # in 1 ms reads as hundreds of GiB/s), so hold it back until it means
+        # something.
+        if elapsed >= _RATE_WARMUP:
+            parts.append(f"{format_bytes(rate)}/s")
+        if (
+            elapsed >= _RATE_WARMUP
+            and self.total
+            and rate > 0
+            and self.downloaded < self.total
+        ):
+            parts.append(f"ETA {_format_eta((self.total - self.downloaded) / rate)}")
+        text = "  ".join(parts)
+
+        # Stay one column short of the edge: writing the last column makes
+        # some terminals wrap early.
+        room = self._columns() - 1
+        if self.total:
+            bar_width = min(40, room - len(text) - 3)
+            if bar_width >= 10:
+                filled = int(bar_width * min(self.downloaded / self.total, 1.0))
+                bar = "=" * filled + " " * (bar_width - filled)
+                text = f"[{bar}] {text}"
+        return text[:room]
+
+    def update(self, downloaded: int) -> None:
+        """Record progress; repaint only if the interval has elapsed."""
+        self.downloaded = downloaded
+        if not self._tty:
+            return
+        now = self.clock()
+        if self._last_paint is not None and now - self._last_paint < self.interval:
+            return
+        self._last_paint = now
+        self._paint()
+
+    def _paint(self) -> None:
+        self.stream.write("\r\033[2K" + self.render())
+        self.stream.flush()
+
+    def finish(self) -> None:
+        """Paint the final state and end the line."""
+        if self._tty:
+            self._paint()
+            self.stream.write("\n")
+        else:
+            self.stream.write(self.render() + "\n")
+        self.stream.flush()
