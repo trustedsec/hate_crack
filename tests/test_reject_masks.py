@@ -1,5 +1,7 @@
 """--reject-masks on slow-candidate runs (#397)."""
 
+import os
+
 import pytest
 
 from hate_crack import attack_coverage as ac
@@ -83,9 +85,10 @@ def test_brain_features_3_gets_literal_s_and_reject_masks(
     _setup(monkeypatch, main_module)
     _record(hash_file)
     _expect_added(
-        main_module, _brain_cmd("--brain-client-features", "3", "--brain-port", "1"),
+        main_module,
+        _brain_cmd("--brain-client-features", "3", "--brain-port", "1"),
         hash_file,
-    )  # fmt: skip
+    )
 
 
 def test_brain_features_default_counts_as_slow(monkeypatch, main_module, hash_file):
@@ -112,8 +115,6 @@ def test_brain_features_2_left_alone(monkeypatch, main_module, hash_file):
     _record(hash_file)
     cmd = _brain_cmd("--brain-client-features", "2")
     assert main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100") == cmd
-    import os
-
     assert not os.path.exists(hash_file + ".reject.hcmask")
 
 
@@ -128,6 +129,14 @@ def test_brain_with_backend_vector_width_left_alone(
     _record(hash_file)
     cmd = _brain_cmd("--brain-client-features", "3", *extra)
     assert main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100") == cmd
+
+
+def test_brain_unparseable_features_left_alone(monkeypatch, main_module, hash_file):
+    _setup(monkeypatch, main_module)
+    _record(hash_file)
+    cmd = _brain_cmd("--brain-client-features", "abc")
+    assert main_module._maybe_add_reject_masks(list(cmd), hash_file, "13100") == cmd
+    assert not os.path.exists(hash_file + ".reject.hcmask")
 
 
 def test_brain_no_recorded_masks_adds_no_s(monkeypatch, main_module, hash_file):
