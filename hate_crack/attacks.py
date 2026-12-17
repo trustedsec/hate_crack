@@ -2719,7 +2719,12 @@ def hashmob_submit_founds_handler(ctx: Any) -> None:
     if not prepared.verified and not prepared.unverified:
         ui.say("[*] Nothing new to submit.")
         return
-    if prepared.unverified:
+    if prepared.unverified and not prepared.verified:
+        answer = ui.ask(
+            f"[?] Submit {len(prepared.unverified)} unverified founds to Hashmob "
+            f"(mode {mode} cannot be checked locally)? [y/N]: "
+        )
+    elif prepared.unverified:
         answer = ui.ask(
             f"[?] Submit {len(prepared.verified)} verified founds to Hashmob? "
             f"[y/N/a=all incl. {len(prepared.unverified)} unverified]: "
@@ -2732,7 +2737,7 @@ def hashmob_submit_founds_handler(ctx: Any) -> None:
     if answer == "a":
         chosen = prepared.verified + prepared.unverified
     elif answer == "y":
-        chosen = prepared.verified
+        chosen = prepared.verified or prepared.unverified
     else:
         ui.say("[*] Nothing submitted.")
         return

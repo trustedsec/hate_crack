@@ -3732,7 +3732,10 @@ def submit_hashmob_founds(
         result.errors.append("HASHMOB_API_KEY is not configured; nothing submitted.")
         return result
 
-    assert _is_hashmob_host(HASHMOB_SUBMIT_URL)  # nosec B101
+    if not _is_hashmob_host(HASHMOB_SUBMIT_URL):
+        raise RuntimeError(
+            f"Refusing to send the Hashmob API key to {HASHMOB_SUBMIT_URL}"
+        )
     headers = {"api-key": api_key}
     size = max(1, batch_size)
     total = len(entries)

@@ -120,13 +120,34 @@ class TestHashmobSubmitFoundsHandler:
         ctx = _submit_ctx("/x/combined_left_all_10.txt", founds)
         submit, ui = _run_submit(ctx, ["y"])
         prompt = ui.ask.call_args.args[0]
-        assert "2 unverified" in prompt
-        assert "0 verified" in prompt
-        submit.assert_not_called()
+        assert "Submit 2 unverified founds" in prompt
+        assert "mode 10 cannot be checked locally" in prompt
+        assert "[y/N]" in prompt
+        assert submit.call_args.args[0] == 10
+        assert len(submit.call_args.args[1]) == 2
 
         ctx = _submit_ctx("/x/combined_left_all_10.txt", founds)
-        submit, _ = _run_submit(ctx, ["a"])
-        assert submit.call_args.args[0] == 10
+        submit, _ = _run_submit(ctx, [""])
+        submit.assert_not_called()
+
+    def test_mixed_verified_and_unverified_keeps_all_prompt(self):
+        from unittest.mock import patch
+
+        from hate_crack.hashmob_submit import Found, PreparedFounds
+
+        good = _md5_found()
+        unv = Found("a" * 32 + ":s1", b"hc-fixture-2")
+        ctx = _submit_ctx("/x/combined_left_all_0.txt", [good])
+        prepared = PreparedFounds(verified=[good], unverified=[unv])
+        with patch("hate_crack.attacks.prepare_founds", return_value=prepared):
+            submit, ui = _run_submit(ctx, ["y"])
+        prompt = ui.ask.call_args.args[0]
+        assert "1 verified" in prompt and "a=all incl. 1 unverified" in prompt
+        assert len(submit.call_args.args[1]) == 1
+
+        ctx = _submit_ctx("/x/combined_left_all_0.txt", [good])
+        with patch("hate_crack.attacks.prepare_founds", return_value=prepared):
+            submit, _ = _run_submit(ctx, ["a"])
         assert len(submit.call_args.args[1]) == 2
 
     def test_reports_invalid_and_never_submits_them(self):

@@ -3,6 +3,7 @@
 import hashlib
 import shutil
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -52,7 +53,12 @@ def test_collect_nonzero_exit_returns_none(monkeypatch):
     monkeypatch.setattr(
         hc_main.subprocess, "run", _fake_run(stderr=b"boom\nlast line", returncode=255)
     )
+    warn = MagicMock()
+    monkeypatch.setattr(hc_main, "get_ui", lambda: SimpleNamespace(warn=warn))
     assert hc_main._collect_hashmob_founds(0, "left.txt") is None
+    warned = " ".join(str(call.args[0]) for call in warn.call_args_list)
+    assert "255" in warned
+    assert "last line" in warned
 
 
 @pytest.mark.skipif(shutil.which("hashcat") is None, reason="hashcat not installed")
@@ -62,7 +68,6 @@ def test_collect_against_real_hashcat(monkeypatch, tmp_path):
     h_cracked = hashlib.md5(cracked).hexdigest()  # noqa: S324
     h_other = hashlib.md5(other).hexdigest()  # noqa: S324
     left = tmp_path / "left.txt"
-    left.write_text(f"{h_cracked}\n{h_other}\n")
     pot = tmp_path / "test.pot"
     colon = b"hc:fix"
     h_colon = hashlib.md5(colon).hexdigest()  # noqa: S324

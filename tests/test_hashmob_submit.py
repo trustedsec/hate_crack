@@ -92,6 +92,14 @@ def test_prepare_verified():
     assert not result.unverified and not result.invalid
 
 
+def test_prepare_literal_hex_shaped_plaintext_verifies():
+    plain = b"$HEX[6869]"
+    f = Found(_md5(plain), plain)
+    result = prepare_founds(0, [f], set())
+    assert result.verified == [f]
+    assert not result.invalid
+
+
 def test_prepare_rejects_wrong_plaintext():
     f = Found(_md5(b"hc-fixture-1"), b"hc-fixture-2")
     result = prepare_founds(0, [f], set())
@@ -131,6 +139,10 @@ def test_wire_line():
     assert wire_line(Found("hash", b"hc-fixture-1")) == "hash:hc-fixture-1"
     assert wire_line(Found("hash", b"\xff\x00")) == "hash:$HEX[ff00]"
     assert wire_line(Found("hash:salt", b"hc-fixture-1")) == "hash:salt:hc-fixture-1"
+    assert wire_line(Found("hash", b"a\nb")) == "hash:$HEX[610a62]"
+    assert wire_line(Found("hash", b"a\rb")) == "hash:$HEX[610d62]"
+    assert wire_line(Found("hash", b"$HEX[6869]")) == "hash:$HEX[244845585b363836395d]"
+    assert wire_line(Found("hash", b"hc:fix")) == "hash:hc:fix"
 
 
 def _resp(status=200, body=None, headers=None):
@@ -211,6 +223,17 @@ def test_submit_connection_error_stops_and_reports(submit_env):
     assert result.submitted == 2
     assert result.failed == 3
     assert result.errors
+
+
+def test_submit_server_error_stops_and_reports(submit_env):
+    post, cache, _ = submit_env
+    post.side_effect = [_resp(200), _resp(500), _resp(200)]
+    result = api.submit_hashmob_founds(0, _entries(6), batch_size=2)
+    assert post.call_count == 2
+    assert _cached(cache) == ["key0", "key1"]
+    assert result.submitted == 2
+    assert result.failed == 4
+    assert any("500" in e for e in result.errors)
 
 
 def test_submit_retries_on_429(submit_env):

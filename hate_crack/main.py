@@ -4057,7 +4057,8 @@ def _collect_hashmob_founds(mode: int, left_file: str) -> "list[Found] | None":
     Runs `hashcat --show --outfile-format 1,3` so the plaintext arrives
     hex-encoded and survives `:`, newlines and non-UTF-8 bytes. Combined-left
     lists carry no usernames, so `--username` is deliberately not added.
-    Returns None when hashcat exits non-zero.
+    Returns None when hashcat exits non-zero. The whole `--show` output is
+    buffered in memory by design.
     """
     cmd = [
         hcatBin,
@@ -4070,6 +4071,7 @@ def _collect_hashmob_founds(mode: int, left_file: str) -> "list[Found] | None":
         left_file,
     ]
     _append_hashcat_dir_args(cmd)
+    _debug_cmd(cmd)
     result = subprocess.run(
         cmd,
         stdout=subprocess.PIPE,

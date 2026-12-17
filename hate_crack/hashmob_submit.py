@@ -87,7 +87,7 @@ def prepare_founds(
             continue
         if verifiable:
             ok, reason = _validate_cracked_pair(
-                str(mode), found.hash, encode_hex_wrapper(found.plain)
+                str(mode), found.hash, "$HEX[" + found.plain.hex() + "]"
             )
             if not ok:
                 out.invalid.append((found, reason))
@@ -98,5 +98,18 @@ def prepare_founds(
     return out
 
 
+def _wire_plain(plain: bytes) -> str:
+    """Raw text when it is unambiguous on the wire, else a ``$HEX[...]`` wrapper.
+
+    Wrapped when the bytes are not UTF-8, contain a line break (the payload is
+    line-oriented), or already start with ``$HEX[`` (so the receiver cannot
+    mistake a literal for a wrapper). Colons stay raw: wrapping them would
+    depend on Hashmob decoding ``$HEX[]``, which is unconfirmed.
+    """
+    if b"\n" in plain or b"\r" in plain or plain.startswith(b"$HEX["):
+        return "$HEX[" + plain.hex() + "]"
+    return encode_hex_wrapper(plain)
+
+
 def wire_line(found: Found) -> str:
-    return f"{found.hash}:{encode_hex_wrapper(found.plain)}"
+    return f"{found.hash}:{_wire_plain(found.plain)}"

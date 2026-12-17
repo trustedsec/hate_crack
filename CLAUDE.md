@@ -662,6 +662,7 @@ small single-purpose ones:
 | `coverage_store.py` | ~680 | the per-hash-file SQLite coverage store — see below |
 | `brain.py` | 388 | hashcat brain oracle, slow/fast policy, session identity, client flags, local server lifecycle — see below |
 | `plaintext.py`, `noninteractive.py`, `username_detect.py`, `menu.py`, `formatting.py`, `progress.py`, `cli.py`, `hashview_cache.py`, `session_log.py` | 60–165 each | small, single-purpose helpers |
+| `hashmob_submit.py` | ~100 | pure parse/validate/format helpers for submitting founds to Hashmob: `--show` line parsing, mode inference from combined-left names, local verification, wire-line hex-wrapping |
 | `ui/` | 434 total | UI backend seam: a `UI` Protocol with `PlainUI` and `RichUI` implementations, `resolve_backend_name`/`build_ui`, and `get_ui`/`set_ui`/`reset_ui` — see Config System for `ui_backend` |
 | `notify/` | 871 total | Pushover notifications — see below |
 
@@ -789,6 +790,8 @@ Alongside the interactive menu, `main.py` exposes scripted entry points:
   `--no-dictionary-wordlist` exists to reach the second.
 - **`hashview` subparser tree** (`main.py:6439-6520`): `upload-cracked`,
   `upload-wordlist`, `download-left`, `download-rules`, `upload-hashfile-job`.
+- **`hashmob` subparser** (`main.py`): `submit-founds`, which submits hashes
+  cracked from a Hashmob combined-left list back to Hashmob.
 - **Top-level flags** (`main.py:6297-6430`): `--download-hashview`,
   `--hashview`, `--download-torrent`, `--download-all-torrents`, `--weakpass`,
   `--rank`, `--hashmob`, `--rules`, `--cleanup`, `--update`, `--nightly`,
