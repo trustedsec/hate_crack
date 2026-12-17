@@ -19,6 +19,10 @@ from hate_crack.plaintext import encode_hex_wrapper
 SUBMITTED_SCOPE = "hashmob-submitted"
 
 _HEX_RE = re.compile(r"^(?:[0-9a-fA-F]{2})*$")
+# hashcat hex-wraps plaintexts it cannot store raw (colons, odd bytes) in the
+# potfile, and --show prints that literal text, so `--outfile-format 1,3`
+# hex-encodes the wrapper itself rather than the plaintext.
+_HASHCAT_HEX_WRAP_RE = re.compile(rb"\$HEX\[((?:[0-9a-fA-F]{2})*)\]")
 _COMBINED_LEFT_RE = re.compile(r"^combined_left_(?:all|official|premium)_(\d+)\.txt$")
 
 
@@ -43,7 +47,13 @@ def parse_show_line(line: str) -> Found | None:
         return None
     if not _HEX_RE.match(right):
         return None
-    return Found(left, bytes.fromhex(right))
+    plain = bytes.fromhex(right)
+    wrapped = _HASHCAT_HEX_WRAP_RE.fullmatch(plain)
+    if wrapped:
+        # Exactly one level: hashcat wraps a plaintext that itself begins
+        # with "$HEX[", so a single unwrap is exact.
+        plain = bytes.fromhex(wrapped.group(1).decode())
+    return Found(left, plain)
 
 
 def infer_mode_from_filename(path: str) -> int | None:

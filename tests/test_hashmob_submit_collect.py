@@ -64,7 +64,23 @@ def test_collect_against_real_hashcat(monkeypatch, tmp_path):
     left = tmp_path / "left.txt"
     left.write_text(f"{h_cracked}\n{h_other}\n")
     pot = tmp_path / "test.pot"
-    pot.write_bytes(h_cracked.encode() + b":" + cracked + b"\n")
+    colon = b"hc:fix"
+    h_colon = hashlib.md5(colon).hexdigest()  # noqa: S324
+    left.write_text(f"{h_cracked}\n{h_other}\n{h_colon}\n")
+    # hashcat writes plaintexts containing ":" hex-wrapped in the potfile.
+    pot.write_bytes(
+        h_cracked.encode()
+        + b":"
+        + cracked
+        + b"\n"
+        + h_colon.encode()
+        + b":$HEX["
+        + colon.hex().encode()
+        + b"]\n"
+    )
     monkeypatch.setattr(hc_main, "hcatBin", shutil.which("hashcat"))
     monkeypatch.setattr(hc_main, "hcatPotfilePath", str(pot))
-    assert hc_main._collect_hashmob_founds(0, str(left)) == [Found(h_cracked, cracked)]
+    assert hc_main._collect_hashmob_founds(0, str(left)) == [
+        Found(h_cracked, cracked),
+        Found(h_colon, colon),
+    ]

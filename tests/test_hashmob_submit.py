@@ -31,6 +31,24 @@ def test_parse_show_line_plain_with_colon():
     assert parse_show_line(f"{h}:{b'hc:fix:ture'.hex()}") == Found(h, b"hc:fix:ture")
 
 
+def test_parse_show_line_unwraps_hashcat_hex():
+    h = _md5(b"hc:fix")
+    wrapped = b"$HEX[68633a666978]"
+    assert parse_show_line(f"{h}:{wrapped.hex()}") == Found(h, b"hc:fix")
+
+
+def test_parse_show_line_unwraps_only_one_level():
+    h = _md5(b"x")
+    wrapped = b"$HEX[" + b"$HEX[6869]".hex().encode() + b"]"
+    assert parse_show_line(f"{h}:{wrapped.hex()}") == Found(h, b"$HEX[6869]")
+
+
+@pytest.mark.parametrize("raw", [b"$HEX[686]", b"$HEX[zz]", b"x$HEX[6869]"])
+def test_parse_show_line_leaves_invalid_hex_wrapper(raw):
+    h = _md5(b"x")
+    assert parse_show_line(f"{h}:{raw.hex()}") == Found(h, raw)
+
+
 def test_parse_show_line_salted():
     assert parse_show_line("abcd:somesalt:" + b"x".hex()) == Found(
         "abcd:somesalt", b"x"
