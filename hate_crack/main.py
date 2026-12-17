@@ -104,6 +104,8 @@ from hate_crack import attack_coverage as _coverage  # noqa: E402
 from hate_crack import coverage_staleness as _coverage_staleness  # noqa: E402
 from hate_crack import brain as _brain  # noqa: E402
 from hate_crack import ui as _ui  # noqa: E402
+from hate_crack import hashmob_submit as _hashmob_submit  # noqa: E402
+from hate_crack.hashmob_submit import Found  # noqa: E402
 from hate_crack.menu import interactive_menu  # noqa: E402
 from hate_crack.username_detect import detect_username_hash_format  # noqa: E402
 
@@ -3971,6 +3973,45 @@ def _dedup_netntlm_by_username(
         if not isinstance(e, FileNotFoundError):
             get_ui().say(f"Warning: Could not process {input_path}: {e}")
     return total, duplicates
+
+
+def _collect_hashmob_founds(mode: int, left_file: str) -> "list[Found] | None":
+    """Return the cracked entries of `left_file` as parsed `Found` objects.
+
+    Runs `hashcat --show --outfile-format 1,3` so the plaintext arrives
+    hex-encoded and survives `:`, newlines and non-UTF-8 bytes. Combined-left
+    lists carry no usernames, so `--username` is deliberately not added.
+    Returns None when hashcat exits non-zero.
+    """
+    cmd = [
+        hcatBin,
+        "--show",
+        *([f"--potfile-path={hcatPotfilePath}"] if hcatPotfilePath else []),
+        "-m",
+        str(mode),
+        "--outfile-format",
+        "1,3",
+        left_file,
+    ]
+    _append_hashcat_dir_args(cmd)
+    result = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if result.returncode != 0:
+        get_ui().warn(f"Warning: hashcat --show exited with code {result.returncode}.")
+        stderr_output = result.stderr.decode("utf-8", errors="replace").strip()
+        if stderr_output:
+            get_ui().warn(f"  hashcat: {stderr_output.splitlines()[-1]}")
+        return None
+    founds = []
+    for line in result.stdout.decode("utf-8", errors="replace").splitlines():
+        found = _hashmob_submit.parse_show_line(line)
+        if found is not None:
+            founds.append(found)
+    return founds
 
 
 def _run_hashcat_show(hash_type, hash_file, output_path, force_overwrite=False):
