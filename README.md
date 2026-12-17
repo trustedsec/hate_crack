@@ -373,16 +373,16 @@ hashcat master has added modes for password managers, backup tools and saved-cre
 | `bitwardenserver2hashcat.py` | 23410, 23411 | Self-hosted Bitwarden or Vaultwarden server database | Master password verifiers. |
 | `bitwarden2hashcat.py --pin` | 23420-23423 | Bitwarden client data | The PIN-length hint makes a `?d` brute-force mask. |
 | `openssl2hashcat.py --pbkdf2` | 2310 | File from `openssl enc` (AES-CBC) written with `-pbkdf2` or `-iter` | The file does not record the iteration count or digest; pass them, or `--pbkdf2` alone for the 10000-iteration SHA-256 default. Add `--saltlen` for a non-8-byte salt. Give `-p` or `-a`, since padding alone lets about 1 wrong password in 255 through. |
-| `samourai2hashcat.py` | 2310 | Samourai Wallet or Ashigaru backup (`samourai.txt`, `ashigaru.txt`) | Version 2 backups only. Version 1 is the Blockchain.info wallet format, mode 15200. The password is the wallet's BIP39 passphrase or the backup password. |
+| `samourai2hashcat.py` | 2310 | Samourai Wallet or Ashigaru backup (`samourai.txt`, `ashigaru.txt`) | Mode 2310 covers version 2 backups; for a version 1 backup (the Blockchain.info wallet format) the extractor emits a mode 15200 line instead. The password is the wallet's BIP39 passphrase or the backup password. |
 | `wd2hashcat.py` | 47200 | WD My Passport or My Book drive with a JMicron JMS538S, Initio INIC-1607E or PLX OXUF943SE bridge | |
 | `odf2hashcat.py` | 18410 | ODF document saved by LibreOffice 24.8+ with whole-package encryption | Starts on CUDA and HIP GPUs at the default cost only from v8.1.0-77. |
 | `veracrypt2hashcat.py --pim` | 29400 | VeraCrypt 1.26.29+ Argon2id volume | Needs one hash line per PIM. Keyfiles are not supported. |
-| `restic2hashcat.py` | 47300 | restic repository key file from `keys/` | A key with p greater than 1, which is most of them, needs `--self-test-disable` in `hcatTuning`. |
+| `restic2hashcat.py` | 47300 | restic repository key file from `keys/` | A key file whose scrypt r or p differs from the self-test hash needs `--self-test-disable` in `hcatTuning`. |
 | `borg2hashcat.py` | 47400 | BorgBackup 1.x key file | Borg 2 keys are not supported. |
 | `keyring2hashcat.py` | 36420 | GNOME Keyring file in `~/.local/share/keyrings` | The password is usually the Linux login password. |
 | `rclone2hashcat.py` | 47500 | Encrypted `rclone.conf` | Non-ASCII passwords crack only from NFKC-normalized wordlists. |
 | `cryptomator2hashcat.py` | 47600 | Cryptomator `masterkey.cryptomator` or the vault folder | A vault with a non-default r needs `--self-test-disable` in `hcatTuning`. |
-| `age2hashcat.py` | 47800 | age file encrypted with a passphrase | Uses 256 MiB per candidate at the default logN. |
+| `age2hashcat.py` | 47800 | age file encrypted with a passphrase | Uses 256 MiB per candidate at the default logN. Every hash in one run needs the same scrypt work factor. |
 | `aegis2hashcat.py` | 47900 | Aegis authenticator backup | Holds TOTP seeds. |
 | `2fas2hashcat.py` | 48000 | 2FAS authenticator backup | Holds TOTP seeds. |
 | `kopia2hashcat.py` | 48100 | Kopia repository format blob (`kopia.repository`) | scrypt at 64 MiB per candidate. Every hash in a run must share N. PBKDF2-keyed repositories are not supported. |
@@ -1082,7 +1082,8 @@ every target that file has held.
 Every run records the hashcat build (`hashcat --version`) and hash mode. For
 modes a later hashcat fixed — Kerberos 7500, 13100, 18200, 19600, 19700,
 35300, 35400, 38500 and 39400; 7-Zip 11600; 17240 and 23800; 2300; IKE-PSK
-5300 and 5400 — coverage recorded by an older build, or by a hate_crack
+5300 and 5400; WPA 22000 and 22001; PDF owner passwords 25400; WD drives
+47200 — coverage recorded by an older build, or by a hate_crack
 version that did not record the build, is dropped the first time you attack
 that hash file with a build that has the fix, with a `[!]` line naming the
 hashcat change. Builds are ordered by `git describe` (`v8.0.0-255-g…`), which

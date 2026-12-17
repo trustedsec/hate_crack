@@ -108,3 +108,16 @@ def test_the_roadmap_modes_are_covered():
 def test_ike_coverage_before_v810_5_is_stale():
     assert st.is_stale("5300", "v8.1.0-4-gaaaaaaa", "v8.1.0-5-g5984dc31a") is True
     assert st.is_stale("5400", "v8.1.0-5-g5984dc31a", "v8.1.0-5-g5984dc31a") is False
+
+
+def test_readme_lists_every_mode_with_a_staleness_fix():
+    import re
+    from pathlib import Path
+
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text()
+    start = readme.index("**Coverage from an older hashcat is dropped automatically")
+    paragraph = readme[start : readme.index("\n\n", start)]
+    missing = [
+        mode for mode in st.PARSER_FIXES if not re.search(rf"\b{mode}\b", paragraph)
+    ]
+    assert missing == []
