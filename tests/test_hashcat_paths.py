@@ -521,3 +521,90 @@ def test_share_search_dirs_any_subdir(monkeypatch, tmp_path):
         "/usr/share/hashcat/tables",
         "/usr/share/doc/hashcat/tables",
     ]
+
+
+# --- per-engagement profile (--profile-dir) ---------------------------------
+
+
+def _version_must_not_be_asked(monkeypatch):
+    def boom(_bin="hashcat"):
+        raise AssertionError("hashcat --version must not run with a profile set")
+
+    monkeypatch.setattr(hashcat_paths, "hashcat_major_version", boom)
+
+
+def test_profile_defaults_to_none():
+    assert hashcat_paths.profile_dir() is None
+
+
+def test_set_profile_dir_stores_an_absolute_path(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    hashcat_paths.set_profile_dir("eng")
+    assert hashcat_paths.profile_dir() == str(tmp_path / "eng")
+    hashcat_paths.set_profile_dir("")
+    assert hashcat_paths.profile_dir() is None
+    hashcat_paths.set_profile_dir(None)
+    assert hashcat_paths.profile_dir() is None
+
+
+def test_data_dir_follows_the_profile(monkeypatch, tmp_path):
+    _version_must_not_be_asked(monkeypatch)
+    hashcat_paths.set_profile_dir(str(tmp_path / "eng"))
+    assert hashcat_paths.hashcat_data_dir() == str(tmp_path / "eng")
+
+
+def test_auto_potfile_follows_the_profile(monkeypatch, tmp_path):
+    _version_must_not_be_asked(monkeypatch)
+    hashcat_paths.set_profile_dir(str(tmp_path / "eng"))
+    assert hashcat_paths.resolve_potfile_setting("auto", base_dir="/x") == str(
+        tmp_path / "eng" / "hashcat.potfile"
+    )
+
+
+def test_explicit_potfile_ignores_the_profile(tmp_path):
+    hashcat_paths.set_profile_dir(str(tmp_path / "eng"))
+    assert (
+        hashcat_paths.resolve_potfile_setting("/p/my.pot", base_dir="/x") == "/p/my.pot"
+    )
+
+
+def test_shared_data_dir_ignores_the_profile(monkeypatch, _clean_env, tmp_path):
+    _pin_version(monkeypatch, 7)
+    hashcat_paths.set_profile_dir(str(tmp_path / "eng"))
+    assert hashcat_paths.shared_data_dir() == str(
+        _clean_env / ".local" / "share" / "hashcat"
+    )
+
+
+def test_legacy_warning_still_fires_with_a_profile(monkeypatch, _clean_env, tmp_path):
+    """A stranded ~/.hashcat is still stranded whatever this run's profile is."""
+    _pin_version(monkeypatch, 7)
+    legacy = _clean_env / ".hashcat"
+    legacy.mkdir()
+    (legacy / "hashcat.potfile").write_text("a:b\n")
+    hashcat_paths.set_profile_dir(str(tmp_path / "eng"))
+    message = hashcat_paths.legacy_home_warning()
+    assert message is not None
+    assert str(tmp_path / "eng") not in message
+
+
+def test_migration_never_targets_the_profile(monkeypatch, _clean_env, tmp_path):
+    _pin_version(monkeypatch, 7)
+    legacy = _clean_env / ".hashcat"
+    legacy.mkdir()
+    (legacy / "hashcat.potfile").write_text("a:b\n")
+    hashcat_paths.set_profile_dir(str(tmp_path / "eng"))
+    result = hashcat_paths.migrate_legacy_home(dry_run=True)
+    assert result.destination == str(_clean_env / ".local" / "share" / "hashcat")
+
+
+def test_symlinked_legacy_home_check_uses_the_shared_dir(
+    monkeypatch, _clean_env, tmp_path
+):
+    _pin_version(monkeypatch, 7)
+    modern = _clean_env / ".local" / "share" / "hashcat"
+    modern.mkdir(parents=True)
+    (modern / "hashcat.potfile").write_text("a:b\n")
+    os.symlink(modern, _clean_env / ".hashcat")
+    hashcat_paths.set_profile_dir(str(tmp_path / "eng"))
+    assert hashcat_paths.inspect_legacy_home() is None

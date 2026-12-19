@@ -39,9 +39,17 @@ _HOST_CHECK = ParserFix(
     (8, 0, 0, 216), "4daf9b0a", "a pause could skip candidates in the host check"
 )
 _IKE = ParserFix(
-    (8, 0, 0, 253),
-    "2dc30805",
-    "cracked hash lines were written changed, so older potfile entries stop matching",
+    (8, 1, 0, 5),
+    "5984dc31",
+    "cracked hash lines were written changed, so older potfile entries stop "
+    "matching (2dc30805), and the optimized kernels loaded long-nonce hashes "
+    "they could never crack",
+)
+
+_WPA_FT = ParserFix(
+    (8, 0, 0, 260),
+    "2735bc38",
+    "key-version-2 FT handshakes were rejected and distinct EAPOL records were merged",
 )
 
 # hash mode -> the hashcat change after which coverage from an older build is
@@ -78,6 +86,17 @@ PARSER_FIXES: dict[str, ParserFix] = {
     ),
     "5300": _IKE,
     "5400": _IKE,
+    "22000": _WPA_FT,
+    "22001": _WPA_FT,
+    "25400": ParserFix(
+        (8, 1, 0, 30),
+        "0273d26f",
+        "crack lines with a user password were written without a separator, "
+        "so --show never matched them",
+    ),
+    "47200": ParserFix(
+        (8, 1, 0, 85), "759f53a4", "PLX-bridge drives never cracked on Intel GPUs"
+    ),
 }
 
 

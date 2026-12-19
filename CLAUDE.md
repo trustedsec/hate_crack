@@ -648,6 +648,7 @@ small single-purpose ones:
 | `api.py` | 3.0k | all external-service integrations (see below) |
 | `attacks.py` | 1.8k | menu handler wrappers |
 | `llm.py` | 702 | Ollama / Atomic-Agents attacks — see LLM/Rosetta below |
+| `hashcat_dirs.py` | ~160 | validates the directory flags handed to hashcat (`--cache-path`); lifts them out of `hcatTuning`; built to take a second directory flag |
 | `status_watch.py` | ~180 | hashcat `--status-json` tick parsing, stdout pump, plateau rule (`plateau_stop`) |
 | `terminal_proxy.py` | ~110 | runs hashcat on an owned pty with the operator's keys forwarded, so a watched run keeps its keypress menu |
 | `eta_probe.py` | ~80 | hashcat's own runtime estimate for a command (`--progress-only --status-json`) |
@@ -661,6 +662,7 @@ small single-purpose ones:
 | `coverage_store.py` | ~680 | the per-hash-file SQLite coverage store — see below |
 | `brain.py` | 388 | hashcat brain oracle, slow/fast policy, session identity, client flags, local server lifecycle — see below |
 | `plaintext.py`, `noninteractive.py`, `username_detect.py`, `menu.py`, `formatting.py`, `progress.py`, `cli.py`, `hashview_cache.py`, `session_log.py` | 60–165 each | small, single-purpose helpers |
+| `hashmob_submit.py` | ~100 | pure parse/validate/format helpers for submitting founds to Hashmob: `--show` line parsing, mode inference from combined-left names, local verification, wire-line hex-wrapping |
 | `ui/` | 434 total | UI backend seam: a `UI` Protocol with `PlainUI` and `RichUI` implementations, `resolve_backend_name`/`build_ui`, and `get_ui`/`set_ui`/`reset_ui` — see Config System for `ui_backend` |
 | `notify/` | 871 total | Pushover notifications — see below |
 
@@ -788,6 +790,8 @@ Alongside the interactive menu, `main.py` exposes scripted entry points:
   `--no-dictionary-wordlist` exists to reach the second.
 - **`hashview` subparser tree** (`main.py:6439-6520`): `upload-cracked`,
   `upload-wordlist`, `download-left`, `download-rules`, `upload-hashfile-job`.
+- **`hashmob` subparser** (`main.py`): `submit-founds`, which submits hashes
+  cracked from a Hashmob combined-left list back to Hashmob.
 - **Top-level flags** (`main.py:6297-6430`): `--download-hashview`,
   `--hashview`, `--download-torrent`, `--download-all-torrents`, `--weakpass`,
   `--rank`, `--hashmob`, `--rules`, `--cleanup`, `--update`, `--nightly`,
@@ -843,11 +847,11 @@ file is ignored, with a warning naming the key and its real home.
   gitignored. Home is chosen per key by "is this a secret", not by "is this
   bundled vs. third-party"; those two questions usually agree, and
   `BRAIN_PASSWORD` is the key where they don't.
-- **`config.json`** owns the other 60 settings — wordlists, masks, rules,
+- **`config.json`** owns the other 62 settings — wordlists, masks, rules,
   tuning, potfile, hashcat path and binary, pcfg/omen/prince limits, notify
   toggles, the eight other `brain_*` keys, and five preferences promoted from
   CLI flags. It is **first-class forever**; it was never deprecated and there
-  is no removal timeline. `ui_backend` is one of the 60; its `choices` is
+  is no removal timeline. `ui_backend` is one of the 62; its `choices` is
   pinned to `ui.BACKENDS` plus `ui.RETIRED_BACKENDS` by
   `tests/test_ui_config_key.py`, so adding a backend without offering it as a
   config value fails the suite.

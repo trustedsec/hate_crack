@@ -48,8 +48,8 @@ def test_defaults_only_matches_schema(tmp_path, monkeypatch):
     assert isinstance(result, ConfigLoadResult)
     expected_keys = {entry.legacy for entry in CONFIG_SCHEMA}
     assert set(result.config.keys()) == expected_keys
-    # 18 .env-homed integration keys + 60 config.json-homed settings.
-    assert len(expected_keys) == 78
+    # 18 .env-homed integration keys + 62 config.json-homed settings.
+    assert len(expected_keys) == 80
     for entry in CONFIG_SCHEMA:
         # path-typed defaults are expanded by load_config()'s uniform
         # post-merge normalization pass (see _normalize_path_values), so a
@@ -770,3 +770,14 @@ def test_discovery_warns_once_per_shadowed_root_with_three_roots(monkeypatch, tm
     assert all(str(first / "config.json") in w for w in warnings)
     assert any(str(second / "config.json") in w for w in warnings)
     assert any(str(third / "config.json") in w for w in warnings)
+
+
+def test_relative_profile_dir_is_not_anchored_by_the_loader(tmp_path):
+    """A relative hcatProfileDir must reach the caller as written.
+
+    The caller anchors it to the engagement's working directory; anchoring it
+    here would pin every engagement to the install directory.
+    """
+    json_path = _write_json(str(tmp_path), {"hcatProfileDir": ".hashcat"})
+    result = load_config(env_path=None, legacy_json_path=json_path, environ={})
+    assert result.config["hcatProfileDir"] == ".hashcat"

@@ -20,11 +20,20 @@ from hate_crack.api import (
     download_hashmob_wordlists,
     list_hashmob_archives,
     list_hashmob_combined_left,
+    submit_hashmob_founds,
+    get_hcat_wordlists_dir,
     weakpass_wordlist_menu,
 )
 from hate_crack.cli import path_completion, prompt_int
 from hate_crack.formatting import print_multicolumn_list
 from hate_crack.hashcat_paths import hashcat_major_version
+from hate_crack.hashmob_submit import (
+    infer_mode_from_filename,
+    prepare_founds,
+    submitted_key,
+    wire_line,
+)
+from hate_crack.hashview_cache import load_cache
 from hate_crack.llm import clean_research_field
 from hate_crack.menu import interactive_menu
 
@@ -2669,11 +2678,90 @@ def hashmob_combined_left_handler(ctx: Any) -> None:
     download_hashmob_combined_left(mode)
 
 
+def hashmob_submit_founds_handler(ctx: Any) -> None:
+    """Submit hashes cracked from a Hashmob combined-left list back to Hashmob.
+
+    Nothing is sent without an explicit answer at the confirm prompt, which
+    defaults to No. Plaintexts are never printed.
+    """
+    ui = get_ui()
+    path = ctx.select_file_with_autocomplete(
+        "Combined-left file", base_dir=get_hcat_wordlists_dir()
+    )
+    if isinstance(path, list):
+        path = path[0] if path else ""
+    path = (path or "").strip()
+    if not path:
+        return
+    mode = infer_mode_from_filename(path)
+    if mode is None:
+        raw = ui.ask("\nHashcat mode of this list: ").strip()
+        try:
+            mode = int(raw)
+        except ValueError:
+            ui.warn("[!] Invalid mode.")
+            return
+    founds = ctx._collect_hashmob_founds(mode, path)
+    if founds is None:
+        return
+    prepared = prepare_founds(mode, founds, load_cache())
+    ui.say(
+        f"[*] {len(prepared.verified)} verified, "
+        f"{len(prepared.unverified)} unverified, "
+        f"{len(prepared.invalid)} invalid, "
+        f"{prepared.already_submitted} already submitted"
+    )
+    if prepared.invalid:
+        ui.warn(
+            f"[!] {len(prepared.invalid)} invalid founds will not be submitted "
+            f"(first: {prepared.invalid[0][1]})"
+        )
+    if not prepared.verified and not prepared.unverified:
+        ui.say("[*] Nothing new to submit.")
+        return
+    if prepared.unverified and not prepared.verified:
+        answer = ui.ask(
+            f"[?] Submit {len(prepared.unverified)} unverified founds to Hashmob "
+            f"(mode {mode} cannot be checked locally)? [y/N]: "
+        )
+    elif prepared.unverified:
+        answer = ui.ask(
+            f"[?] Submit {len(prepared.verified)} verified founds to Hashmob? "
+            f"[y/N/a=all incl. {len(prepared.unverified)} unverified]: "
+        )
+    else:
+        answer = ui.ask(
+            f"[?] Submit {len(prepared.verified)} founds to Hashmob? [y/N]: "
+        )
+    answer = answer.strip().lower()
+    if answer == "a":
+        chosen = prepared.verified + prepared.unverified
+    elif answer == "y":
+        chosen = prepared.verified or prepared.unverified
+    else:
+        ui.say("[*] Nothing submitted.")
+        return
+    if not chosen:
+        ui.say("[*] Nothing submitted.")
+        return
+    result = submit_hashmob_founds(
+        mode, [(wire_line(f), submitted_key(f, mode)) for f in chosen]
+    )
+    if result.failed:
+        ui.warn(
+            f"[!] Submitted {result.submitted}, failed {result.failed}: "
+            + "; ".join(result.errors)
+        )
+    else:
+        ui.success(f"[+] Submitted {result.submitted} founds to Hashmob.")
+
+
 def hashmob_downloads_submenu(ctx: Any) -> None:
-    """Display the Hashmob Downloads submenu (archives / combined-left)."""
+    """Display the Hashmob Downloads submenu (archives / combined-left / submit)."""
     items = [
         ("1", "Archives (yearly full-found corpora)"),
         ("2", "Combined left lists (per-mode uncracked hashes)"),
+        ("3", "Submit founds from a combined-left list"),
         ("99", "Back"),
     ]
     while True:
@@ -2684,6 +2772,8 @@ def hashmob_downloads_submenu(ctx: Any) -> None:
             hashmob_archives_handler(ctx)
         elif choice == "2":
             hashmob_combined_left_handler(ctx)
+        elif choice == "3":
+            hashmob_submit_founds_handler(ctx)
 
 
 def wordlist_tools_submenu(ctx: Any) -> None:
@@ -2699,7 +2789,7 @@ def wordlist_tools_submenu(ctx: Any) -> None:
         ("8", "Optimize Wordlists"),
         ("9", "Download wordlists from Hashmob.net"),
         ("10", "Download wordlists from Weakpass"),
-        ("11", "Hashmob Downloads (archives / combined-left)"),
+        ("11", "Hashmob (archives / combined-left / submit founds)"),
         ("99", "Back to Main Menu"),
     ]
     while True:

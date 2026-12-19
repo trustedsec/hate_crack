@@ -69,7 +69,12 @@ from hate_crack.cli import (  # noqa: E402
     setup_logging,
 )
 from hate_crack import attacks as _attacks  # noqa: E402
-from hate_crack.menu_registry import menu_items, menu_options  # noqa: E402
+from hate_crack.menu_registry import (  # noqa: E402
+    menu_items,
+    menu_options,
+    no_hash_menu_items,
+    no_hash_menu_options,
+)
 from hate_crack import config_loader as _config_loader  # noqa: E402
 from hate_crack import config_schema as _config_schema  # noqa: E402
 from hate_crack import pcfg_native  # noqa: E402
@@ -80,6 +85,7 @@ from hate_crack import mask_rules  # noqa: E402
 from hate_crack import rule_concat  # noqa: E402
 from hate_crack import mask_hybrid  # noqa: E402
 from hate_crack import association  # noqa: E402
+from hate_crack import hashcat_dirs as _hashcat_dirs  # noqa: E402
 from hate_crack import hashcat_paths as _hashcat_paths  # noqa: E402
 from hate_crack import session_log as _session_log  # noqa: E402
 from hate_crack import eta_probe  # noqa: E402
@@ -98,6 +104,8 @@ from hate_crack import attack_coverage as _coverage  # noqa: E402
 from hate_crack import coverage_staleness as _coverage_staleness  # noqa: E402
 from hate_crack import brain as _brain  # noqa: E402
 from hate_crack import ui as _ui  # noqa: E402
+from hate_crack import hashmob_submit as _hashmob_submit  # noqa: E402
+from hate_crack.hashmob_submit import Found  # noqa: E402
 from hate_crack.menu import interactive_menu  # noqa: E402
 from hate_crack.username_detect import detect_username_hash_format  # noqa: E402
 
@@ -572,6 +580,32 @@ def _insert_optimized_flag(cmd):
     """Insert -O into *cmd* if not already present (from hcatTuning or elsewhere)."""
     if "-O" not in cmd and "--optimized-kernel-enable" not in cmd:
         cmd.append("-O")
+
+
+_OPTIMIZED_REFUSED_MODES: frozenset[str] = frozenset({"5300", "5400"})
+
+
+def _drop_optimized_for_mode(cmd, hash_mode):
+    """Return *cmd* without -O when hashcat's optimized kernel is unsafe for the mode.
+
+    The optimized IKE-PSK kernels (5300, 5400) accept hashes with long nonces
+    or messages that they can never crack (5984dc31), so a run with -O reports
+    them as uncracked. That describes builds before the fix; the warning below
+    speaks of builds after it, which refuse such hashes outright instead.
+    Warns once per process when it drops the flag.
+    """
+    global _optimized_ike_warned
+    if hash_mode not in _OPTIMIZED_REFUSED_MODES:
+        return cmd
+    if "-O" not in cmd and "--optimized-kernel-enable" not in cmd:
+        return cmd
+    if not _optimized_ike_warned:
+        get_ui().warn(
+            f"[!] Mode {hash_mode}: dropping -O; hashcat's optimized IKE-PSK "
+            "kernel refuses hashes with long nonces or messages."
+        )
+        _optimized_ike_warned = True
+    return [a for a in cmd if a not in ("-O", "--optimized-kernel-enable")]
 
 
 def _bypass_eta_args(cmd):
@@ -1050,6 +1084,11 @@ if shutil.which(hcatBin) is None and not os.path.isfile(hcatBin):
         hcatBin = _vendored_hcat
         hcatPath = os.path.join(hate_path, "hashcat")
 hcatTuning = config_parser["hcatTuning"]
+# Resolved once per run by _configure_hashcat_dirs() in main(), after the UI
+# backend exists; empty until then, which passes no --cache-path.
+hcatCachePath = ""
+# The engagement's --profile-dir, resolved by _configure_hashcat_dirs().
+hcatProfileDir = ""
 hcatWordlists = config_parser["hcatWordlists"]
 hcatRules: list[str] = []
 
@@ -1136,7 +1175,131 @@ def _maybe_append_username_flag(cmd):
         cmd.append("--username")
 
 
+def _say_or_warn(lines):
+    for line in lines:
+        if line.startswith("[!]"):
+            get_ui().warn(line)
+        else:
+            get_ui().say(line)
+
+
+def _potfile_setting_is_auto(args, config):
+    """True when the effective potfile setting is the ``auto`` sentinel.
+
+    A CLI ``--potfile-path`` wins over the config value: ``auto`` there is
+    still the sentinel, any other value is an explicit path, and
+    ``--no-potfile-path`` is an explicit "none".
+    """
+    if getattr(args, "no_potfile_path", False):
+        return False
+    cli = getattr(args, "potfile_path", None)
+    value = cli if cli is not None else config.get("hcatPotfilePath")
+    return str(value or "").strip().lower() == _hashcat_paths.AUTO
+
+
+def _configure_hashcat_dirs(*, hcat_bin=None, potfile_auto=None):
+    """Resolve the directories handed to hashcat, once per run.
+
+    Lifts an operator's own ``--cache-path`` and ``--profile-dir`` out of
+    ``hcatTuning`` (hashcat honours the last occurrence, so two copies would
+    fight), then validates the chosen values. Anything hashcat would reject is
+    dropped with a warning instead of failing every attack with exit 254. A
+    malformed ``hcatTuning`` (unbalanced quote) is left untouched.
+
+    A resolved profile is also handed to ``hashcat_paths`` (so the session-log
+    reader and an ``"auto"`` potfile follow it) and ``hcatPotfilePath`` is
+    re-resolved into it, but only when the effective potfile setting is
+    ``"auto"`` (*potfile_auto*; ``None`` reads the config value, ``main()``
+    passes ``_potfile_setting_is_auto`` so the CLI is honoured). Call it after
+    ``hcatPotfilePath`` is assigned, and before ``check_tuning_flags()`` so
+    hashcat is never probed with a profile that does not exist yet.
+    """
+    global hcatTuning, hcatCachePath, hcatProfileDir, hcatPotfilePath
+    bin_name = hcat_bin or hcatBin
+    flags = ("--cache-path", "--profile-dir")
+    found = {flag: None for flag in flags}
+    try:
+        new_tuning = hcatTuning
+        for flag in flags:
+            found[flag], new_tuning = _hashcat_dirs.extract_tuning_flag(
+                new_tuning, flag
+            )
+    except ValueError:
+        found = {flag: None for flag in flags}
+        new_tuning = hcatTuning
+        get_ui().warn(
+            "[!] hcatTuning could not be parsed (check its quoting); any "
+            "--cache-path or --profile-dir inside it is passed through "
+            "unchecked."
+        )
+    else:
+        for flag in flags:
+            if _hashcat_dirs.tuning_flag_is_dangling(hcatTuning, flag):
+                get_ui().warn(
+                    f"[!] {flag} in hcatTuning has no directory; ignoring it."
+                )
+    hcatTuning = new_tuning
+
+    def _choose(key, flag):
+        configured = str(config_parser.get(key) or "").strip()
+        value = found[flag]
+        source = f"{flag} in hcatTuning" if value and not configured else key
+        raw, notes = _hashcat_dirs.choose_setting(
+            config_parser.get(key), value, key=key, flag=flag
+        )
+        return raw, notes, source
+
+    raw, notes, source = _choose("hcatCachePath", "--cache-path")
+    setting = _hashcat_dirs.resolve_cache_path(
+        raw, base_dir=hate_path, hcat_bin=bin_name, source=source
+    )
+    hcatCachePath = setting.path or ""
+    _say_or_warn((*notes, *setting.warnings))
+    if hcatCachePath:
+        get_ui().say(f"[*] hashcat cache: {hcatCachePath}")
+
+    raw, notes, source = _choose("hcatProfileDir", "--profile-dir")
+    profile = _hashcat_dirs.resolve_profile_dir(
+        raw, cwd=os.getcwd(), hcat_bin=bin_name, source=source
+    )
+    hcatProfileDir = profile.path or ""
+    _say_or_warn((*notes, *profile.warnings))
+    if hcatProfileDir:
+        _hashcat_paths.set_profile_dir(hcatProfileDir)
+        if potfile_auto is None:
+            potfile_auto = (
+                str(config_parser.get("hcatPotfilePath") or "").strip().lower()
+                == _hashcat_paths.AUTO
+            )
+        state = "created" if profile.created else "existing"
+        if potfile_auto:
+            # hashcat prefers an explicit --potfile-path over the profile's,
+            # so an "auto" setting is re-resolved into the profile.
+            hcatPotfilePath = _hashcat_paths.resolve_potfile_setting(
+                _hashcat_paths.AUTO, base_dir=hate_path, hcat_bin=bin_name
+            )
+            detail = f"sessions; potfile {hcatPotfilePath}"
+        elif hcatPotfilePath:
+            detail = f"sessions; potfile unchanged: {hcatPotfilePath}"
+        else:
+            detail = "sessions"
+        get_ui().say(f"[*] hashcat profile ({state}): {hcatProfileDir} ({detail})")
+
+
+def _append_hashcat_dir_args(cmd):
+    """Append the directory flags resolved by ``_configure_hashcat_dirs``."""
+    for flag, value in (
+        ("--cache-path", hcatCachePath),
+        ("--profile-dir", hcatProfileDir),
+    ):
+        if value and not any(
+            arg == flag or str(arg).startswith(flag + "=") for arg in cmd
+        ):
+            cmd.append(f"{flag}={value}")
+
+
 def _append_potfile_arg(cmd, *, use_potfile_path=True, potfile_path=None):
+    _append_hashcat_dir_args(cmd)
     if use_potfile_path:
         pot = potfile_path or hcatPotfilePath
         if pot:
@@ -1248,6 +1411,7 @@ hcatFingerprintMaxRuntime = int(config_parser.get("hcatFingerprintMaxRuntime", 0
 _fingerprint_runtime_warned = False
 plateau_stop = config_parser.get("plateau_stop", "off")
 _bypass_eta_warned = False
+_optimized_ike_warned = False
 
 try:
     _cfg_optimized = config_parser["optimizedKernelAttacks"]
@@ -2003,6 +2167,82 @@ def _coverage_reset(hash_file: str) -> str:
     )
 
 
+def _run_hashmob_submit_command(args) -> int:
+    """Scripted `hashmob submit-founds`. Never prompts; returns the exit code.
+
+    0 on success, a dry run, or nothing new; 1 when `hashcat --show` fails or
+    any batch fails; 2 on a usage error.
+    """
+    import hate_crack.api as _api_module
+    from hate_crack.hashview_cache import load_cache
+
+    ui = get_ui()
+    left_file = resolve_path(args.file)
+    if not left_file or not os.path.isfile(left_file):
+        ui.error(f"✗ Error: File not found: {args.file}")
+        return 2
+    mode = args.mode
+    if mode is None:
+        mode = _hashmob_submit.infer_mode_from_filename(left_file)
+    if mode is None:
+        ui.error(
+            "✗ Error: cannot infer the hashcat mode from the file name; pass --mode."
+        )
+        return 2
+    if not (args.yes or args.dry_run):
+        ui.error(
+            "✗ Error: submitting uploads plaintexts to Hashmob and cannot be "
+            "withdrawn; pass --yes to confirm, or --dry-run to preview."
+        )
+        return 2
+
+    founds = _collect_hashmob_founds(mode, left_file)
+    if founds is None:
+        return 1
+    prepared = _hashmob_submit.prepare_founds(mode, founds, load_cache())
+    ui.say(
+        f"[*] {len(prepared.verified)} verified, "
+        f"{len(prepared.unverified)} unverified, "
+        f"{len(prepared.invalid)} invalid, "
+        f"{prepared.already_submitted} already submitted"
+    )
+    if prepared.invalid:
+        ui.warn(
+            f"[!] {len(prepared.invalid)} invalid founds will not be submitted "
+            f"(first: {prepared.invalid[0][1]})"
+        )
+    chosen = list(prepared.verified)
+    if args.include_unverified:
+        chosen += prepared.unverified
+    elif prepared.unverified:
+        ui.say(
+            f"[*] Skipping {len(prepared.unverified)} unverified founds "
+            "(use --include-unverified to submit them)."
+        )
+    if not chosen:
+        ui.say("[*] Nothing new to submit.")
+        return 0
+    if args.dry_run:
+        ui.say(f"[*] Dry run: would submit {len(chosen)} founds. Nothing sent.")
+        return 0
+
+    result = _api_module.submit_hashmob_founds(
+        mode,
+        [
+            (_hashmob_submit.wire_line(f), _hashmob_submit.submitted_key(f, mode))
+            for f in chosen
+        ],
+    )
+    if result.failed:
+        ui.warn(
+            f"[!] Submitted {result.submitted}, failed {result.failed}: "
+            + "; ".join(result.errors)
+        )
+        return 1
+    ui.success(f"[+] Submitted {result.submitted} founds to Hashmob.")
+    return 0
+
+
 def _run_coverage_command(args) -> int:
     """`hate_crack coverage status|history|forget|reset --hashfile X`."""
     command = getattr(args, "coverage_command", None)
@@ -2174,6 +2414,172 @@ def _is_brain_flag(arg) -> bool:
     """
     text = str(arg)
     return text == "-z" or text.startswith("--brain-")
+
+
+_MASK_MODIFIER_FLAGS = frozenset(
+    {
+        "-r",
+        "--rules-file",
+        "-i",
+        "--increment",
+        "--increment-min",
+        "--increment-max",
+        "-1",
+        "-2",
+        "-3",
+        "-4",
+        "--custom-charset1",
+        "--custom-charset2",
+        "--custom-charset3",
+        "--custom-charset4",
+        "--hex-charset",
+    }
+)
+
+
+def _pure_mask_run(cmd) -> bool:
+    """True only for a plain ``-a 3`` run that enumerates its masks verbatim.
+
+    Rules, increment and custom charsets all change what a mask line expands
+    to, so a run carrying any of them does not prove its plain mask text was
+    covered. A flag may be bare or written ``--flag=value``.
+    """
+    if _cmd_attack_mode(cmd) != 3:
+        return False
+    for arg in cmd:
+        if str(arg).split("=", 1)[0] in _MASK_MODIFIER_FLAGS:
+            return False
+    return True
+
+
+def _runs_slow_candidates(cmd) -> bool:
+    """True when the command carries a literal ``-S``/``--slow-candidates``.
+
+    Only the literal flag counts. hashcat refuses ``--reject-masks`` with
+    "--reject-masks needs --slow-candidates." when -S is absent, even under a
+    brain client whose features (1 or 3) already imply host generation
+    (verified live on v8.1.0-87). A brain features 1/3 run therefore
+    qualifies for ``--reject-masks`` only because
+    ``_maybe_add_reject_masks`` adds the literal ``-S`` itself; see
+    ``_brain_implies_slow``.
+    """
+    args = [str(arg) for arg in cmd]
+    return "-S" in args or "--slow-candidates" in args
+
+
+def _brain_implies_slow(cmd) -> bool:
+    """True when a brain client run already generates candidates on the host.
+
+    That is a ``--brain-client`` (or ``-z``) whose effective
+    ``--brain-client-features`` value has bit 1 set: features 1 and 3. The
+    last features flag wins, in separated or ``=`` form, and hashcat's
+    default of 3 applies when none is given. A non-integer value is not
+    guessed at.
+    """
+    args = [str(arg) for arg in cmd]
+    if not any(a == "-z" or a == "--brain-client" for a in args):
+        return False
+    features = "3"
+    for i, arg in enumerate(args):
+        if arg == "--brain-client-features":
+            if i + 1 < len(args):
+                features = args[i + 1]
+        elif arg.startswith("--brain-client-features="):
+            features = arg.split("=", 1)[1]
+    try:
+        return bool(int(features) & 1)
+    except ValueError:
+        return False
+
+
+def _strip_reject_masks_unless_slow(cmd):
+    """Drop ``--reject-masks`` and its operand when ``cmd`` no longer runs -S.
+
+    The brain fallback strips the client flags, and with them the features-1/3
+    host generation that made --reject-masks meaningful. A literal ``-S``
+    survives the strip, so only then is the flag kept.
+    """
+    if _runs_slow_candidates(cmd):
+        return cmd
+    result = []
+    skip_next = False
+    for arg in cmd:
+        if skip_next:
+            skip_next = False
+            continue
+        text = str(arg)
+        if text == "--reject-masks":
+            skip_next = True
+            continue
+        if text.startswith("--reject-masks="):
+            continue
+        result.append(arg)
+    return result
+
+
+def _escape_hcmask(mask: str) -> str:
+    """Escape a mask for one line of an hcmask file.
+
+    hashcat splits a line on unescaped commas and treats a backslash as
+    "take the next byte literally", so both need a backslash, and a leading
+    ``#`` would make the line a comment.
+    """
+    text = mask.replace("\\", "\\\\").replace(",", "\\,")
+    if text.startswith("#"):
+        text = "\\" + text
+    return text
+
+
+def _maybe_add_reject_masks(cmd, hash_file, hash_mode):
+    """Append ``--reject-masks <hash_file>.reject.hcmask`` when it can help.
+
+    The file lists the plain masks already completed against this target and
+    mode, so a slow-candidate run (where hashcat checks candidates against the
+    list) does not regenerate them. Returns ``cmd`` unchanged unless coverage
+    is on, the run is slow, the build knows the flag, the operator has not set
+    one, and at least one mask is recorded.
+
+    A brain client run with features 1 or 3 qualifies too: it generates on the
+    host, but hashcat still demands a literal ``-S`` for the option, so one
+    is appended alongside it (a no-op for the run itself). A
+    ``--backend-vector-width`` in the command blocks that, because hashcat
+    refuses it together with ``-S`` (exit 254).
+    """
+    if not _coverage_enabled or not hash_file or not hash_mode:
+        return cmd
+    add_slow = False
+    if not _runs_slow_candidates(cmd):
+        if not _brain_implies_slow(cmd) or any(
+            str(a).split("=", 1)[0] == "--backend-vector-width" for a in cmd
+        ):
+            return cmd
+        add_slow = True
+    if any(
+        str(a) == "--reject-masks" or str(a).startswith("--reject-masks=") for a in cmd
+    ):
+        return cmd
+    if not _hashcat_paths.help_mentions(hcatBin, r"--reject-masks\b"):
+        return cmd
+    # A spec-less run never reaches _apply_coverage, so drop mask coverage an
+    # older, buggy hashcat recorded here too. Free for modes with no fix.
+    _reset_stale_coverage(hash_file, hash_mode)
+    target = _coverage.target_id(hash_file)
+    if target is None:
+        return cmd
+    masks = _coverage_store(hash_file).completed_masks(target, hash_mode)
+    if not masks:
+        return cmd
+    path = f"{hash_file}.reject.hcmask"
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(_escape_hcmask(m) for m in masks) + "\n")
+    except OSError:
+        return cmd
+    get_ui().say(
+        f"[*] Rejecting {len(masks)} completed mask(s) already run against "
+        "this hash file (--reject-masks)."
+    )
+    return list(cmd) + (["-S"] if add_slow else []) + ["--reject-masks", path]
 
 
 def _maybe_add_brain(cmd, hash_file, stdin):
@@ -2413,6 +2819,7 @@ def _run_hcat_cmd(
     global _hcat_launch_count, _coverage_skip_count
 
     hash_mode = _cmd_hash_mode(cmd)
+    cmd = _drop_optimized_for_mode(cmd, hash_mode)
 
     if coverage is not None and _coverage_enabled:
         _reset_stale_coverage(coverage.hash_file, hash_mode)
@@ -2423,6 +2830,11 @@ def _run_hcat_cmd(
         cmd, plan, temp_paths = applied
 
     cmd = _maybe_add_brain(cmd, hash_file, stdin)
+    had_slow = _runs_slow_candidates(cmd)
+    cmd = _maybe_add_reject_masks(
+        cmd, coverage.hash_file if coverage is not None else hash_file, hash_mode
+    )
+    added_slow = not had_slow and _runs_slow_candidates(cmd)
 
     # hashcat exits 1 for a queue whose last item was bypassed (b1b1f3ea), so
     # the exit code alone cannot prove the keyspace was enumerated. Snapshot
@@ -2448,6 +2860,7 @@ def _run_hcat_cmd(
             companion_procs=companion_procs,
             reraise_interrupt=reraise_interrupt,
             out_path=out_path,
+            _added_slow=added_slow,
         )
     finally:
         for path in temp_paths:
@@ -2471,6 +2884,7 @@ def _run_hcat_cmd(
             rows=plan.record_rows,
             hashcat_version=_hashcat_paths.hashcat_version(hcatBin),
             hash_mode=hash_mode,
+            mask_texts=plan.record_texts if _pure_mask_run(cmd) else (),
         )
     elif completed and _coverage_enabled and attack_name and hash_file:
         # Attacks that carry no spec are never filtered, but the issue asks for
@@ -2515,6 +2929,25 @@ def _status_watch_for(cmd, hash_file):
     if not any(arg.startswith("--status-timer") for arg in cmd):
         cmd.append(f"--status-timer={_status_watch.STATUS_TIMER_SECONDS}")
     return cmd, _status_watch.PlateauWatcher()
+
+
+def _report_mask_rejected(cmd, watcher):
+    """Say how many candidates --reject-masks dropped, from the last tick.
+
+    Only a status-watched run has a tick, and only a run that carried the flag
+    can have rejected anything.
+    """
+    last = getattr(watcher, "last", None)
+    if last is None or not last.mask_rejected:
+        return
+    if not any(
+        str(a) == "--reject-masks" or str(a).startswith("--reject-masks=") for a in cmd
+    ):
+        return
+    get_ui().say(
+        f"[*] {last.mask_rejected} candidates skipped by --reject-masks "
+        "(already covered by completed masks)."
+    )
 
 
 def _on_plateau(proc, watcher, attack_name, keys):
@@ -2591,6 +3024,7 @@ def _run_hcat_cmd_uncovered(
     reraise_interrupt: bool = False,
     out_path: str | None = None,
     _brain_retry: bool = False,
+    _added_slow: bool = False,
 ) -> bool:
     """Execute a hashcat subprocess and bracket it with notify hooks.
 
@@ -2781,6 +3215,7 @@ def _run_hcat_cmd_uncovered(
                     reraise_interrupt=reraise_interrupt,
                     out_path=out_path,
                     _brain_retry=_brain_retry,
+                    _added_slow=_added_slow,
                 )
         elif (
             not interrupted
@@ -2810,7 +3245,11 @@ def _run_hcat_cmd_uncovered(
                     "brain for the rest of this run and retrying without it."
                 )
                 _brain_enabled = False
-            fallback_cmd = _strip_brain_flags(cmd)
+            if _added_slow:
+                # The -S was ours (the operator had none), so every one goes
+                # with the brain flags; the reject list then goes with it.
+                cmd = [a for a in cmd if str(a) != "-S"]
+            fallback_cmd = _strip_reject_masks_unless_slow(_strip_brain_flags(cmd))
             # Re-enter the inner runner, not the coverage wrapper: coverage
             # has already been applied to this cmd, and applying it twice
             # would filter an already-filtered rule file.
@@ -2823,10 +3262,13 @@ def _run_hcat_cmd_uncovered(
                 reraise_interrupt=reraise_interrupt,
                 out_path=out_path,
                 _brain_retry=True,
+                _added_slow=False,
             )
         elif captured_stderr:
             sys.stderr.write(captured_stderr.decode(errors="replace"))
             sys.stderr.flush()
+
+    _report_mask_rejected(cmd, watcher)
 
     # Only incur a lineCount read when notifications will actually fire.
     # This avoids disturbing existing tests that assert a specific number
@@ -3609,6 +4051,47 @@ def _dedup_netntlm_by_username(
     return total, duplicates
 
 
+def _collect_hashmob_founds(mode: int, left_file: str) -> "list[Found] | None":
+    """Return the cracked entries of `left_file` as parsed `Found` objects.
+
+    Runs `hashcat --show --outfile-format 1,3` so the plaintext arrives
+    hex-encoded and survives `:`, newlines and non-UTF-8 bytes. Combined-left
+    lists carry no usernames, so `--username` is deliberately not added.
+    Returns None when hashcat exits non-zero. The whole `--show` output is
+    buffered in memory by design.
+    """
+    cmd = [
+        hcatBin,
+        "--show",
+        *([f"--potfile-path={hcatPotfilePath}"] if hcatPotfilePath else []),
+        "-m",
+        str(mode),
+        "--outfile-format",
+        "1,3",
+        left_file,
+    ]
+    _append_hashcat_dir_args(cmd)
+    _debug_cmd(cmd)
+    result = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if result.returncode != 0:
+        get_ui().warn(f"Warning: hashcat --show exited with code {result.returncode}.")
+        stderr_output = result.stderr.decode("utf-8", errors="replace").strip()
+        if stderr_output:
+            get_ui().warn(f"  hashcat: {stderr_output.splitlines()[-1]}")
+        return None
+    founds = []
+    for line in result.stdout.decode("utf-8", errors="replace").splitlines():
+        found = _hashmob_submit.parse_show_line(line)
+        if found is not None:
+            founds.append(found)
+    return founds
+
+
 def _run_hashcat_show(hash_type, hash_file, output_path, force_overwrite=False):
     """Rewrite `output_path` from `hashcat --show`, refusing to destroy data.
 
@@ -3633,6 +4116,7 @@ def _run_hashcat_show(hash_type, hash_file, output_path, force_overwrite=False):
         str(hash_type),
         hash_file,
     ]
+    _append_hashcat_dir_args(cmd)
     # If username:hash format was detected, --show also needs --username
     # to parse the input correctly; otherwise it treats "user:hash" as a
     # literal hash and finds no matches in the potfile.
@@ -9315,6 +9799,8 @@ def cleanup():
             os.remove(hcatHashFile + ".masks")
         if os.path.exists(hcatHashFile + ".hcmask"):
             os.remove(hcatHashFile + ".hcmask")
+        if os.path.exists(hcatHashFile + ".reject.hcmask"):
+            os.remove(hcatHashFile + ".reject.hcmask")
         # Belt-and-braces: hcatSmartMask already removes these itself once its
         # attack finishes, but a hard kill between writing one and that cleanup
         # would otherwise leave it behind. Globbed rather than named because
@@ -11441,6 +11927,39 @@ def main():
             action="store_true",
             help="Limit to recovered hashes only",
         )
+
+        hashmob_parser = subparsers.add_parser(
+            "hashmob", help="Hashmob actions that need no hash file"
+        )
+        hashmob_subparsers = hashmob_parser.add_subparsers(dest="hashmob_command")
+        hm_submit = hashmob_subparsers.add_parser(
+            "submit-founds",
+            help="Submit hashes cracked from a Hashmob combined-left list",
+        )
+        hm_submit.add_argument(
+            "--file", required=True, help="Combined-left file the hashes came from"
+        )
+        hm_submit.add_argument(
+            "--mode",
+            type=int,
+            default=None,
+            help="Hashcat mode (inferred from a combined_left_<tier>_<mode>.txt name)",
+        )
+        hm_submit.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Print what would be submitted and send nothing",
+        )
+        hm_submit.add_argument(
+            "--include-unverified",
+            action="store_true",
+            help="Also submit founds in modes hate_crack cannot verify",
+        )
+        hm_submit.add_argument(
+            "--yes",
+            action="store_true",
+            help="Confirm that the founds may be uploaded to Hashmob",
+        )
         return parser, hashview_parser
 
     # Removed add_common_args(parser) since config items are now only set via config file
@@ -11485,7 +12004,10 @@ def main():
 
     has_attack_subcommand = any(arg in _noninteractive.ATTACK_COMMANDS for arg in argv)
     use_subcommand_parser = (
-        "hashview" in argv or "coverage" in argv or has_attack_subcommand
+        "hashview" in argv
+        or "coverage" in argv
+        or "hashmob" in argv
+        or has_attack_subcommand
     )
     parser, hashview_parser = _build_parser(
         include_positional=not use_subcommand_parser,
@@ -11494,6 +12016,9 @@ def main():
     args = parser.parse_args(argv)
 
     if getattr(args, "command", None) in _noninteractive.ATTACK_COMMANDS:
+        non_interactive = True
+    # Not an attack, so not in ATTACK_SPECS, but a scripted run all the same.
+    if getattr(args, "command", None) == "hashmob":
         non_interactive = True
 
     # Resolve and install the UI backend here, as soon as non_interactive is
@@ -11543,9 +12068,16 @@ def main():
     if flags.optimized_kernel_disabled:
         disable_optimized_kernel()
         get_ui().say("[*] Optimized kernels (-O) disabled for this run")
+    # Before the tuning-flag check: its probe runs hashcat with hcatTuning, and
+    # hashcat exits 254 on a --profile-dir / --cache-path that does not exist
+    # yet, so the flag would be dropped as unsupported before it is lifted out.
+    hcatPotfilePath = flags.potfile_path
+    _configure_hashcat_dirs(
+        hcat_bin=hcatBin,
+        potfile_auto=_potfile_setting_is_auto(args, config_parser),
+    )
     if not SKIP_INIT:
         check_tuning_flags()
-    hcatPotfilePath = flags.potfile_path
 
     setup_logging(logger, hate_path, debug_mode)
 
@@ -11598,6 +12130,15 @@ def main():
 
     if getattr(args, "command", None) == "coverage":
         sys.exit(_run_coverage_command(args))
+
+    if getattr(args, "command", None) == "hashmob":
+        if args.hashmob_command == "submit-founds":
+            sys.exit(_run_hashmob_submit_command(args))
+        hashmob_parser_help = "hate_crack.py hashmob submit-founds --help"
+        get_ui().error(
+            f"✗ Error: No hashmob subcommand provided; see {hashmob_parser_help}"
+        )
+        sys.exit(2)
 
     if getattr(args, "command", None) == "hashview":
         if not hashview_api_key:
@@ -11764,13 +12305,6 @@ def main():
         ascii_art()
         if not SKIP_INIT and check_for_updates_enabled:
             check_for_updates()
-        _no_hash_items = [
-            ("1", "Hashview API"),
-            ("2", "Wordlist Tools"),
-            ("3", "Rule File Tools"),
-            ("4", "Mask Tools"),
-            ("5", "Exit"),
-        ]
         # The flag states the intent, so go straight to Hashview. Prompting
         # first and then overriding the answer meant even "Exit" opened
         # Hashview (issue #203).
@@ -11784,8 +12318,11 @@ def main():
             get_ui().say("\n" + "=" * 60)
             get_ui().say("No hash file provided. What would you like to do?")
             get_ui().say("=" * 60)
+            # Built from the registry's needs_hashfile=False rows, so the keys,
+            # labels and Hashview availability match the full main menu.
+            no_hash_options = no_hash_menu_options(_THIS_MODULE)
             choice = interactive_menu(
-                _no_hash_items,
+                no_hash_menu_items(_THIS_MODULE),
                 title="No hash file provided. What would you like to do?",
                 prompt="\nSelect an option: ",
             )
@@ -11795,25 +12332,19 @@ def main():
                 # scolding the user. Matches the main menu, which likewise
                 # treats a None choice as "ask again".
                 continue
-            if choice == "1":
-                hashview_api()
-                # Nothing loaded means the user backed out; re-show the menu.
-                if hcatHashFile:
-                    menu_loop = False
-            elif choice == "2":
-                wordlist_tools_submenu()
-            elif choice == "3":
-                rule_tools_submenu()
-            elif choice == "4":
-                mask_tools_submenu()
-            elif choice == "5":
-                sys.exit(0)
-            else:
+            handler = no_hash_options.get(choice)
+            if handler is None:
                 # --weakpass/--hashmob/--rules all exit before this loop,
                 # --download-hashview is handled above, and a cancel is
                 # handled as None, so the only way here is an answer that
                 # matches no menu key.
                 get_ui().warn("\n[!] Invalid selection.")
+                continue
+            handler()
+            # Hashview can download and load a hash file; once one is loaded,
+            # continue to the full menu. Backing out loads nothing.
+            if hcatHashFile:
+                menu_loop = False
 
     # At this point, a hashfile must be loaded
     if not hcatHashFile:

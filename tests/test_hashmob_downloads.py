@@ -1,3 +1,4 @@
+import hashlib
 import os
 from unittest.mock import MagicMock, patch
 
@@ -6,6 +7,7 @@ from hate_crack.attacks import (
     hashmob_archives_handler,
     hashmob_combined_left_handler,
     hashmob_downloads_submenu,
+    hashmob_submit_founds_handler,
 )
 
 
@@ -41,6 +43,139 @@ class TestHashmobDownloadsSubmenu:
         ctx = _make_ctx()
         with patch("hate_crack.attacks.interactive_menu", return_value=None):
             hashmob_downloads_submenu(ctx)
+
+    def test_dispatches_to_submit_handler(self):
+        ctx = _make_ctx()
+        with (
+            patch("hate_crack.attacks.hashmob_submit_founds_handler") as mock_fn,
+            patch("hate_crack.attacks.interactive_menu", side_effect=["3", "99"]),
+        ):
+            hashmob_downloads_submenu(ctx)
+        mock_fn.assert_called_once_with(ctx)
+
+
+def _md5_found(plain: bytes = b"hc-fixture-1"):
+    from hate_crack.hashmob_submit import Found
+
+    return Found(hashlib.md5(plain).hexdigest(), plain)  # nosec B324
+
+
+def _submit_ctx(path, founds):
+    ctx = _make_ctx()
+    ctx.select_file_with_autocomplete.return_value = path
+    ctx._collect_hashmob_founds.return_value = founds
+    return ctx
+
+
+def _run_submit(ctx, answers, cache=None):
+    from hate_crack.api import SubmitResult
+
+    ui = MagicMock()
+    ui.ask.side_effect = answers
+    with (
+        patch("hate_crack.attacks.get_ui", return_value=ui),
+        patch("hate_crack.attacks.load_cache", return_value=cache or set()),
+        patch("hate_crack.attacks.get_hcat_wordlists_dir", return_value="/tmp"),
+        patch(
+            "hate_crack.attacks.submit_hashmob_founds",
+            return_value=SubmitResult(submitted=1),
+        ) as submit,
+    ):
+        hashmob_submit_founds_handler(ctx)
+    return submit, ui
+
+
+class TestHashmobSubmitFoundsHandler:
+    def test_infers_mode_and_confirms(self):
+        from hate_crack.hashmob_submit import submitted_key, wire_line
+
+        found = _md5_found()
+        ctx = _submit_ctx("/x/combined_left_all_0.txt", [found])
+        submit, ui = _run_submit(ctx, ["y"])
+        ctx._collect_hashmob_founds.assert_called_once_with(
+            0, "/x/combined_left_all_0.txt"
+        )
+        submit.assert_called_once_with(0, [(wire_line(found), submitted_key(found, 0))])
+        assert ui.ask.call_count == 1  # no mode prompt
+
+    def test_prompts_for_mode_when_name_unknown(self):
+        ctx = _submit_ctx("/x/hashes.txt", [_md5_found()])
+        submit, ui = _run_submit(ctx, ["0", "y"])
+        assert submit.call_args.args[0] == 0
+        assert ui.ask.call_count == 2
+
+    def test_default_is_no(self):
+        ctx = _submit_ctx("/x/combined_left_all_0.txt", [_md5_found()])
+        submit, _ = _run_submit(ctx, [""])
+        submit.assert_not_called()
+
+    def test_unverified_needs_explicit_all(self):
+        from hate_crack.hashmob_submit import Found
+
+        # Mode 10 cannot be checked locally, so every found is unverified.
+        founds = [
+            Found("a" * 32 + ":s1", b"hc-fixture-2"),
+            Found("b" * 32 + ":s2", b"hc-fixture-3"),
+        ]
+        ctx = _submit_ctx("/x/combined_left_all_10.txt", founds)
+        submit, ui = _run_submit(ctx, ["y"])
+        prompt = ui.ask.call_args.args[0]
+        assert "Submit 2 unverified founds" in prompt
+        assert "mode 10 cannot be checked locally" in prompt
+        assert "[y/N]" in prompt
+        assert submit.call_args.args[0] == 10
+        assert len(submit.call_args.args[1]) == 2
+
+        ctx = _submit_ctx("/x/combined_left_all_10.txt", founds)
+        submit, _ = _run_submit(ctx, [""])
+        submit.assert_not_called()
+
+    def test_mixed_verified_and_unverified_keeps_all_prompt(self):
+        from unittest.mock import patch
+
+        from hate_crack.hashmob_submit import Found, PreparedFounds
+
+        good = _md5_found()
+        unv = Found("a" * 32 + ":s1", b"hc-fixture-2")
+        ctx = _submit_ctx("/x/combined_left_all_0.txt", [good])
+        prepared = PreparedFounds(verified=[good], unverified=[unv])
+        with patch("hate_crack.attacks.prepare_founds", return_value=prepared):
+            submit, ui = _run_submit(ctx, ["y"])
+        prompt = ui.ask.call_args.args[0]
+        assert "1 verified" in prompt and "a=all incl. 1 unverified" in prompt
+        assert len(submit.call_args.args[1]) == 1
+
+        ctx = _submit_ctx("/x/combined_left_all_0.txt", [good])
+        with patch("hate_crack.attacks.prepare_founds", return_value=prepared):
+            submit, _ = _run_submit(ctx, ["a"])
+        assert len(submit.call_args.args[1]) == 2
+
+    def test_reports_invalid_and_never_submits_them(self):
+        from hate_crack.hashmob_submit import Found
+
+        bad = Found("0" * 32, b"hc-fixture-3")
+        ctx = _submit_ctx("/x/combined_left_all_0.txt", [bad, _md5_found()])
+        submit, ui = _run_submit(ctx, ["y"])
+        warned = " ".join(str(c.args[0]) for c in ui.warn.call_args_list)
+        assert "1 invalid" in warned
+        assert len(submit.call_args.args[1]) == 1
+
+    def test_nothing_new_never_prompts_to_submit(self):
+        from hate_crack.hashmob_submit import submitted_key
+
+        found = _md5_found()
+        ctx = _submit_ctx("/x/combined_left_all_0.txt", [found])
+        submit, ui = _run_submit(ctx, [], cache={submitted_key(found, 0)})
+        submit.assert_not_called()
+        ui.ask.assert_not_called()
+        said = " ".join(str(c.args[0]) for c in ui.say.call_args_list)
+        assert "Nothing new" in said
+
+    def test_collect_failure_returns_quietly(self):
+        ctx = _submit_ctx("/x/combined_left_all_0.txt", None)
+        submit, ui = _run_submit(ctx, [])
+        submit.assert_not_called()
+        ui.ask.assert_not_called()
 
 
 class TestHashmobArchivesHandler:
@@ -340,3 +475,29 @@ class TestHashmobCombinedLeftHandler:
         ):
             hashmob_combined_left_handler(ctx)
         mock_dl.assert_not_called()
+
+
+class TestDownloadAllHashmobArchivesOrder:
+    def test_downloads_smallest_first_with_unsized_last(self, tmp_path):
+        entries = [
+            {"name": "big.7z", "url": "https://hashmob.net/big.7z", "file_size": 9000},
+            {"name": "nosize.7z", "url": "https://hashmob.net/nosize.7z"},
+            {
+                "name": "small.7z",
+                "url": "https://hashmob.net/small.7z",
+                "file_size": 10,
+            },
+            {"name": "mid.7z", "url": "https://hashmob.net/mid.7z", "file_size": "500"},
+        ]
+        with (
+            patch("hate_crack.api.get_hcat_wordlists_dir", return_value=str(tmp_path)),
+            patch(
+                "hate_crack.api.download_hashmob_archive", return_value=True
+            ) as mock_dl,
+            patch("hate_crack.api.sys.stdin") as stdin,
+            patch("builtins.input", return_value="y"),
+        ):
+            stdin.isatty.return_value = True
+            download_all_hashmob_archives(entries)
+        order = [call.args[0]["name"] for call in mock_dl.call_args_list]
+        assert order == ["small.7z", "mid.7z", "big.7z", "nosize.7z"]

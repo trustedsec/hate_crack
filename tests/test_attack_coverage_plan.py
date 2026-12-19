@@ -324,3 +324,16 @@ def test_record_only_still_goes_inert_when_identity_is_unknown(env, tmp_path):
     plan = ac.plan_run(spec)
     assert plan.is_inert
     assert plan.record_rows == ()
+
+
+def test_plan_record_texts_skips_charset_lines(env):
+    from hate_crack import attack_coverage
+
+    if attack_coverage._rosetta_expand_charsets is None:
+        pytest.skip(
+            "HashcatRosetta submodule unavailable; charset lines are not canonicalized"
+        )
+    spec = ac.CoverageSpec(hash_file=env["hashes"], masks=("?d?d?d?d", "?l?u,?1?1?1"))
+    plan = ac.plan_run(spec)
+    assert [text for _, text in plan.record_texts] == ["?d?d?d?d"]
+    assert plan.record_texts[0][0] == ac.entry_hash("mask", "?d?d?d?d")

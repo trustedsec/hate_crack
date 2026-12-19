@@ -341,6 +341,9 @@ class RunPlan:
     variant: str = ""
     record_rows: tuple[tuple[int, int], ...] = ()
     wordlist_ids: tuple[int, ...] = ()
+    # ``(entry_h, canonical text)`` for each recorded plain mask; charset
+    # lines are left out. Only mask plans fill it.
+    record_texts: tuple[tuple[int, str], ...] = ()
 
     @property
     def has_overlap(self) -> bool:
@@ -512,6 +515,7 @@ def _plan_entries(
 
     novel: list[str] = []
     record_rows: list[tuple[int, int]] = []
+    record_texts: list[tuple[int, str]] = []
     for entry, entry_h in zip(entries, hashes):
         # Only fully-covered entries are dropped. An entry already tried
         # against one wordlist but not another must still run.
@@ -519,6 +523,8 @@ def _plan_entries(
             continue
         novel.append(entry)
         record_rows.extend((wl_id, entry_h) for wl_id in slots)
+        if kind == "mask" and canonical_mask_entry(entry) == entry:
+            record_texts.append((entry_h, entry))
 
     return _finish_plan(
         kind=kind,
@@ -526,6 +532,7 @@ def _plan_entries(
         novel=novel,
         display=novel,
         record_rows=record_rows,
+        record_texts=record_texts,
         source_path=source_path,
         filterable=filterable,
         target=target,
@@ -579,6 +586,7 @@ def _finish_plan(
     target: str,
     variant: str,
     wordlist_ids: tuple[int, ...],
+    record_texts: list[tuple[int, str]] | None = None,
 ) -> RunPlan:
     covered_count = total - len(novel)
     if not novel:
@@ -603,4 +611,5 @@ def _finish_plan(
         variant=variant,
         record_rows=tuple(record_rows),
         wordlist_ids=wordlist_ids,
+        record_texts=tuple(record_texts or ()),
     )

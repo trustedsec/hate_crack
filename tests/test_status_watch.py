@@ -182,3 +182,23 @@ def test_plateau_fires_only_while_running():
     assert watcher.feed(done) is False
     _, running = sw.parse_line(tick_json(8, limit=8))
     assert watcher.feed(running) is True
+
+
+def test_parse_line_mask_rejected():
+    line = tick_json(5).replace('"status": 3,', '"status": 3, "mask_rejected": 42,')
+    _, tick = sw.parse_line(line)
+    assert tick.mask_rejected == 42
+
+
+@pytest.mark.parametrize("value", ["-1", "true", "false", '"7"', "null"])
+def test_parse_line_mask_rejected_bad_value_is_zero(value):
+    line = tick_json(5).replace(
+        '"status": 3,', f'"status": 3, "mask_rejected": {value},'
+    )
+    _, tick = sw.parse_line(line)
+    assert tick.mask_rejected == 0
+
+
+def test_parse_line_without_mask_rejected_is_zero():
+    _, tick = sw.parse_line(tick_json(5))
+    assert tick.mask_rejected == 0

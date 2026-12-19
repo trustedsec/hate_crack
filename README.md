@@ -362,6 +362,34 @@ The Hashview "all common types" listing sweeps every mode above.
 
 hashcat also ships `tools/krb5db2hashcat.py`, which turns the Kerberos keys in a domain database dump into hashcat lines for modes 28800 (etype 17), 28900 (etype 18) and 38400 (etype 1/2/3). It reads mimikatz `lsadump::dcsync` / `lsadump::lsa /inject` output, impacket `secretsdump.py` and `gosecretsdump` key lines (pass `--realm`, since those carry no salt), and DSInternals `Get-ADDBAccount` / `Get-ADReplAccount` output. Run it from a hashcat source checkout or install, then feed its output to hate_crack as a normal hash file.
 
+### Credential-store extractors
+
+hashcat master has added modes for password managers, backup tools and saved-credential stores, each with an extractor in hashcat's `tools/` directory. hate_crack passes any mode number straight to hashcat, so no hate_crack change is needed: run the extractor from a hashcat source checkout, then feed its output to hate_crack as a normal hash file with that mode. Listed by how much they tend to be worth on an engagement.
+
+| Extractor | Mode | Input | Notes |
+|---|---|---|---|
+| `mremoteng2hashcat.py` | 47700 | mRemoteNG `confCons.xml` | Holds saved RDP and SSH credentials on admin workstations. The KDF is cheap. A file without a custom master password cracks with mRemoteNG's built-in default. For Latin-1 passwords, add `--encoding-to iso-8859-1`. |
+| `filezilla2hashcat.py` | 48300 | FileZilla `sitemanager.xml`, `recentservers.xml` or `filezilla.xml` | Recovers the client master password, which unlocks the saved FTP and SFTP credentials. |
+| `bitwardenserver2hashcat.py` | 23410, 23411 | Self-hosted Bitwarden or Vaultwarden server database | Master password verifiers. |
+| `bitwarden2hashcat.py --pin` | 23420-23423 | Bitwarden client data | The PIN-length hint makes a `?d` brute-force mask. |
+| `openssl2hashcat.py --pbkdf2` | 2310 | File from `openssl enc` (AES-CBC) written with `-pbkdf2` or `-iter` | The file does not record the iteration count or digest; pass them, or `--pbkdf2` alone for the 10000-iteration SHA-256 default. Add `--saltlen` for a non-8-byte salt. Give `-p` or `-a`, since padding alone lets about 1 wrong password in 255 through. |
+| `samourai2hashcat.py` | 2310 | Samourai Wallet or Ashigaru backup (`samourai.txt`, `ashigaru.txt`) | Mode 2310 covers version 2 backups; for a version 1 backup (the Blockchain.info wallet format) the extractor emits a mode 15200 line instead. The password is the wallet's BIP39 passphrase or the backup password. |
+| `wd2hashcat.py` | 47200 | WD My Passport or My Book drive with a JMicron JMS538S, Initio INIC-1607E or PLX OXUF943SE bridge | |
+| `odf2hashcat.py` | 18410 | ODF document saved by LibreOffice 24.8+ with whole-package encryption | Starts on CUDA and HIP GPUs at the default cost only from v8.1.0-77. |
+| `veracrypt2hashcat.py --pim` | 29400 | VeraCrypt 1.26.29+ Argon2id volume | Needs one hash line per PIM. Keyfiles are not supported. |
+| `restic2hashcat.py` | 47300 | restic repository key file from `keys/` | A key file whose scrypt r or p differs from the self-test hash needs `--self-test-disable` in `hcatTuning`. |
+| `borg2hashcat.py` | 47400 | BorgBackup 1.x key file | Borg 2 keys are not supported. |
+| `keyring2hashcat.py` | 36420 | GNOME Keyring file in `~/.local/share/keyrings` | The password is usually the Linux login password. |
+| `rclone2hashcat.py` | 47500 | Encrypted `rclone.conf` | Non-ASCII passwords crack only from NFKC-normalized wordlists. |
+| `cryptomator2hashcat.py` | 47600 | Cryptomator `masterkey.cryptomator` or the vault folder | A vault with a non-default r needs `--self-test-disable` in `hcatTuning`. |
+| `age2hashcat.py` | 47800 | age file encrypted with a passphrase | Uses 256 MiB per candidate at the default logN. Every hash in one run needs the same scrypt work factor. |
+| `aegis2hashcat.py` | 47900 | Aegis authenticator backup | Holds TOTP seeds. |
+| `2fas2hashcat.py` | 48000 | 2FAS authenticator backup | Holds TOTP seeds. |
+| `kopia2hashcat.py` | 48100 | Kopia repository format blob (`kopia.repository`) | scrypt at 64 MiB per candidate. Every hash in a run must share N. PBKDF2-keyed repositories are not supported. |
+| `matrixssss2hashcat.py` | 48200 | Matrix Secret Storage key description (JSON) | Cracks the recovery passphrase, 500,000 PBKDF2 iterations. |
+
+Every row needs a hashcat master build, not a release: the extractors and modes were added after v8.1.0 (v8.1.0-25 to v8.1.0-86), and so were the `--pin`, `--pbkdf2` and `--pim` options of the three older scripts. `hashcat -m <mode> --hash-info` says whether a build has a mode.
+
 -------------------------------------------------------------------
 ## Troubleshooting
 
@@ -824,6 +852,65 @@ The PCFG Attack (option 20) uses hashcat's built-in attack mode 4 when the hashc
 
 `pcfgRuleset`, `pcfgMaxCandidates`, `pcfgMode`, `pcfgSkipBrute` and `pcfgAllLower` apply to the `pcfg_guesser.py` pipe only; the native engine ignores them.
 
+### hashcat directories (`hcatCachePath`, `hcatProfileDir`)
+
+hashcat keeps compiled kernels and wordlist seek databases in a cache, at
+hashcat's default location (`~/.cache/hashcat/cache`) unless told otherwise. Set `hcatCachePath` in
+`config.json` (or `HCAT_CACHE_PATH` in the environment) to share one cache
+across a team box, so each kernel is compiled once:
+
+    "hcatCachePath": "/mnt/hccache"
+
+- The directory must already exist. hashcat refuses a missing one (exit 254)
+  and hate_crack does not create it, because a shared cache is usually a
+  mount; a missing directory is reported at startup and hashcat keeps its
+  default cache.
+- A leading `~` is expanded. A relative path is resolved against hate_crack's
+  own directory.
+- It moves the cache only. The potfile and sessions stay where they are.
+- On a hashcat without `--cache-path` the setting is ignored with a warning.
+- A `--cache-path` written in `hcatTuning` is lifted out and treated as this
+  setting, so it reaches hashcat once. When `hcatCachePath` is empty the
+  `hcatTuning` value is adopted (and validated like the key); when both are set
+  and differ, the config key wins and hate_crack warns that it ignored the
+  `hcatTuning` value.
+
+**Per-engagement profile (`hcatProfileDir`).** hashcat keeps its potfile and
+session files (restore points, logs) in one per-user directory, so cracks and
+sessions from every engagement end up mixed. Set `hcatProfileDir` to give a
+run its own, passed to hashcat as `--profile-dir`:
+
+    HCAT_PROFILE_DIR="$PWD/hashcat-profile" hate_crack.py hashes.txt 1000
+
+or, in `config.json`, `"hcatProfileDir": ".hashcat"`. A relative path resolves
+against the directory you start hate_crack from, and a leading `~` is
+expanded, so that one setting gives every engagement directory its own profile.
+The profile is passed to every attack and to `--show`.
+
+- hate_crack creates the directory (mode 0700) if it is missing; hashcat
+  itself refuses a missing one.
+- The potfile moves with it only while the effective potfile setting is `"auto"`
+  (the `hcatPotfilePath` key, or `--potfile-path auto`; any other
+  `--potfile-path` or `--no-potfile-path` on the command line overrides it). The
+  potfile then becomes `<profile>/hashcat.potfile`. An explicit potfile path
+  stays where it is, because hashcat prefers an explicit `--potfile-path`; only
+  the sessions move.
+- On Linux and macOS the kernel cache does not move (use `hcatCachePath` for
+  that).
+- To resume a session started with a profile, hashcat needs the same
+  `--profile-dir` again: `hashcat --profile-dir <dir> --session <name> --restore`.
+- According to hashcat's source, it skips its "Found ~/.hashcat" notice when a
+  profile is set, but hate_crack still reports a stranded `~/.hashcat`, and
+  `--migrate-hashcat-home` always copies into the shared directory, never into
+  a profile.
+- hashcat brain state (hate_crack's brain dumps under `~/.hate_crack/brain`) is
+  shared across engagements and does not move with the profile.
+- On a hashcat without `--profile-dir` the setting is ignored with a warning,
+  and nothing else changes.
+- A `--profile-dir` written in `hcatTuning` is lifted out. It is adopted when
+  `hcatProfileDir` is empty. If both are set and differ, the config key wins
+  and hate_crack prints a note.
+
 ### Optimized kernels (`optimizedKernelAttacks`)
 
 hashcat's `-O` flag selects optimized kernels, which are substantially faster
@@ -961,6 +1048,8 @@ Three deliberate limits:
   of the same wordlist and rules is correctly recognised as a repeat, but a
   second loopback run has more cracks to recycle and is never skipped.
 
+**Completed masks are rejected on slow-candidate runs.** When a plain mask run (`-a 3`, no rules, increment or custom charsets) finishes cleanly, hate_crack also keeps the mask text. A later slow-candidate run against the same hash file and mode then gets `--reject-masks <hashfile>.reject.hcmask`, rewritten each run, so hashcat drops candidates those masks already tried. It needs a hashcat build that has `--reject-masks`; otherwise nothing is added. A slow-candidate run is one with a literal `-S` (`--slow-candidates`), or a brain client run with client features 1 or 3, whether hate_crack added brain or `hcatTuning` did: that run already generates on the host, so hate_crack adds the `-S` hashcat demands alongside the option. Features 2 runs, and runs with `--backend-vector-width` in `hcatTuning` (hashcat refuses it together with `-S`), do not get it. If the brain fallback retries without brain, the added `-S` and the reject list are dropped again. A `--reject-masks` in `hcatTuning` is left alone. The count of rejected candidates is printed at the end of the run, but only when the run is status-watched (`plateau_stop` set to `notify` or `stop`), because it comes from hashcat's status JSON.
+
 Set `coverage_enabled` to `false` in `config.json` to turn this off, or pass
 `--no-coverage` for a single run — which neither consults nor updates the store.
 
@@ -993,7 +1082,8 @@ every target that file has held.
 Every run records the hashcat build (`hashcat --version`) and hash mode. For
 modes a later hashcat fixed — Kerberos 7500, 13100, 18200, 19600, 19700,
 35300, 35400, 38500 and 39400; 7-Zip 11600; 17240 and 23800; 2300; IKE-PSK
-5300 and 5400 — coverage recorded by an older build, or by a hate_crack
+5300 and 5400; WPA 22000 and 22001; PDF owner passwords 25400; WD drives
+47200 — coverage recorded by an older build, or by a hate_crack
 version that did not record the build, is dropped the first time you attack
 that hash file with a build that has the fix, with a `[!]` line naming the
 hashcat change. Builds are ordered by `git describe` (`v8.0.0-255-g…`), which
@@ -1909,6 +1999,20 @@ Access a submenu for downloading large-scale password corpora and specialized wo
 * Each list is a set of hashes, not plaintexts, still awaiting a crack for that hashcat mode
 * Useful for spotting overlap between your own hash list and hashes the community hasn't cracked yet
 * Supports mode selection from the listed hash counts per algorithm
+
+**Submitting founds** - Sends hashes you cracked from a combined-left list back to Hashmob (submenu item 3, or the `hashmob submit-founds` subcommand)
+* hate_crack runs `hashcat --show` against the list with your potfile and submits each cracked `hash:plaintext` pair. **The plaintexts are uploaded to a third party, Hashmob, and cannot be withdrawn**, so only submit hashes you are free to share
+* A found is **verified** when hate_crack can recompute the hash from the plaintext (unsalted MD5, SHA-1, SHA-2, NTLM and the like). Founds in modes it cannot recompute are **unverified**; they are skipped unless you opt in (`a` at the menu prompt, `--include-unverified` on the command line). A pair that fails verification is reported as invalid and never sent
+* Founds already submitted are remembered and skipped, so re-running is safe
+* The menu asks for a yes with a default of No. The subcommand never prompts and refuses to send without `--yes`. On a first run use `--dry-run`, which prints the verified, unverified, invalid and already-submitted counts and sends nothing
+* Needs `HASHMOB_API_KEY` in `.env`
+
+```bash
+hate_crack.py hashmob submit-founds --file combined_left_all_1000.txt --dry-run
+hate_crack.py hashmob submit-founds --file combined_left_all_1000.txt --yes [--mode N] [--include-unverified]
+```
+
+The mode is read from a `combined_left_<tier>_<mode>.txt` file name; pass `--mode` for any other name. Exit codes: `0` success, a dry run, or nothing new to submit; `1` when `hashcat --show` fails or any batch is rejected or fails; `2` for a usage error (missing file, mode unknown, or neither `--yes` nor `--dry-run`).
 
 -------------------------------------------------------------------
 ### Version History

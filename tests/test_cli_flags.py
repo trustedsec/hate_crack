@@ -134,8 +134,8 @@ def test_no_hashfile_menu_treats_cancel_as_reprompt(monkeypatch, capsys):
     """
     monkeypatch.setattr(hc_main, "hashview_api_key", "dummy")
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    # "" -> interactive_menu returns None (cancel), then "5" exits.
-    answers = iter(["", "5"])
+    # "" -> interactive_menu returns None (cancel), then "99" quits.
+    answers = iter(["", "99"])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     code = _run_main(monkeypatch, [])
     assert code == 0
@@ -147,7 +147,7 @@ def test_no_hashfile_menu_still_warns_on_unrecognized_answer(monkeypatch, capsys
     """A genuinely unrecognized answer must still warn."""
     monkeypatch.setattr(hc_main, "hashview_api_key", "dummy")
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    answers = iter(["7", "5"])
+    answers = iter(["7", "99"])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     code = _run_main(monkeypatch, [])
     assert code == 0
@@ -164,7 +164,7 @@ def test_no_hashfile_menu_honours_wordlist_tools_choice(monkeypatch):
     monkeypatch.setattr(
         hc_main, "wordlist_tools_submenu", lambda: tools_called.append(True)
     )
-    answers = iter(["2", "5"])
+    answers = iter(["80", "99"])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     code = _run_main(monkeypatch, [])
     assert code == 0
@@ -173,7 +173,7 @@ def test_no_hashfile_menu_honours_wordlist_tools_choice(monkeypatch):
 
 
 def test_no_hashfile_menu_honours_mask_tools_choice(monkeypatch):
-    """Mask Tools is item 4 in the reduced menu, and Exit still works at 5."""
+    """Mask Tools uses its main-menu key, 83, and Quit uses 99."""
     monkeypatch.setattr(hc_main, "hashview_api_key", "dummy")
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
     hashview_called = []
@@ -182,12 +182,107 @@ def test_no_hashfile_menu_honours_mask_tools_choice(monkeypatch):
     monkeypatch.setattr(
         hc_main, "mask_tools_submenu", lambda: mask_tools_called.append(True)
     )
-    answers = iter(["4", "5"])
+    answers = iter(["83", "99"])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
     code = _run_main(monkeypatch, [])
     assert code == 0
     assert mask_tools_called == [True]
     assert hashview_called == []
+
+
+def _no_hash_menu_shown(monkeypatch):
+    """Run main() with no hash file and return the items the menu offered."""
+    shown = []
+
+    def _menu(items, *_a, **_kw):
+        shown.append(list(items))
+        return "99"
+
+    monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
+    monkeypatch.setattr(hc_main, "interactive_menu", _menu)
+    assert _run_main(monkeypatch, []) == 0
+    return shown[0]
+
+
+def test_no_hashfile_menu_is_the_registry_rows_that_need_no_hashfile(monkeypatch):
+    """The no-hash menu is derived from MAIN_MENU, not a second list."""
+    from hate_crack.menu_registry import MAIN_MENU
+
+    monkeypatch.setattr(hc_main, "hashview_api_key", "dummy")
+    expected = [(a.key, a.label) for a in MAIN_MENU if not a.needs_hashfile]
+    assert _no_hash_menu_shown(monkeypatch) == expected
+
+
+def test_no_hashfile_menu_offers_every_tool_that_needs_no_hashfile(monkeypatch):
+    monkeypatch.setattr(hc_main, "hashview_api_key", "dummy")
+    keys = [key for key, _label in _no_hash_menu_shown(monkeypatch)]
+    assert keys == ["80", "81", "82", "83", "94", "98", "99"]
+
+
+def test_no_hashfile_menu_hides_hashview_when_unconfigured(monkeypatch):
+    """Same availability rule as the full menu's option 94."""
+    monkeypatch.setattr(hc_main, "hashview_api_key", "")
+    keys = [key for key, _label in _no_hash_menu_shown(monkeypatch)]
+    assert "94" not in keys
+    assert "99" in keys
+
+
+@pytest.mark.parametrize(
+    "choice, handler_attr",
+    [
+        ("81", "rule_tools_submenu"),
+        ("82", "notifications_submenu"),
+        ("98", "show_readme"),
+    ],
+)
+def test_no_hashfile_menu_dispatches_by_main_menu_key(
+    monkeypatch, choice, handler_attr
+):
+    monkeypatch.setattr(hc_main, "hashview_api_key", "dummy")
+    monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
+    called = []
+    monkeypatch.setattr(hc_main, handler_attr, lambda: called.append(True))
+    answers = iter([choice, "99"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(answers))
+    assert _run_main(monkeypatch, []) == 0
+    assert called == [True]
+
+
+def test_no_hashfile_menu_continues_once_hashview_loads_a_hashfile(
+    monkeypatch, tmp_path
+):
+    """Choosing 94 and loading a hash file leaves the no-hash menu."""
+    hashfile = tmp_path / "hashes.txt"
+    hashfile.write_text("$1$abc$def\n")
+
+    def _fake_hashview_api():
+        hc_main.hcatHashFile = str(hashfile)
+        hc_main.hcatHashFileOrig = str(hashfile)
+        hc_main.hcatHashType = "500"
+
+    class _ReachedMainMenu(Exception):
+        pass
+
+    menus = []
+
+    def _menu(items, *_a, **kw):
+        menus.append(kw.get("title"))
+        if len(menus) == 1:
+            return "94"
+        raise _ReachedMainMenu
+
+    monkeypatch.setattr(hc_main, "hashview_api_key", "dummy")
+    monkeypatch.setattr(hc_main, "hcatHashFile", None)
+    monkeypatch.setattr(hc_main, "hcatHashFileOrig", None)
+    monkeypatch.setattr(hc_main, "hcatHashType", None)
+    monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
+    monkeypatch.setattr(hc_main, "hashview_api", _fake_hashview_api)
+    monkeypatch.setattr(hc_main, "_run_hashcat_show", lambda *_a, **_kw: None)
+    monkeypatch.setattr(hc_main, "interactive_menu", _menu)
+    monkeypatch.setattr(sys, "argv", ["hate_crack.py"])
+    with pytest.raises(_ReachedMainMenu):
+        hc_main.main()
+    assert len(menus) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -222,21 +317,21 @@ def test_weakpass_default_rank(monkeypatch):
 # ---------------------------------------------------------------------------
 def test_potfile_path_flag(monkeypatch):
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "5")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "99")
     _run_main(monkeypatch, ["--potfile-path", "/tmp/test.pot"])
     assert hc_main.hcatPotfilePath == "/tmp/test.pot"
 
 
 def test_no_potfile_path_flag(monkeypatch):
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "5")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "99")
     _run_main(monkeypatch, ["--no-potfile-path"])
     assert hc_main.hcatPotfilePath == ""
 
 
 def test_potfile_path_empty_string_reverts_to_default(monkeypatch):
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "5")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "99")
     _run_main(monkeypatch, ["--potfile-path", ""])
     assert hc_main.hcatPotfilePath == ""
 
@@ -246,7 +341,7 @@ def test_potfile_path_empty_string_reverts_to_default(monkeypatch):
 # ---------------------------------------------------------------------------
 def test_debug_flag(monkeypatch):
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "5")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "99")
     _run_main(monkeypatch, ["--debug"])
     assert hc_main.debug_mode is True
 
@@ -273,7 +368,7 @@ def test_positional_hashfile_only_enters_menu(monkeypatch, tmp_path):
     hashfile = tmp_path / "hashes.txt"
     hashfile.write_text("aabbccdd\n")
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "5")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "99")
     code = _run_main(monkeypatch, [str(hashfile)])
     assert code == 0
 
@@ -281,7 +376,7 @@ def test_positional_hashfile_only_enters_menu(monkeypatch, tmp_path):
 def test_no_args_enters_menu(monkeypatch):
     """No arguments falls through to the interactive menu."""
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "5")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "99")
     code = _run_main(monkeypatch, [])
     assert code == 0
 
@@ -493,7 +588,7 @@ def test_argparse_missing_required_args(monkeypatch, argv):
 def test_potfile_path_and_no_potfile_path_conflict(monkeypatch):
     """Both --potfile-path and --no-potfile-path should still parse (not mutually exclusive in argparse)."""
     monkeypatch.setattr(hc_main, "ascii_art", lambda: None)
-    monkeypatch.setattr("builtins.input", lambda _prompt="": "5")
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "99")
     # --potfile-path wins because it's checked second in the dispatch logic
     code = _run_main(
         monkeypatch, ["--potfile-path", "/tmp/test.pot", "--no-potfile-path"]
