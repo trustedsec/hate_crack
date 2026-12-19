@@ -25,7 +25,12 @@ from hate_crack.config_loader import (
 )
 from hate_crack.config_schema import CONFIG_SCHEMA, ConfigValueError
 from hate_crack.formatting import print_multicolumn_list
-from hate_crack.progress import TransferProgress
+from hate_crack.progress import (
+    TransferProgress,
+    active_board,
+    new_transfer,
+    transfer_board,
+)
 from hate_crack import hashcat_paths
 from hate_crack.plaintext import encode_hex_wrapper
 from hate_crack.hashview_cache import append_to_cache, cache_key, load_cache
@@ -142,6 +147,25 @@ def _is_hashmob_host(url: str) -> bool:
     return bool(hostname) and hostname.lower() in _HASHMOB_HOSTS
 
 
+def _print_above_progress(fn: Callable[[], object]) -> None:
+    """Run a UI print, above the download board when one is live.
+
+    A line printed straight to the terminal while a :class:`TransferBoard` is
+    drawn lands below its rows, and the next repaint then climbs back over the
+    wrong lines. Routing through the board keeps the rows at the bottom.
+    """
+    board = active_board()
+    if board is None:
+        fn()
+    else:
+        board.above(fn)
+
+
+def _say_above_progress(message: str) -> None:
+    """``get_ui().say(message)``, above the download board when one is live."""
+    _print_above_progress(lambda: get_ui().say(message))
+
+
 def _stream_response_to_file(
     r,
     dest_path: str,
@@ -159,7 +183,11 @@ def _stream_response_to_file(
         except Exception:
             pass
         downloaded = 0
-        progress = TransferProgress(total) if show_progress else None
+        progress = (
+            new_transfer(total, label=label or os.path.basename(dest_path))
+            if show_progress
+            else None
+        )
         os.makedirs(os.path.dirname(os.path.abspath(dest_path)), exist_ok=True)
         with open(temp_path, "wb") as f:
             for chunk in r.iter_content(chunk_size=chunk_size):
@@ -171,19 +199,24 @@ def _stream_response_to_file(
         if progress is not None:
             progress.finish()
         os.replace(temp_path, dest_path)
-        get_ui().say(f"Downloaded {dest_path}")
+        _say_above_progress(f"Downloaded {dest_path}")
         return True
     except KeyboardInterrupt:
-        get_ui().say("\nKeyboard interrupt: Cleaning up partial download...")
+        _print_above_progress(
+            lambda: get_ui().say(
+                "\nKeyboard interrupt: Cleaning up partial download..."
+            )
+        )
         if os.path.exists(temp_path):
             try:
                 os.remove(temp_path)
-                get_ui().say(f"Removed partial file: {temp_path}")
+                _say_above_progress(f"Removed partial file: {temp_path}")
             except Exception as e:
-                get_ui().say(f"Failed to remove partial file: {e}")
+                _say_above_progress(f"Failed to remove partial file: {e}")
         raise
     except Exception as e:
-        get_ui().error(f"Error during download: {e}")
+        message = f"Error during download: {e}"
+        _print_above_progress(lambda: get_ui().error(message))
         if os.path.exists(temp_path):
             try:
                 os.remove(temp_path)
@@ -3493,6 +3526,22 @@ def download_hashmob_archive(entry_or_file_name, out_path=None, *, confirm=True)
     return ok
 
 
+def _hashmob_smallest_first(entries):
+    """Return ``entries`` ordered by listed ``file_size``, smallest first.
+
+    Used by the download-all paths so the quick wins land before the
+    multi-gigabyte corpora: an interrupted batch keeps the most files, and the
+    operator has something usable early. An entry with no numeric size sorts
+    last, and the sort is stable, so ties keep the listing's order.
+    """
+
+    def _key(entry):
+        size = str(entry.get("file_size", "")).strip()
+        return (0, int(size)) if size.isdigit() else (1, 0)
+
+    return sorted(entries, key=_key)
+
+
 def download_all_hashmob_archives(entries, out_dir=None):
     """Download every archive in ``entries`` (as returned by
     :func:`list_hashmob_archives`), one at a time.
@@ -3501,7 +3550,8 @@ def download_all_hashmob_archives(entries, out_dir=None):
     confirmation naming the count and the summed size is taken up front and
     the per-archive prompt is suppressed -- being asked a dozen times is how
     an operator stops reading the question. A non-interactive context
-    declines, same as the single-archive path.
+    declines, same as the single-archive path. Archives download smallest
+    first (see :func:`_hashmob_smallest_first`).
 
     Downloads are sequential, not parallel: these are multi-gigabyte files
     and running them concurrently only splits the same bandwidth while
@@ -3515,7 +3565,9 @@ def download_all_hashmob_archives(entries, out_dir=None):
     skipped, because nothing local can distinguish the two cases.
     """
     counts = {"succeeded": 0, "failed": 0, "skipped": 0}
-    entries = [e for e in (entries or []) if isinstance(e, dict)]
+    entries = _hashmob_smallest_first(
+        [e for e in (entries or []) if isinstance(e, dict)]
+    )
     if not entries:
         return counts
 
@@ -4012,31 +4064,35 @@ def list_and_download_official_wordlists():
                 return file_name
             return None
 
+        def _download_each(file_names):
+            """Download ``file_names`` one at a time; return those that succeeded.
+
+            Sequential on purpose. Each download draws its own single-line
+            progress bar with carriage returns, so concurrent downloads
+            overwrite each other's bar on the same terminal row and the ETA
+            jumps between files. These are large files on one link, so running
+            them in parallel only split the bandwidth anyway.
+            """
+            succeeded = []
+            for fn in file_names:
+                try:
+                    if _download_wordlist_only(fn):
+                        succeeded.append(fn)
+                except Exception as exc:
+                    get_ui().warn(f"[!] Failed to download {fn}: {exc}")
+            return succeeded
+
         if sel.lower() == "a":
             try:
                 entries_to_download = []
-                for entry in data:
+                for entry in _hashmob_smallest_first(data):
                     file_name = entry.get("file_name")
                     if not file_name:
                         get_ui().say("No file_name found for an entry, skipping.")
                         continue
                     entries_to_download.append(file_name)
 
-                # Parallelize downloads, tracking which ones succeeded
-                succeeded_downloads = []
-                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-                    futures = {
-                        executor.submit(_download_wordlist_only, fn): fn
-                        for fn in entries_to_download
-                    }
-                    for future in concurrent.futures.as_completed(futures):
-                        file_name = futures[future]
-                        try:
-                            result = future.result()
-                            if result:
-                                succeeded_downloads.append(result)
-                        except Exception as exc:
-                            get_ui().warn(f"[!] Failed to download {file_name}: {exc}")
+                succeeded_downloads = _download_each(entries_to_download)
 
                 # Run cleanups sequentially only for successfully downloaded files
                 for file_name in succeeded_downloads:
@@ -4089,21 +4145,7 @@ def list_and_download_official_wordlists():
                     continue
                 entries_to_download.append(file_name)
 
-            # Parallelize downloads, tracking which ones succeeded
-            succeeded_downloads = []
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-                futures = {
-                    executor.submit(_download_wordlist_only, fn): fn
-                    for fn in entries_to_download
-                }
-                for future in concurrent.futures.as_completed(futures):
-                    file_name = futures[future]
-                    try:
-                        result = future.result()
-                        if result:
-                            succeeded_downloads.append(result)
-                    except Exception as exc:
-                        get_ui().warn(f"[!] Failed to download {file_name}: {exc}")
+            succeeded_downloads = _download_each(entries_to_download)
 
             # Run cleanups sequentially only for successfully downloaded files
             for file_name in succeeded_downloads:
@@ -4235,7 +4277,11 @@ def list_and_download_hashmob_masks(masks_dir=None):
     succeeded = 0
     failed = 0
     # Use max_workers=8 for network I/O; thread overhead is negligible for I/O-bound ops
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+    # One progress row per concurrent download (see TransferBoard).
+    with (
+        transfer_board(),
+        concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor,
+    ):
         futures = {
             executor.submit(download_hashmob_mask, fn, op): fn for fn, op in jobs
         }
@@ -4335,7 +4381,11 @@ def list_and_download_hashmob_rules(rules_dir=None):
     succeeded = 0
     failed = 0
     # Use max_workers=8 for network I/O; thread overhead is negligible for I/O-bound ops
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+    # One progress row per concurrent download (see TransferBoard).
+    with (
+        transfer_board(),
+        concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor,
+    ):
         futures = {
             executor.submit(download_hashmob_rule, fn, op, rt): fn
             for fn, op, rt in jobs

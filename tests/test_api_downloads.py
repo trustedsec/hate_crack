@@ -1,5 +1,7 @@
 import json
 import os
+import threading
+import time
 
 import pytest
 from unittest.mock import MagicMock, call, patch
@@ -4054,3 +4056,79 @@ class TestOfficialWordlistAdditiveReplacement:
         mock_replace.assert_called_once_with(
             "hashmob.net_2026-09-13.tiny.found.7z", str(wordlists_dir)
         )
+
+
+class TestOfficialWordlistsDownloadSequentially:
+    """Downloads run one at a time, smallest first.
+
+    Each download draws a single-line progress bar, so overlapping downloads
+    overwrite each other's bar and the ETA jumps between files.
+    """
+
+    def _run(self, tmp_path, api_data, selection, download):
+        wordlists_dir = tmp_path / "wordlists"
+        wordlists_dir.mkdir()
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.json.return_value = api_data
+        stdin = MagicMock()
+        stdin.isatty.return_value = True
+        with (
+            patch("hate_crack.api.requests.get", return_value=resp),
+            patch(
+                "hate_crack.api.get_hcat_wordlists_dir", return_value=str(wordlists_dir)
+            ),
+            patch(
+                "hate_crack.api.download_official_wordlist", side_effect=download
+            ) as mock_dl,
+            patch("hate_crack.api._replace_older_hashmob_found"),
+            patch("hate_crack.api.sys.stdin", stdin),
+            patch("builtins.input", return_value=selection),
+        ):
+            list_and_download_official_wordlists()
+        return mock_dl
+
+    def test_download_all_goes_smallest_first_with_unsized_last(self, tmp_path):
+        api_data = [
+            {"file_name": "big.7z", "file_size": 9000},
+            {"file_name": "nosize.7z"},
+            {"file_name": "small.7z", "file_size": 10},
+            {"file_name": "mid.7z", "file_size": "500"},
+        ]
+        mock_dl = self._run(tmp_path, api_data, "a", lambda fn: True)
+        order = [c.args[0] for c in mock_dl.call_args_list]
+        assert order == ["small.7z", "mid.7z", "big.7z", "nosize.7z"]
+
+    @pytest.mark.parametrize("selection", ["a", "1-4"])
+    def test_downloads_never_overlap(self, tmp_path, selection):
+        lock = threading.Lock()
+        state = {"active": 0, "peak": 0}
+
+        def download(fn):
+            with lock:
+                state["active"] += 1
+                state["peak"] = max(state["peak"], state["active"])
+            time.sleep(0.05)
+            with lock:
+                state["active"] -= 1
+            return True
+
+        api_data = [{"file_name": f"w{i}.7z", "file_size": i} for i in range(1, 5)]
+        mock_dl = self._run(tmp_path, api_data, selection, download)
+        assert mock_dl.call_count == 4
+        assert state["peak"] == 1, "wordlist downloads ran concurrently"
+
+    def test_a_failure_does_not_stop_the_rest(self, tmp_path):
+        api_data = [{"file_name": f"w{i}.7z", "file_size": i} for i in range(1, 4)]
+
+        def download(fn):
+            if fn == "w1.7z":
+                raise RuntimeError("boom")
+            return True
+
+        mock_dl = self._run(tmp_path, api_data, "a", download)
+        assert [c.args[0] for c in mock_dl.call_args_list] == [
+            "w1.7z",
+            "w2.7z",
+            "w3.7z",
+        ]

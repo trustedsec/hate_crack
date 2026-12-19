@@ -475,3 +475,29 @@ class TestHashmobCombinedLeftHandler:
         ):
             hashmob_combined_left_handler(ctx)
         mock_dl.assert_not_called()
+
+
+class TestDownloadAllHashmobArchivesOrder:
+    def test_downloads_smallest_first_with_unsized_last(self, tmp_path):
+        entries = [
+            {"name": "big.7z", "url": "https://hashmob.net/big.7z", "file_size": 9000},
+            {"name": "nosize.7z", "url": "https://hashmob.net/nosize.7z"},
+            {
+                "name": "small.7z",
+                "url": "https://hashmob.net/small.7z",
+                "file_size": 10,
+            },
+            {"name": "mid.7z", "url": "https://hashmob.net/mid.7z", "file_size": "500"},
+        ]
+        with (
+            patch("hate_crack.api.get_hcat_wordlists_dir", return_value=str(tmp_path)),
+            patch(
+                "hate_crack.api.download_hashmob_archive", return_value=True
+            ) as mock_dl,
+            patch("hate_crack.api.sys.stdin") as stdin,
+            patch("builtins.input", return_value="y"),
+        ):
+            stdin.isatty.return_value = True
+            download_all_hashmob_archives(entries)
+        order = [call.args[0]["name"] for call in mock_dl.call_args_list]
+        assert order == ["small.7z", "mid.7z", "big.7z", "nosize.7z"]
