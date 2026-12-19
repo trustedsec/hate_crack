@@ -34,6 +34,7 @@ dependencies = [
 
 [project.scripts]
 hate_crack = "hate_crack.__main__:main"
+hate_crack-tui = "hate_crack.tui.__main__:main"
 
 [project.optional-dependencies]
 tui = [

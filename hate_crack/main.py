@@ -11978,6 +11978,14 @@ def main():
             action="store_true",
             help="Confirm that the founds may be uploaded to Hashmob",
         )
+
+        tui_parser = subparsers.add_parser(
+            "tui", help="Open the Textual dashboard (needs the tui extra)"
+        )
+        tui_parser.add_argument("hashfile", help="Path to hash file to crack")
+        tui_parser.add_argument(
+            "hashtype", help="Hashcat hash type (e.g. 1000 for NTLM)"
+        )
         return parser, hashview_parser
 
     # Removed add_common_args(parser) since config items are now only set via config file
@@ -12025,6 +12033,7 @@ def main():
         "hashview" in argv
         or "coverage" in argv
         or "hashmob" in argv
+        or "tui" in argv
         or has_attack_subcommand
     )
     parser, hashview_parser = _build_parser(
@@ -12566,6 +12575,12 @@ def main():
             )
         else:
             get_ui().say("No hashes found in POT file.")
+
+    if getattr(args, "command", None) == "tui":
+        # Imported here so the rich menu never loads the TUI package.
+        from hate_crack.tui import run_tui
+
+        sys.exit(run_tui(hcatHashFile, hcatHashType, _coverage_report(hcatHashFile)))
 
     if non_interactive:
         sys.exit(_noninteractive.run_noninteractive(_attack_ctx(), args))
