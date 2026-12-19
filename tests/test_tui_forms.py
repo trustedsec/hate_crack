@@ -97,6 +97,16 @@ def test_unsupported_action_raises():
         forms.fields_for(spec)
 
 
+@pytest.mark.parametrize("kw", [{"action": "append"}, {"nargs": "+"}])
+def test_multi_choice_is_unsupported(kw):
+    def add(p):
+        p.add_argument("--m", choices=["a", "b"], **kw)
+
+    spec = noninteractive.AttackSpec("x", "x", add, lambda c, a: 0)
+    with pytest.raises(forms.UnsupportedField):
+        forms.fields_for(spec)
+
+
 def test_forms_has_no_textual_import():
     src = pathlib.Path(forms.__file__).read_text()
     assert "textual" not in src.replace("must not import textual", "")

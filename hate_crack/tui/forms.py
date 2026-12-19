@@ -9,7 +9,7 @@ dash or contain spaces survive. This module must not import textual.
 
 import argparse
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NoReturn
 
 from hate_crack.noninteractive import AttackSpec
 
@@ -35,7 +35,7 @@ class Field:
 
 
 class _RaisingParser(argparse.ArgumentParser):
-    def error(self, message: str):  # type: ignore[override]
+    def error(self, message: str) -> NoReturn:
         raise FormError(message)
 
 
@@ -72,6 +72,9 @@ def fields_for(spec: AttackSpec) -> list[Field]:
             fields.append(Field(kind="switch", **common))
         elif isinstance(action, (argparse._StoreAction, argparse._AppendAction)):
             is_append = isinstance(action, argparse._AppendAction)
+            is_multi = is_append or action.nargs in ("+", "*")
+            if action.choices is not None and is_multi:
+                raise UnsupportedField(spec.name, action.dest)
             if action.choices is not None:
                 fields.append(
                     Field(
@@ -80,7 +83,7 @@ def fields_for(spec: AttackSpec) -> list[Field]:
                         **common,
                     )
                 )
-            elif is_append or action.nargs in ("+", "*"):
+            elif is_multi:
                 fields.append(Field(kind="multi", append=is_append, **common))
             elif action.type is int:
                 fields.append(Field(kind="int", **common))
