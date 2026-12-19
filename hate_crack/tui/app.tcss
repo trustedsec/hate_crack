@@ -48,6 +48,18 @@ TextArea {
     padding: 0 1;
 }
 
+#passes,
+#recovered,
+#banner,
+#progress {
+    padding: 0 1;
+}
+
+#output {
+    height: 1fr;
+    border-top: solid $primary-darken-2;
+}
+
 #form-error {
     color: $error;
 }

@@ -5,14 +5,56 @@ from textual.widgets import Input, ListView, Select, Static, Switch, TextArea
 from hate_crack.noninteractive import ATTACK_SPECS, AttackSpec
 from hate_crack.tui import forms
 from hate_crack.tui.app import HateCrackApp
+from hate_crack.tui.runner import child_argv
 from hate_crack.tui.screens import FormScreen, PickerScreen
 
 SPECS = {s.name: s for s in ATTACK_SPECS}
 
 
+class _Run:
+    def __init__(self, cmd, **kw):
+        self.cmd = cmd
+        self.running = True
+
+    def start(self):
+        pass
+
+    def send_key(self, k):
+        pass
+
+    def interrupt(self):
+        pass
+
+    def close(self, grace=10.0):
+        self.running = False
+
+    def resize(self, rows, cols):
+        pass
+
+
+class _Factory:
+    """Records runs; `started` gives back (attack, argv) as the form built them."""
+
+    def __init__(self):
+        self.runs = []
+
+    def __call__(self, cmd, **kw):
+        run = _Run(cmd, **kw)
+        self.runs.append(run)
+        return run
+
+    @property
+    def started(self):
+        at = len(child_argv("x", "h", "1", [])) - 3  # index of the attack name
+        return [(r.cmd[at], r.cmd[at + 3 :]) for r in self.runs]
+
+
 def _app():
     return HateCrackApp(
-        hashfile="/tmp/some/hashes.txt", hashtype="1000", coverage_text="none yet"
+        hashfile="/tmp/some/hashes.txt",
+        hashtype="1000",
+        coverage_text="none yet",
+        run_factory=_Factory(),
     )
 
 
@@ -77,7 +119,7 @@ def test_invalid_form_shows_error_and_does_not_start():
             assert "--wordlist" in str(
                 app.screen.query_one("#form-error", Static).render()
             )
-            assert app.started_runs == []
+            assert app.run_factory.started == []
 
     asyncio.run(go())
 
@@ -91,7 +133,7 @@ def test_valid_form_starts_run_with_argv():
             app.screen.query_one("#field-wordlist", Input).value = "w.txt"
             await pilot.click("#run")
             await pilot.pause()
-            assert app.started_runs == [("quick", ["--wordlist=w.txt"])]
+            assert app.run_factory.started == [("quick", ["--wordlist=w.txt"])]
 
     asyncio.run(go())
 
@@ -111,7 +153,7 @@ def test_markup_in_values_is_shown_literally():
             await pilot.click("#run")
             await pilot.pause()
             assert "-[/x]" in _error_text(app)
-            assert app.started_runs == []
+            assert app.run_factory.started == []
 
     asyncio.run(go())
 
@@ -125,7 +167,7 @@ def test_markup_in_wordlist_value_reaches_argv():
             app.screen.query_one("#field-wordlist", Input).value = "[bad"
             await pilot.click("#run")
             await pilot.pause()
-            assert app.started_runs == [("quick", ["--wordlist=[bad"])]
+            assert app.run_factory.started == [("quick", ["--wordlist=[bad"])]
 
     asyncio.run(go())
 
@@ -149,7 +191,7 @@ def test_multi_field_round_trip():
             app.screen.query_one("#field-wordlists", TextArea).text = "a.txt\n\nb.txt\n"
             await pilot.click("#run")
             await pilot.pause()
-            assert app.started_runs == [
+            assert app.run_factory.started == [
                 ("combinator", ["--wordlist", "a.txt", "b.txt"])
             ]
 
@@ -167,7 +209,10 @@ def test_choice_field_round_trip():
             sel.value = "95"
             await pilot.click("#run")
             await pilot.pause()
-            assert app.started_runs[-1][1] == ["--corpus=c.txt", "--rule-coverage=95"]
+            assert app.run_factory.started[-1][1] == [
+                "--corpus=c.txt",
+                "--rule-coverage=95",
+            ]
 
     asyncio.run(go())
 
@@ -188,12 +233,12 @@ def test_required_choice_without_default_must_be_chosen():
             await pilot.click("#run")
             await pilot.pause()
             assert "--mode" in _error_text(app)
-            assert app.started_runs == []
+            assert app.run_factory.started == []
             sel.value = "b"
             # Button ignores presses while its 0.2s active flash is running.
             await pilot.pause(0.3)
             await pilot.click("#run")
             await pilot.pause()
-            assert app.started_runs == [("probe", ["--mode=b"])]
+            assert app.run_factory.started == [("probe", ["--mode=b"])]
 
     asyncio.run(go())

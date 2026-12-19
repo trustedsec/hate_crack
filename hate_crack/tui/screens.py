@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 from typing import TYPE_CHECKING, cast
 
 from rich.markup import escape
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -17,6 +19,8 @@ from textual.widgets import (
     Label,
     ListItem,
     ListView,
+    ProgressBar,
+    RichLog,
     Select,
     Static,
     Switch,
@@ -136,3 +140,142 @@ class FormScreen(Screen):
             return
         error.update("")
         cast("HateCrackApp", self.app).start_run(self.spec.name, argv)
+
+
+BANNER_NO_STATUS = "Status unavailable (this hashcat has no --status-json)"
+
+
+def exit_banner(code: int) -> str:
+    if code == 0:
+        return "Finished"
+    if code == 3:
+        return "Nothing to run: every pass was already covered"
+    return f"Failed (exit {code}) — see output"
+
+
+class RunScreen(Screen):
+    """Live dashboard for one attack run.
+
+    Callbacks from the run's reader threads reach the widgets only through
+    the public feed_* methods, which the app calls via call_from_thread.
+    """
+
+    BINDINGS = [
+        *(
+            Binding(k, f"key('{k}')", desc, show=True)
+            for k, desc in (
+                ("s", "Status"),
+                ("p", "Pause"),
+                ("r", "Resume"),
+                ("b", "Bypass"),
+                ("c", "Checkpoint"),
+                ("q", "Quit attack"),
+            )
+        ),
+        Binding("ctrl+c", "interrupt", "Interrupt"),
+        Binding("escape", "back", "Back"),
+        Binding("ctrl+q", "app.quit", "Quit"),
+    ]
+
+    def __init__(self, attack: str) -> None:
+        super().__init__()
+        self.attack = attack
+        self.finished = False
+        self._partial = ""
+        self._ticked = False
+        self._pass_no: int | None = None
+        self._skipped = 0
+
+    def compose(self) -> ComposeResult:
+        yield Static(f"run: {self.attack}", id="header", markup=False)
+        yield Static("", id="passes", markup=False)
+        yield ProgressBar(id="progress", show_eta=False)
+        yield Static("", id="recovered", markup=False)
+        yield Static("Running", id="banner", markup=False)
+        yield RichLog(id="output", wrap=True, markup=False, highlight=False)
+        yield Footer()
+
+    def on_mount(self) -> None:
+        cast("HateCrackApp", self.app).begin_run(self)
+
+    def on_resize(self, event) -> None:
+        cast("HateCrackApp", self.app).resize_run(
+            max(5, event.size.height - 6), max(20, event.size.width - 2)
+        )
+
+    # Actions -----------------------------------------------------------------
+
+    def action_key(self, key: str) -> None:
+        if not self.finished:
+            cast("HateCrackApp", self.app).send_run_key(key)
+
+    def action_interrupt(self) -> None:
+        if not self.finished:
+            cast("HateCrackApp", self.app).interrupt_run()
+
+    def action_back(self) -> None:
+        if self.finished:
+            self.app.pop_screen()
+        else:
+            self.notify("A run is in progress: Ctrl+C interrupts it.")
+
+    # Fed from the run's callbacks --------------------------------------------
+
+    def feed_output(self, text: str) -> None:
+        self._partial += text
+        *lines, self._partial = self._partial.split("\n")
+        for line in lines:
+            self._write_line(line)
+
+    def _write_line(self, line: str) -> None:
+        # A carriage return redraws the line: only the last segment is visible.
+        line = line.rstrip("\r").rsplit("\r", 1)[-1]
+        self.query_one("#output", RichLog).write(Text.from_ansi(line))
+
+    def feed_event(self, ev: dict) -> None:
+        kind = ev.get("event")
+        if kind == "tick":
+            self._ticked = True
+            bar = self.query_one("#progress", ProgressBar)
+            bar.update(
+                total=ev.get("progress_total") or None,
+                progress=ev.get("progress_done") or 0,
+            )
+            text = f"{ev.get('recovered', 0)}/{ev.get('total', 0)} recovered"
+            if ev.get("est_hour"):
+                text += f"  next hour ~{ev['est_hour']}"
+            if ev.get("limit"):
+                text += f"  ceiling ~{ev['limit']}"
+            self.query_one("#recovered", Static).update(text)
+        elif kind == "launch":
+            self._pass_no = ev.get("pass_no")
+            self._refresh_passes()
+        elif kind == "skip":
+            self._skipped += 1
+            self._refresh_passes()
+
+    def _refresh_passes(self) -> None:
+        parts = []
+        if self._pass_no is not None:
+            parts.append(f"pass {self._pass_no}")
+        if self._skipped:
+            parts.append(f"{self._skipped} skipped (covered)")
+        self.query_one("#passes", Static).update("  ".join(parts))
+
+    def feed_exit(self, code: int) -> None:
+        self.finished = True
+        if self._partial:
+            self._write_line(self._partial)
+            self._partial = ""
+        if not self._ticked:
+            self.query_one("#progress", ProgressBar).display = False
+            self.query_one("#recovered", Static).update(BANNER_NO_STATUS)
+        self.query_one("#banner", Static).update(exit_banner(code))
+
+
+def safe_post(app, fn, *args) -> None:
+    """Marshal a callback to the UI thread; a closed app is not an error."""
+    if not app.is_running:
+        return
+    with contextlib.suppress(Exception):
+        app.call_from_thread(fn, *args)
