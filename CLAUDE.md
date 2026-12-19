@@ -664,6 +664,8 @@ small single-purpose ones:
 | `plaintext.py`, `noninteractive.py`, `username_detect.py`, `menu.py`, `formatting.py`, `progress.py`, `cli.py`, `hashview_cache.py`, `session_log.py` | 60–165 each | small, single-purpose helpers |
 | `hashmob_submit.py` | ~100 | pure parse/validate/format helpers for submitting founds to Hashmob: `--show` line parsing, mode inference from combined-left names, local verification, wire-line hex-wrapping |
 | `ui/` | 434 total | UI backend seam: a `UI` Protocol with `PlainUI` and `RichUI` implementations, `resolve_backend_name`/`build_ui`, and `get_ui`/`set_ui`/`reset_ui` — see Config System for `ui_backend` |
+| `run_events.py` | small | event channel for a scripted run: launch/tick/skip/done JSON lines on the fd named by `HATE_CRACK_EVENTS_FD`; also turns on `--status-json` watching regardless of `plateau_stop`. No textual import |
+| `tui/` | several files | `hate_crack tui` / `hate_crack-tui`: `forms.py` (forms introspected from each spec's argparse arguments) and `runner.py` (pty child runner) import no textual; `app.py`, `screens.py`, `app.tcss` are the Textual app (optional `tui` extra) |
 | `notify/` | 871 total | Pushover notifications — see below |
 
 **`attack_coverage.py`** (#273) records which rule lines, mask lines and
@@ -756,6 +758,10 @@ Alongside the interactive menu, `main.py` exposes scripted entry points:
   live, blocking on a stdin nothing is attached to.
   `tests/test_noninteractive_attacks.py` pins the derivation in both
   directions.
+
+  A new row appears in the TUI (`hate_crack tui`) automatically, with a form
+  introspected from its arguments; `test_every_attack_spec_renders` in
+  `tests/test_tui_forms.py` guards that.
 
   Still interactive-only, as #340 scoped it: `hcatMarkovBruteForce`,
   `hcatGenerateRules`, `hcatRosetta`, `hcatOllama`, and Extensive Pure_Hate
@@ -922,17 +928,30 @@ Wordlist path handling still lives in `_normalize_wordlist_setting()` in
 `main.py`; the loader handles `path`-typed keys (one `expanduser` pass
 post-merge, empty string stays empty) but wordlist normalization is separate.
 
-### No full-screen UI backend
+### No full-screen UI backend (the `tui` entry point is separate)
 
-A Textual full-screen backend (`ui_backend=textual`) shipped on nightlies and
+A Textual full-screen *backend* (`ui_backend=textual`) shipped on nightlies and
 was **removed on 2026-10-13 at the maintainer's request**: the backends are
 `rich` (default) and `plain`. Design and verify UI changes against `RichUI`,
 with `PlainUI` kept byte-identical to bare `print`/`input`. Do not reintroduce
-a full-screen backend unasked.
+a full-screen backend behind `ui_backend`.
 
 `textual` stays a valid config value so an existing config keeps starting:
 `hate_crack.ui.RETIRED_BACKENDS` maps it to `rich`, and `main()` prints a
 one-line notice. `tests/test_ui_startup_wiring.py` pins that.
+
+**A separate `hate_crack tui` entry point was requested by the maintainer on
+2026-12-19 and is sanctioned.** It is not a backend and does not touch
+`ui.BACKENDS`. It is a child-process design because of what sank the backend:
+a worker-thread prompt loop, SIGINT delivered only to the main thread, tty-mode
+fights with hashcat, and stray child output corrupting the screen. Each run is
+the scripted subcommand (`python -m hate_crack --exit-code-on-skip <attack> ...`)
+as a child on a pty the app owns, reporting through `HATE_CRACK_EVENTS_FD`
+(`run_events.py`); the app never calls attack code in-process. Textual is an
+optional `tui` extra; `atomic-agents` caps `textual<6`, so it runs on 5.3.x and
+`pyproject.toml` carries only a `>=5.3.0` floor on purpose. Scripted runs skip
+the update check. Keep `run_events.py`, `tui/forms.py` and `tui/runner.py`
+free of textual imports.
 
 **List prompts get arrow keys through readline history.** A prompt that prints
 a list and reads free text passes `ask(choices=[(key, label), ...])`; `PlainUI`

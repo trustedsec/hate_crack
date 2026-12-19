@@ -191,6 +191,18 @@ You can also use Python directly:
 python hate_crack.py
 ```
 
+### Full-screen TUI
+
+`hate_crack tui <hash_file> <hash_type>` (or `hate_crack-tui`, the same thing) opens a Textual attack runner. It needs the `tui` extra (`hate_crack[tui]`); without it the command exits 1 with an install hint. Startup (config, preprocessing prompts, potfile check, update check) runs in the normal terminal first, then the app opens.
+
+- **Attack picker**: every scripted subcommand, with a coverage summary for the hash file.
+- **Form**: generated from the subcommand's arguments. Enter in a field or the Run button submits, and validation errors show inline.
+- **Run dashboard**: hashcat's output with its live prompt line, a progress bar, recovered/total (plus hashcat's next-hour and ceiling projections when reported), the pass count and covered-skip count, and a banner when the run ends (Finished, Nothing to run: every pass was already covered, or Failed (exit N)).
+
+Dashboard keys: `s` Status, `p` Pause, `r` Resume/Rewind, `a` Advance, `b` Bypass, `c` Checkpoint, `f` Finish and `q` Quit attack are forwarded to hashcat's own keypress menu. `ctrl+c` interrupts the run like ctrl-C in the menu (hashcat saves its restore point), `esc` goes back (refused while a run is active), and `ctrl+q` quits the app, stopping an active run first.
+
+Not covered yet (use the regular menu): Markov brute force, Generate Rules (Random Rules), Rosetta, the LLM attack, Extensive Pure_Hate, the tools menus (80-83), the Hashview and Hashmob screens, and the settings editor.
+
 ### Non-interactive / scripted usage
 
 For automation you can launch a single attack directly, bypassing the menu. The attack name is the first argument, followed by the hash file and hashcat hash type. Preprocessing prompts (computer-account filtering, LM-first brute force, duplicate-account dedup) auto-accept their defaults in this mode. The process exits `0` on success and non-zero on error (missing hash file, non-numeric hash type, missing wordlist, or an unknown rule filename).

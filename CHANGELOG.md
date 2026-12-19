@@ -9,6 +9,12 @@ Dates are omitted for releases predating this file; see the git tags for exact t
 
 ## [Unreleased]
 
+### Added
+- **`hate_crack tui <hashfile> <hashtype>` opens a full-screen attack runner** (also the `hate_crack-tui` script; install the `tui` extra, `hate_crack[tui]`, or the command exits 1 with an install hint). Startup (config, preprocessing prompts, potfile check, update check) runs in the normal terminal first, then the app opens with an attack picker covering every scripted subcommand, a form generated from that subcommand's arguments, and a run dashboard with hashcat's output, a progress bar, recovered/total with hashcat's projections, pass and covered-skip counts, and keys forwarded to hashcat's own keypress menu. Each run is the scripted subcommand as a child process, so the rich menu is unchanged and `ui_backend=textual` stays retired. Markov brute force, Generate Rules, Rosetta, LLM, Extensive Pure_Hate, the tools menus and the Hashview/Hashmob screens are not covered yet.
+
+### Changed
+- **Scripted runs no longer check for updates.** Non-interactive subcommands skip the update check and its "Upgrade now?" prompt, so automation and the TUI's child runs never block on it.
+
 ## [2.43.0] - 2026-12-19
 
 ### Added
