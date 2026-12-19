@@ -35,12 +35,18 @@ dependencies = [
 [project.scripts]
 hate_crack = "hate_crack.__main__:main"
 
+[project.optional-dependencies]
+tui = [
+    "textual>=5.3.0",
+]
+
 [tool.setuptools.packages.find]
 include = ["hate_crack*"]
 
 [tool.setuptools.package-data]
 hate_crack = [
     "config.json.example",
+    "tui/app.tcss",
 ]
 
 [tool.setuptools_scm]
@@ -162,4 +168,6 @@ dev = [
     "commitizen==4.19.3",
     # Used by tests/test_release_versioning.py to parse the workflow YAML.
     "pyyaml==6.0.3",
+    # The optional `tui` extra; dev installs need it for tests/test_tui_app.py.
+    "textual>=5.3.0",
 ]

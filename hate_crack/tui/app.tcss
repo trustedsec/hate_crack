@@ -1,0 +1,53 @@
+/* Dense, operator-first: narrow attack list left, detail right, no chrome. */
+#header {
+    height: 1;
+    padding: 0 1;
+    background: $boost;
+    text-style: bold;
+}
+
+#picker-body {
+    height: 1fr;
+}
+
+#attacks {
+    width: 48;
+    border: none;
+}
+
+#attacks > ListItem {
+    padding: 0 1;
+}
+
+#coverage {
+    width: 1fr;
+    padding: 0 1;
+    border-left: solid $primary-darken-2;
+}
+
+#form {
+    height: 1fr;
+    padding: 0 1;
+}
+
+.field-label {
+    margin-top: 1;
+    text-style: bold;
+}
+
+.field-help {
+    color: $text-muted;
+}
+
+TextArea {
+    height: 5;
+}
+
+#form-footer {
+    height: auto;
+    padding: 0 1;
+}
+
+#form-error {
+    color: $error;
+}
