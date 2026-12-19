@@ -664,8 +664,8 @@ small single-purpose ones:
 | `plaintext.py`, `noninteractive.py`, `username_detect.py`, `menu.py`, `formatting.py`, `progress.py`, `cli.py`, `hashview_cache.py`, `session_log.py` | 60–165 each | small, single-purpose helpers |
 | `hashmob_submit.py` | ~100 | pure parse/validate/format helpers for submitting founds to Hashmob: `--show` line parsing, mode inference from combined-left names, local verification, wire-line hex-wrapping |
 | `ui/` | 434 total | UI backend seam: a `UI` Protocol with `PlainUI` and `RichUI` implementations, `resolve_backend_name`/`build_ui`, and `get_ui`/`set_ui`/`reset_ui` — see Config System for `ui_backend` |
-| `run_events.py` | small | event channel for a scripted run: launch/tick/skip/done JSON lines on the fd named by `HATE_CRACK_EVENTS_FD`; also turns on `--status-json` watching regardless of `plateau_stop`. No textual import |
-| `tui/` | several files | `hate_crack tui` / `hate_crack-tui`: `forms.py` (forms introspected from each spec's argparse arguments) and `runner.py` (pty child runner) import no textual; `app.py`, `screens.py`, `app.tcss` are the Textual app (optional `tui` extra) |
+| `run_events.py` | ~90 | event channel for a scripted run: launch/tick/skip/done JSON lines on the fd named by `HATE_CRACK_EVENTS_FD`; also turns on `--status-json` watching regardless of `plateau_stop`. No textual import |
+| `tui/` | ~810 total | `hate_crack tui` / `hate_crack-tui`: `forms.py` (forms introspected from each spec's argparse arguments) and `runner.py` (pty child runner) import no textual; `app.py`, `screens.py`, `app.tcss` are the Textual app (optional `tui` extra) |
 | `notify/` | 871 total | Pushover notifications — see below |
 
 **`attack_coverage.py`** (#273) records which rule lines, mask lines and

@@ -7,10 +7,12 @@ and styling live in ``app.tcss``.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable
 
 from textual.app import App
 from textual.binding import Binding
+from textual.widgets import Static
 
 from hate_crack.tui.runner import AttackRun, child_argv
 from hate_crack.tui.screens import PickerScreen, RunScreen, safe_post
@@ -64,7 +66,16 @@ class HateCrackApp(App):
             size=pty_size(self.size),
         )
         self._run = run
-        run.start()
+        try:
+            run.start()
+        except OSError as exc:
+            # pty/pipe exhaustion or a failed exec: report it, keep the app up.
+            self._run = None
+            screen.finished = True
+            screen.refresh_bindings()
+            screen.query_one("#banner", Static).update(
+                f"Could not start the run: {exc}"
+            )
 
     def send_run_key(self, key: str) -> None:
         if self._run is not None:
@@ -78,9 +89,18 @@ class HateCrackApp(App):
         if self._run is not None:
             self._run.resize(*pty_size(size))
 
-    async def action_quit(self) -> None:
+    def close_active_run(self) -> None:
+        """Stop the child and hashcat. Safe to call repeatedly and from any
+        exit path (quit, crash, signal): the child is a session leader with no
+        controlling tty, so nothing else will ever hang it up."""
         run, self._run = self._run, None
         if run is not None:
+            run.close()
+
+    async def action_quit(self) -> None:
+        if self._run is not None:
+            with contextlib.suppress(Exception):
+                self.screen.query_one("#banner", Static).update("Stopping the run…")
             # close() can block for its grace period; keep the loop responsive.
-            await asyncio.to_thread(run.close)
+            await asyncio.to_thread(self.close_active_run)
         self.exit()

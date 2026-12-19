@@ -33,6 +33,15 @@ if TYPE_CHECKING:
     from hate_crack.tui.app import HateCrackApp
 
 
+def picker_help(text: str) -> str:
+    """CLI help read as a menu label: drop the "Non-interactive" prefix."""
+    prefix = "non-interactive "
+    if text.lower().startswith(prefix):
+        text = text[len(prefix) :]
+        text = text[:1].upper() + text[1:]
+    return text
+
+
 class PickerScreen(Screen):
     BINDINGS = [Binding("ctrl+q", "app.quit", "Quit")]
 
@@ -47,7 +56,8 @@ class PickerScreen(Screen):
             yield ListView(
                 *(
                     ListItem(
-                        Label(f"{s.name}  [dim]{escape(s.help)}[/dim]"), name=s.name
+                        Label(f"{s.name}  [dim]{escape(picker_help(s.help))}[/dim]"),
+                        name=s.name,
                     )
                     for s in ATTACK_SPECS
                 ),
@@ -60,7 +70,7 @@ class PickerScreen(Screen):
         self.query_one(ListView).focus()
 
     def on_list_view_selected(self, event: ListView.Selected) -> None:
-        spec = ATTACK_SPECS[event.list_view.index or 0]
+        spec = next(s for s in ATTACK_SPECS if s.name == event.item.name)
         self.app.push_screen(FormScreen(spec))
 
 
@@ -101,7 +111,9 @@ class FormScreen(Screen):
             for f in self.fields:
                 mark = " *" if f.required else ""
                 suffix = "  (one per line)" if f.kind == "multi" else ""
-                yield Label(f"{f.flag}{mark}{suffix}", classes="field-label")
+                yield Label(
+                    f"{f.flag}{mark}{suffix}", classes="field-label", markup=False
+                )
                 if f.help:
                     yield Static(f.help, classes="field-help", markup=False)
                 yield self._widget(f)
@@ -109,6 +121,12 @@ class FormScreen(Screen):
             yield Static("", id="form-error", markup=False)
             yield Button("Run", id="run", variant="primary")
         yield Footer()
+
+    def on_mount(self) -> None:
+        if self.fields:
+            self.query_one(f"#field-{self.fields[0].dest}").focus()
+        else:
+            self.query_one("#run").focus()
 
     def _values(self) -> dict[str, object]:
         values: dict[str, object] = {}

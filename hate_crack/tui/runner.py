@@ -139,7 +139,7 @@ class AttackRun:
             self._master = None
             with contextlib.suppress(OSError):
                 os.close(master)
-        self._on_exit(code)
+        self._safe(self._on_exit, code)
 
     def send_key(self, data: str) -> None:
         with self._lock:
