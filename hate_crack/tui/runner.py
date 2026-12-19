@@ -111,17 +111,23 @@ class AttackRun:
                 break
             text = dec.decode(data)
             if text:
-                self._on_output(text)
+                self._safe(self._on_output, text)
         tail = dec.decode(b"", final=True)
         if tail:
-            self._on_output(tail)
+            self._safe(self._on_output, tail)
+
+    @staticmethod
+    def _safe(cb: Callable, arg) -> None:
+        """Call a callback; its failure must not stop the reader draining."""
+        with contextlib.suppress(Exception):
+            cb(arg)
 
     def _read_events(self, fd: int) -> None:
         with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as f:
             for line in f:
                 ev = run_events.parse_event(line)
                 if ev is not None:
-                    self._on_event(ev)
+                    self._safe(self._on_event, ev)
 
     def _wait(
         self, proc: subprocess.Popen, readers: list[threading.Thread], master: int
@@ -143,8 +149,8 @@ class AttackRun:
                 os.write(self._master, data.encode("utf-8"))
 
     def _signal(self, sig: int) -> None:
-        if self._proc is None:
-            return
+        if self._proc is None or self._proc.poll() is not None:
+            return  # reaped: the pgid may have been reused
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(self._proc.pid, sig)
 
@@ -157,6 +163,8 @@ class AttackRun:
             if self._master is not None:
                 with contextlib.suppress(OSError):
                     _set_winsize(self._master, rows, cols)
+        # No controlling tty, so the kernel sends no SIGWINCH on its own.
+        self._signal(signal.SIGWINCH)
 
     def close(self, grace: float = 10.0) -> None:
         if self._proc is None or self._closed:

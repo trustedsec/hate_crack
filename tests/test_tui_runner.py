@@ -128,3 +128,51 @@ def test_runner_has_no_textual_import():
     src = Path(runner.__file__).read_text()
     assert "import textual" not in src
     assert "from textual" not in src
+
+
+def test_raising_output_callback_does_not_stop_the_run():
+    c = Collector()
+    calls = []
+    first = threading.Event()
+
+    def bad_output(s):
+        calls.append(s)
+        if len(calls) == 1:
+            first.set()
+            raise RuntimeError("boom")
+        c.on_output(s)
+
+    r = runner.AttackRun(
+        [sys.executable, FIXTURE],
+        on_output=bad_output,
+        on_event=c.on_event,
+        on_exit=c.on_exit,
+    )
+    r.start()
+    assert first.wait(8)  # the first chunk is the child's "ready", sent after cbreak
+    r.send_key("q")
+    assert c.exited.wait(8)
+    assert c.code == 0
+
+
+def test_signals_after_exit_are_noops():
+    c = Collector()
+    r = c.run()
+    r.start()
+    c.wait_out("ready")
+    r.send_key("q")
+    assert c.exited.wait(8)
+    r.interrupt()
+    r.resize(30, 90)
+    r.close(grace=0.5)
+
+
+def test_resize_delivers_sigwinch_with_new_size(monkeypatch):
+    monkeypatch.setenv("TUI_FAKE_WINCH", "1")
+    c = Collector()
+    r = c.run()
+    r.start()
+    c.wait_out("ready")
+    r.resize(40, 100)
+    c.wait_out("size:40,100")
+    r.close(grace=2)

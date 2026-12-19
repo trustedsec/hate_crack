@@ -33,6 +33,19 @@ if os.environ.get("TUI_FAKE_REPORT_FDS"):
         extra.append(n)
     sys.stdout.write(f"extra:{len(extra)}\r\n")
 
+if os.environ.get("TUI_FAKE_WINCH"):
+    import fcntl
+    import struct
+
+    def _on_winch(signum, frame):
+        rows, cols = struct.unpack(
+            "HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, b"\0" * 8)
+        )[:2]
+        sys.stdout.write(f"size:{rows},{cols}\r\n")
+        sys.stdout.flush()
+
+    signal.signal(signal.SIGWINCH, _on_winch)
+
 tty.setcbreak(0)
 sys.stdout.write("ready\r\n")
 sys.stdout.flush()
