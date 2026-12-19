@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from typing import TYPE_CHECKING, cast
 
+from rich.markup import escape
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -37,16 +38,19 @@ class PickerScreen(Screen):
         yield Static(
             f"{os.path.basename(app.hashfile)}  mode {app.hashtype}",
             id="header",
+            markup=False,
         )
         with Horizontal(id="picker-body"):
             yield ListView(
                 *(
-                    ListItem(Label(f"{s.name}  [dim]{s.help}[/dim]"), name=s.name)
+                    ListItem(
+                        Label(f"{s.name}  [dim]{escape(s.help)}[/dim]"), name=s.name
+                    )
                     for s in ATTACK_SPECS
                 ),
                 id="attacks",
             )
-            yield Static(app.coverage_text, id="coverage")
+            yield Static(app.coverage_text, id="coverage", markup=False)
         yield Footer()
 
     def on_mount(self) -> None:
@@ -76,7 +80,7 @@ class FormScreen(Screen):
             return Select(
                 [(c, c) for c in f.choices],
                 value=f.default if f.default in f.choices else Select.BLANK,
-                allow_blank=not f.required,
+                allow_blank=True,
                 id=wid,
             )
         if f.kind == "multi":
@@ -89,17 +93,17 @@ class FormScreen(Screen):
         )
 
     def compose(self) -> ComposeResult:
-        yield Static(f"{self.spec.name}  {self.spec.help}", id="header")
+        yield Static(f"{self.spec.name}  {self.spec.help}", id="header", markup=False)
         with VerticalScroll(id="form"):
             for f in self.fields:
                 mark = " *" if f.required else ""
                 suffix = "  (one per line)" if f.kind == "multi" else ""
                 yield Label(f"{f.flag}{mark}{suffix}", classes="field-label")
                 if f.help:
-                    yield Static(f.help, classes="field-help")
+                    yield Static(f.help, classes="field-help", markup=False)
                 yield self._widget(f)
         with Vertical(id="form-footer"):
-            yield Static("", id="form-error")
+            yield Static("", id="form-error", markup=False)
             yield Button("Run", id="run", variant="primary")
         yield Footer()
 

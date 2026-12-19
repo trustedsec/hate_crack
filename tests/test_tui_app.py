@@ -1,8 +1,8 @@
 import asyncio
 
-from textual.widgets import Input, ListView, Static, Switch
+from textual.widgets import Button, Input, ListView, Select, Static, Switch, TextArea
 
-from hate_crack.noninteractive import ATTACK_SPECS
+from hate_crack.noninteractive import ATTACK_SPECS, AttackSpec
 from hate_crack.tui import forms
 from hate_crack.tui.app import HateCrackApp
 from hate_crack.tui.screens import FormScreen, PickerScreen
@@ -92,5 +92,107 @@ def test_valid_form_starts_run_with_argv():
             await pilot.click("#run")
             await pilot.pause()
             assert app.started_runs == [("quick", ["--wordlist=w.txt"])]
+
+    asyncio.run(go())
+
+
+def _error_text(app):
+    return str(app.screen.query_one("#form-error", Static).render())
+
+
+def test_markup_in_values_is_shown_literally():
+    async def go():
+        app = _app()
+        async with app.run_test() as pilot:
+            app.push_screen(FormScreen(SPECS["quick"]))
+            await pilot.pause()
+            app.screen.query_one("#field-wordlist", Input).value = "w.txt"
+            app.screen.query_one("#field-rule_files", TextArea).text = "-[/x]"
+            await pilot.click("#run")
+            await pilot.pause()
+            assert "-[/x]" in _error_text(app)
+            assert app.started_runs == []
+
+    asyncio.run(go())
+
+
+def test_markup_in_wordlist_value_reaches_argv():
+    async def go():
+        app = _app()
+        async with app.run_test() as pilot:
+            app.push_screen(FormScreen(SPECS["quick"]))
+            await pilot.pause()
+            app.screen.query_one("#field-wordlist", Input).value = "[bad"
+            await pilot.click("#run")
+            await pilot.pause()
+            assert app.started_runs == [("quick", ["--wordlist=[bad"])]
+
+    asyncio.run(go())
+
+
+def test_picker_label_escapes_help_markup():
+    async def go():
+        app = _app()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            assert len(app.screen.query_one(ListView)) == len(ATTACK_SPECS)
+
+    asyncio.run(go())
+
+
+def test_multi_field_round_trip():
+    async def go():
+        app = _app()
+        async with app.run_test() as pilot:
+            app.push_screen(FormScreen(SPECS["combinator"]))
+            await pilot.pause()
+            app.screen.query_one("#field-wordlists", TextArea).text = "a.txt\n\nb.txt\n"
+            await pilot.click("#run")
+            await pilot.pause()
+            assert app.started_runs == [
+                ("combinator", ["--wordlist", "a.txt", "b.txt"])
+            ]
+
+    asyncio.run(go())
+
+
+def test_choice_field_round_trip():
+    async def go():
+        app = _app()
+        async with app.run_test() as pilot:
+            app.push_screen(FormScreen(SPECS["spoonman"]))
+            await pilot.pause()
+            app.screen.query_one("#field-corpus", Input).value = "c.txt"
+            sel = app.screen.query_one("#field-rule_coverage", Select)
+            sel.value = "95"
+            await pilot.click("#run")
+            await pilot.pause()
+            assert app.started_runs[-1][1] == ["--corpus=c.txt", "--rule-coverage=95"]
+
+    asyncio.run(go())
+
+
+def test_required_choice_without_default_must_be_chosen():
+    def _args(p):
+        p.add_argument("--mode", choices=["a", "b"], required=True)
+
+    spec = AttackSpec("probe", "probe", _args, lambda ctx, args: 0)
+
+    async def go():
+        app = _app()
+        async with app.run_test() as pilot:
+            app.push_screen(FormScreen(spec))
+            await pilot.pause()
+            sel = app.screen.query_one("#field-mode", Select)
+            assert sel.value is Select.BLANK
+            await pilot.click("#run")
+            await pilot.pause()
+            assert "--mode" in _error_text(app)
+            assert app.started_runs == []
+            sel.value = "b"
+            await pilot.pause()
+            app.screen.query_one("#run", Button).press()
+            await pilot.pause()
+            assert app.started_runs == [("probe", ["--mode=b"])]
 
     asyncio.run(go())

@@ -37,7 +37,9 @@ hate_crack = "hate_crack.__main__:main"
 
 [project.optional-dependencies]
 tui = [
-    "textual>=5.3.0",
+    # atomic-agents (a core dependency) caps textual<6, so 5.3.0 is the newest
+    # release that resolves; revisit when atomic-agents lifts the cap.
+    "textual>=5.3.0,<6",
 ]
 
 [tool.setuptools.packages.find]
@@ -169,5 +171,5 @@ dev = [
     # Used by tests/test_release_versioning.py to parse the workflow YAML.
     "pyyaml==6.0.3",
     # The optional `tui` extra; dev installs need it for tests/test_tui_app.py.
-    "textual>=5.3.0",
+    "textual>=5.3.0,<6",
 ]
