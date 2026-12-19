@@ -9,6 +9,8 @@ Dates are omitted for releases predating this file; see the git tags for exact t
 
 ## [Unreleased]
 
+## [2.43.0] - 2026-12-19
+
 ### Added
 - **Submit your cracked hashes back to Hashmob.** Hashmob Downloads (Wordlist Tools option 11) has a new "Submit founds from a combined-left list" item, and `hate_crack.py hashmob submit-founds --file PATH [--mode N] [--dry-run] [--include-unverified] [--yes]` does the same without prompting. It reads the list's cracks with `hashcat --show`, recomputes each hash from its plaintext where the mode allows (verified) and sends only those unless told otherwise, skips founds already submitted, and posts one algorithm per request. The plaintexts go to a third party and cannot be withdrawn, so the menu defaults to No and the subcommand needs `--yes` (or `--dry-run`, which sends nothing). Exits 0 on success, a dry run or nothing new, 1 on a hashcat or batch failure, 2 on a usage error.
 - **Slow-candidate runs skip masks that already finished.** hate_crack now keeps the text of each plain `-a 3` mask it completes against a hash file. A later slow-candidate run (a literal `-S`/`--slow-candidates`, or a brain client run with features 1 or 3, to which hate_crack adds the `-S` hashcat requires; not with `--backend-vector-width`) passes them to hashcat as `--reject-masks <hashfile>.reject.hcmask`, so those candidates are not tried again, and prints a `[*] Rejecting N completed mask(s)` line when it does. It needs a hashcat build with `--reject-masks` and does nothing otherwise; a `--reject-masks` in `hcatTuning` is left alone. When the run is status-watched (`plateau_stop`), the summary reports how many candidates were rejected (#397).
