@@ -1,6 +1,6 @@
 import asyncio
 
-from textual.widgets import Button, Input, ListView, Select, Static, Switch, TextArea
+from textual.widgets import Input, ListView, Select, Static, Switch, TextArea
 
 from hate_crack.noninteractive import ATTACK_SPECS, AttackSpec
 from hate_crack.tui import forms
@@ -190,8 +190,9 @@ def test_required_choice_without_default_must_be_chosen():
             assert "--mode" in _error_text(app)
             assert app.started_runs == []
             sel.value = "b"
-            await pilot.pause()
-            app.screen.query_one("#run", Button).press()
+            # Button ignores presses while its 0.2s active flash is running.
+            await pilot.pause(0.3)
+            await pilot.click("#run")
             await pilot.pause()
             assert app.started_runs == [("probe", ["--mode=b"])]
 
