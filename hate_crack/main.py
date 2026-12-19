@@ -91,6 +91,7 @@ from hate_crack import session_log as _session_log  # noqa: E402
 from hate_crack import eta_probe  # noqa: E402
 from hate_crack import process_control as _process_control  # noqa: E402
 from hate_crack import status_watch as _status_watch  # noqa: E402
+from hate_crack import run_events as _run_events  # noqa: E402
 from hate_crack import terminal_proxy as _terminal_proxy  # noqa: E402
 from hate_crack import config_writer as _config_writer  # noqa: E402
 from hate_crack import llm  # noqa: E402
@@ -2826,6 +2827,7 @@ def _run_hcat_cmd(
         applied = _apply_coverage(cmd, coverage, attack_name, coverage_decision)
         if applied is None:
             _coverage_skip_count += 1
+            _run_events.emit("skip", attack=attack_name)
             return
         cmd, plan, temp_paths = applied
 
@@ -2851,6 +2853,8 @@ def _run_hcat_cmd(
         )
 
     _hcat_launch_count += 1
+    _run_events.emit("launch", attack=attack_name, pass_no=_hcat_launch_count)
+    completed = False
     try:
         completed = _run_hcat_cmd_uncovered(
             cmd,
@@ -2873,6 +2877,8 @@ def _run_hcat_cmd(
             "not recording it as covered."
         )
         completed = False
+
+    _run_events.emit("done", attack=attack_name, completed=bool(completed))
 
     if plan is not None and completed:
         _coverage_store(coverage.hash_file).record(
@@ -2915,7 +2921,9 @@ def _status_watch_for(cmd, hash_file):
     for an attack against a hash file. Idempotent: a cmd that already has
     the flags (an operator's hcatTuning, or a fallback re-run) keeps them.
     """
-    if plateau_stop not in ("notify", "stop") or not hash_file:
+    if not hash_file or not (
+        plateau_stop in ("notify", "stop") or _run_events.emitter()
+    ):
         return cmd, None
     if any(arg in _UNWATCHED_FLAGS for arg in cmd):
         return cmd, None
@@ -2995,7 +3003,17 @@ def _start_status_reader(stream, proc, watcher, attack_name, keys):
 
     def on_tick(tick):
         get_ui().say(_status_watch.format_tick(tick))
-        if watcher.feed(tick):
+        _run_events.emit(
+            "tick",
+            recovered=tick.recovered,
+            total=tick.total,
+            est_hour=tick.est_hour,
+            limit=tick.limit,
+            progress_done=tick.progress_done,
+            progress_total=tick.progress_total,
+            status=tick.status,
+        )
+        if watcher.feed(tick) and plateau_stop in ("notify", "stop"):
             _on_plateau(proc, watcher, attack_name, keys)
 
     def run():
