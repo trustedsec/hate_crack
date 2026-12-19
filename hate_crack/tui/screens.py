@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import os
 from typing import TYPE_CHECKING, cast
 
@@ -193,15 +192,15 @@ class RunScreen(Screen):
         yield Static("", id="recovered", markup=False)
         yield Static("Running", id="banner", markup=False)
         yield RichLog(id="output", wrap=True, markup=False, highlight=False)
+        yield Static("", id="live-line", markup=False)
         yield Footer()
 
     def on_mount(self) -> None:
         cast("HateCrackApp", self.app).begin_run(self)
 
     def on_resize(self, event) -> None:
-        cast("HateCrackApp", self.app).resize_run(
-            max(5, event.size.height - 6), max(20, event.size.width - 2)
-        )
+        if not self.finished:
+            cast("HateCrackApp", self.app).resize_run(event.size)
 
     # Actions -----------------------------------------------------------------
 
@@ -226,6 +225,13 @@ class RunScreen(Screen):
         *lines, self._partial = self._partial.split("\n")
         for line in lines:
             self._write_line(line)
+        self._show_live()
+
+    def _show_live(self) -> None:
+        """Show the unfinished line (prompts, \\r redraws) as it arrives."""
+        segments = [s for s in self._partial.split("\r") if s]
+        live = segments[-1] if segments else ""
+        self.query_one("#live-line", Static).update(Text.from_ansi(live))
 
     def _write_line(self, line: str) -> None:
         # A carriage return redraws the line: only the last segment is visible.
@@ -267,6 +273,7 @@ class RunScreen(Screen):
         if self._partial:
             self._write_line(self._partial)
             self._partial = ""
+            self._show_live()
         if not self._ticked:
             self.query_one("#progress", ProgressBar).display = False
             self.query_one("#recovered", Static).update(BANNER_NO_STATUS)
@@ -277,5 +284,10 @@ def safe_post(app, fn, *args) -> None:
     """Marshal a callback to the UI thread; a closed app is not an error."""
     if not app.is_running:
         return
-    with contextlib.suppress(Exception):
+    try:
         app.call_from_thread(fn, *args)
+    except RuntimeError:
+        # Only "the app closed under us" is expected; a handler's own
+        # RuntimeError while the app is live must not be hidden.
+        if app.is_running:
+            raise

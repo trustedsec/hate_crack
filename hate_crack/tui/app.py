@@ -16,6 +16,11 @@ from hate_crack.tui.runner import AttackRun, child_argv
 from hate_crack.tui.screens import PickerScreen, RunScreen, safe_post
 
 
+def pty_size(size) -> tuple[int, int]:
+    """(rows, cols) for the child's pty given the screen size."""
+    return max(5, size.height - 6), max(20, size.width - 2)
+
+
 class HateCrackApp(App):
     CSS_PATH = "app.tcss"
     TITLE = "hate_crack"
@@ -51,14 +56,12 @@ class HateCrackApp(App):
         attack, argv = self._pending
         self._pending = None
         cmd = child_argv(attack, self.hashfile, self.hashtype, argv)
-        rows = max(5, self.size.height - 6)
-        cols = max(20, self.size.width - 2)
         run = self.run_factory(
             cmd,
             on_output=lambda t: safe_post(self, screen.feed_output, t),
             on_event=lambda e: safe_post(self, screen.feed_event, e),
             on_exit=lambda c: safe_post(self, screen.feed_exit, c),
-            size=(rows, cols),
+            size=pty_size(self.size),
         )
         self._run = run
         run.start()
@@ -71,9 +74,9 @@ class HateCrackApp(App):
         if self._run is not None:
             self._run.interrupt()
 
-    def resize_run(self, rows: int, cols: int) -> None:
+    def resize_run(self, size) -> None:
         if self._run is not None:
-            self._run.resize(rows, cols)
+            self._run.resize(*pty_size(size))
 
     async def action_quit(self) -> None:
         run, self._run = self._run, None

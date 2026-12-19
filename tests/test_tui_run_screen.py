@@ -1,6 +1,8 @@
 import asyncio
 import threading
 
+from hate_crack.tui.screens import safe_post
+
 import pytest
 from textual.widgets import ProgressBar, RichLog, Static
 
@@ -34,6 +36,7 @@ class FakeRun:
 
     def close(self, grace=10.0):
         self.calls.append("close")
+        self.app_running_at_close = self.app.is_running
         self.running = False
 
 
@@ -43,12 +46,15 @@ class Factory:
 
     def __call__(self, cmd, **kw):
         run = FakeRun(cmd, **kw)
+        run.app = self.app
         self.runs.append(run)
         return run
 
 
 def _app(factory):
-    return HateCrackApp(hashfile=HF, hashtype=HT, coverage_text="", run_factory=factory)
+    app = HateCrackApp(hashfile=HF, hashtype=HT, coverage_text="", run_factory=factory)
+    factory.app = app
+    return app
 
 
 async def _begin(app, pilot, argv=("--wordlist=w",)):
@@ -207,6 +213,9 @@ def test_quit_while_running_closes_run():
             await pilot.press("ctrl+q")
             await pilot.pause(0.2)
             assert "close" in run.calls
+            # close() ran while the app was still up, then the app exited.
+            assert run.app_running_at_close is True
+            assert not app.is_running
 
     asyncio.run(go())
 
@@ -247,6 +256,70 @@ def test_callbacks_after_exit_are_silent():
 
     asyncio.run(go())
     run = f.runs[0]
-    t = threading.Thread(target=lambda: (run.on_output("x\n"), run.on_exit(0)))
-    t.start()
-    t.join()
+    errors: list[BaseException] = []
+
+    def fire():
+        try:
+            run.on_output("x\n")
+            run.on_exit(0)
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    th = threading.Thread(target=fire)
+    th.start()
+    th.join()
+    assert errors == []
+
+
+def test_handler_exception_is_not_swallowed():
+    async def go():
+        app = _app(Factory())
+        async with app.run_test() as pilot:
+            await _begin(app, pilot)
+            errors: list[BaseException] = []
+
+            def boom():
+                raise RuntimeError("handler bug")
+
+            def fire():
+                try:
+                    safe_post(app, boom)
+                except BaseException as exc:  # noqa: BLE001
+                    errors.append(exc)
+
+            await asyncio.to_thread(fire)
+            assert [str(e) for e in errors] == ["handler bug"]
+
+    asyncio.run(go())
+
+
+def test_partial_line_shows_live_then_commits():
+    async def go():
+        app = _app(Factory())
+        async with app.run_test() as pilot:
+            run = await _begin(app, pilot)
+            await _fire(pilot, run.on_output, "[s]tatus [p]ause =>")
+            assert _text(app, "#live-line") == "[s]tatus [p]ause =>"
+            log = app.screen.query_one("#output", RichLog)
+            assert len(log.lines) == 0
+            await _fire(pilot, run.on_output, "\n")
+            assert _text(app, "#live-line") == ""
+            assert [s.text.rstrip() for s in log.lines] == ["[s]tatus [p]ause =>"]
+            await _fire(pilot, run.on_output, "10%\r20%\r30%")
+            assert _text(app, "#live-line") == "30%"
+
+    asyncio.run(go())
+
+
+def test_no_resize_after_finish():
+    async def go():
+        app = _app(Factory())
+        async with app.run_test(size=(100, 40)) as pilot:
+            run = await _begin(app, pilot)
+            await _fire(pilot, run.on_exit, 0)
+            before = list(run.calls)
+            await pilot.resize_terminal(120, 50)
+            await pilot.pause()
+            assert run.calls == before
+
+    asyncio.run(go())
