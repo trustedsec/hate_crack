@@ -14,6 +14,11 @@ import threading
 ENV_VAR = "HATE_CRACK_EVENTS_FD"
 
 
+def event(kind: str, **fields) -> dict:
+    """The one place an event payload is built; emitters and tests share it."""
+    return {"kind": kind, **fields}
+
+
 class Emitter:
     """Writes events to one descriptor; an OSError silences it for good."""
 
@@ -24,7 +29,7 @@ class Emitter:
         self._lock = threading.Lock()
 
     def emit(self, kind: str, **fields) -> None:
-        line = json.dumps({"kind": kind, **fields}) + "\n"
+        line = json.dumps(event(kind, **fields)) + "\n"
         with self._lock:
             if self._dead:
                 return

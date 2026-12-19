@@ -12382,7 +12382,8 @@ def main():
     if not hcatHashFileOrig:
         hcatHashFileOrig = hcatHashFile
     ascii_art()
-    if not SKIP_INIT and check_for_updates_enabled:
+    # A scripted run must never prompt, and the update check asks "Upgrade now?".
+    if not SKIP_INIT and check_for_updates_enabled and not non_interactive:
         check_for_updates()
     # Get Initial Input Hash Count
 

@@ -16,9 +16,14 @@ def run_tui(hashfile: str, hashtype: str, coverage_text: str) -> int:
     Textual is not installed."""
     try:
         from hate_crack.tui.app import HateCrackApp
-    except ImportError:
-        get_ui().error(TUI_HINT)
-        return 1
+    except ImportError as exc:
+        # Only a missing textual earns the hint; a broken import inside our own
+        # code must surface as the bug it is.
+        name = exc.name or ""
+        if name == "textual" or name.startswith("textual."):
+            get_ui().error(TUI_HINT)
+            return 1
+        raise
     HateCrackApp(
         hashfile=hashfile, hashtype=hashtype, coverage_text=coverage_text
     ).run()

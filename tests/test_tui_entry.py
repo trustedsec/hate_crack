@@ -54,6 +54,7 @@ def test_tui_subcommand_parses(monkeypatch, tmp_path):
     with patch("hate_crack.tui.run_tui", fake):
         code = _drive(monkeypatch, tmp_path, ["tui", str(path), "0"])
     assert code == 0
+    assert seen["args"][0].endswith("x.nt")
     assert seen["args"][1] == "0"
 
 
@@ -76,12 +77,67 @@ def test_tui_dispatch_uses_preprocessed_hashfile(monkeypatch, tmp_path):
     assert not _hc().non_interactive
 
 
+def _drop_tui_modules(monkeypatch):
+    """Forget every cached textual and TUI module so the next import is real."""
+    for name in list(sys.modules):
+        if name == "textual" or name.startswith(("textual.", "hate_crack.tui.")):
+            if name != "hate_crack.tui.__main__":
+                monkeypatch.delitem(sys.modules, name)
+
+
 def test_missing_textual_exits_1_with_hint(monkeypatch, capsys):
     from hate_crack.tui import run_tui
 
-    monkeypatch.setitem(sys.modules, "hate_crack.tui.app", None)
+    _drop_tui_modules(monkeypatch)
+    monkeypatch.setitem(sys.modules, "textual", None)  # import textual -> ImportError
     assert run_tui("h.txt", "1000", "") == 1
     assert "needs the tui extra" in capsys.readouterr().out
+
+
+def test_non_textual_import_error_propagates(monkeypatch):
+    import builtins
+
+    from hate_crack.tui import run_tui
+
+    _drop_tui_modules(monkeypatch)
+    real = builtins.__import__
+
+    def fake(name, *a, **k):
+        if name == "hate_crack.tui.runner":
+            raise ImportError("our own bug", name="hate_crack.tui.runner")
+        return real(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", fake)
+    with pytest.raises(ImportError, match="our own bug"):
+        run_tui("h.txt", "1000", "")
+
+
+def test_scripted_run_never_checks_for_updates(monkeypatch, tmp_path):
+    path = _hashfile(tmp_path)
+    wordlist = tmp_path / "w"
+    wordlist.write_text("a\n")
+    calls = []
+    monkeypatch.setattr(_hc(), "SKIP_INIT", False)
+    monkeypatch.setattr(_hc(), "check_for_updates_enabled", True)
+    monkeypatch.setattr(_hc(), "check_for_updates", lambda: calls.append(1))
+    monkeypatch.setattr(_hc(), "hcatQuickDictionary", lambda *a, **k: None)
+    _drive(
+        monkeypatch,
+        tmp_path,
+        ["quick", str(path), "1000", "--wordlist", str(wordlist)],
+    )
+    assert calls == []
+
+
+def test_tui_parent_still_checks_for_updates(monkeypatch, tmp_path):
+    path = _hashfile(tmp_path)
+    calls = []
+    monkeypatch.setattr(_hc(), "SKIP_INIT", False)
+    monkeypatch.setattr(_hc(), "check_for_updates_enabled", True)
+    monkeypatch.setattr(_hc(), "check_for_updates", lambda: calls.append(1))
+    with patch("hate_crack.tui.run_tui", lambda *a: 0):
+        _drive(monkeypatch, tmp_path, ["tui", str(path), "0"])
+    assert calls == [1]
 
 
 def test_rich_menu_never_imports_textual():

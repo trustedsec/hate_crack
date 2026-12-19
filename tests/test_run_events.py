@@ -145,3 +145,9 @@ def test_launch_and_done_events(main_module, channel):
 def test_run_events_has_no_textual_import():
     src = Path(run_events.__file__).read_text(encoding="utf-8")
     assert "textual" not in src
+
+
+def test_event_builds_the_payload_the_emitter_writes(channel):
+    run_events.emitter().emit("tick", recovered=3)
+    assert channel() == [run_events.event("tick", recovered=3)]
+    assert run_events.event("skip", attack="x") == {"kind": "skip", "attack": "x"}

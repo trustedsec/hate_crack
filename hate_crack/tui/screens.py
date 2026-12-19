@@ -125,8 +125,14 @@ class FormScreen(Screen):
         return values
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id != "run":
-            return
+        if event.button.id == "run":
+            self._submit()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        self._submit()
+
+    def _submit(self) -> None:
         error = self.query_one("#form-error", Static)
         try:
             argv = forms.build_argv(self.spec, self._values())
@@ -165,9 +171,11 @@ class RunScreen(Screen):
             for k, desc in (
                 ("s", "Status"),
                 ("p", "Pause"),
-                ("r", "Resume"),
+                ("r", "Resume/Rewind"),
+                ("a", "Advance"),
                 ("b", "Bypass"),
                 ("c", "Checkpoint"),
+                ("f", "Finish"),
                 ("q", "Quit attack"),
             )
         ),
@@ -204,6 +212,12 @@ class RunScreen(Screen):
 
     # Actions -----------------------------------------------------------------
 
+    def check_action(self, action: str, parameters: tuple) -> bool | None:
+        # Once the run is over the keys do nothing, so do not advertise them.
+        if action in ("key", "interrupt") and self.finished:
+            return False
+        return True
+
     def action_key(self, key: str) -> None:
         if not self.finished:
             cast("HateCrackApp", self.app).send_run_key(key)
@@ -239,7 +253,7 @@ class RunScreen(Screen):
         self.query_one("#output", RichLog).write(Text.from_ansi(line))
 
     def feed_event(self, ev: dict) -> None:
-        kind = ev.get("event")
+        kind = ev.get("kind")
         if kind == "tick":
             self._ticked = True
             bar = self.query_one("#progress", ProgressBar)
@@ -270,6 +284,7 @@ class RunScreen(Screen):
 
     def feed_exit(self, code: int) -> None:
         self.finished = True
+        self.refresh_bindings()
         if self._partial:
             self._write_line(self._partial)
             self._partial = ""

@@ -6,6 +6,7 @@ from hate_crack.tui.screens import safe_post
 import pytest
 from textual.widgets import ProgressBar, RichLog, Static
 
+from hate_crack import run_events
 from hate_crack.tui.app import HateCrackApp
 from hate_crack.tui.runner import child_argv
 from hate_crack.tui.screens import RunScreen
@@ -74,16 +75,16 @@ def _text(app, sel):
     return str(app.screen.query_one(sel, Static).render())
 
 
-TICK = {
-    "event": "tick",
-    "recovered": 5,
-    "total": 20,
-    "est_hour": 3,
-    "limit": 9,
-    "progress_done": 50,
-    "progress_total": 200,
-    "status": 3,
-}
+TICK = run_events.event(
+    "tick",
+    recovered=5,
+    total=20,
+    est_hour=3,
+    limit=9,
+    progress_done=50,
+    progress_total=200,
+    status=3,
+)
 
 
 def test_start_run_runs_child_argv():
@@ -121,9 +122,9 @@ def test_passes_and_skips():
         app = _app(Factory())
         async with app.run_test() as pilot:
             run = await _begin(app, pilot)
-            launch = {"event": "launch", "attack": "a", "pass_no": 2}
+            launch = run_events.event("launch", attack="a", pass_no=2)
             await _fire(pilot, run.on_event, launch)
-            await _fire(pilot, run.on_event, {"event": "skip", "attack": "a"})
+            await _fire(pilot, run.on_event, run_events.event("skip", attack="a"))
             text = _text(app, "#passes")
             assert "pass 2" in text and "1 skipped (covered)" in text
 
@@ -135,11 +136,11 @@ def test_keys_forward_while_running():
         app = _app(Factory())
         async with app.run_test() as pilot:
             run = await _begin(app, pilot)
-            for k in "sprbcq":
+            for k in "sprabcfq":
                 await pilot.press(k)
             await pilot.press("ctrl+c")
             await pilot.pause()
-            assert run.keys == list("sprbcq")
+            assert run.keys == list("sprabcfq")
             assert "interrupt" in run.calls
 
     asyncio.run(go())
@@ -321,5 +322,60 @@ def test_no_resize_after_finish():
             await pilot.resize_terminal(120, 50)
             await pilot.pause()
             assert run.calls == before
+
+    asyncio.run(go())
+
+
+def test_footer_hides_run_keys_after_finish():
+    from textual.widgets import Footer
+    from textual.widgets._footer import FooterKey
+
+    async def go():
+        app = _app(Factory())
+        async with app.run_test() as pilot:
+            run = await _begin(app, pilot)
+            await pilot.pause()
+            running = {k.key for k in app.screen.query(FooterKey)}
+            assert {"s", "p", "r", "a", "f"} <= running
+            await _fire(pilot, run.on_exit, 0)
+            await pilot.pause()
+            after = {k.key for k in app.screen.query(FooterKey)}
+            assert not ({"s", "p", "r", "a", "b", "c", "f", "q"} & after)
+            assert app.screen.query(Footer)
+
+    asyncio.run(go())
+
+
+def test_real_child_events_drive_the_dashboard(tmp_path):
+    """A real AttackRun whose child emits through run_events.emitter()."""
+    from hate_crack.tui.runner import AttackRun
+
+    child = tmp_path / "child.py"
+    child.write_text(
+        "from hate_crack import run_events\n"
+        "em = run_events.emitter()\n"
+        "em.emit('launch', attack='a', pass_no=2)\n"
+        "em.emit('tick', recovered=7, total=40, est_hour=0, limit=0,\n"
+        "        progress_done=10, progress_total=100, status=3)\n"
+    )
+    import sys
+
+    def factory(cmd, **kw):
+        return AttackRun([sys.executable, str(child)], **kw)
+
+    async def go():
+        app = HateCrackApp(
+            hashfile=HF, hashtype=HT, coverage_text="", run_factory=factory
+        )
+        async with app.run_test() as pilot:
+            app.start_run("quick", [])
+            for _ in range(100):
+                await pilot.pause(0.1)
+                if "7/40" in _text(app, "#recovered") and "pass 2" in _text(
+                    app, "#passes"
+                ):
+                    break
+            assert "7/40 recovered" in _text(app, "#recovered")
+            assert "pass 2" in _text(app, "#passes")
 
     asyncio.run(go())

@@ -242,3 +242,32 @@ def test_required_choice_without_default_must_be_chosen():
             assert app.run_factory.started == [("probe", ["--mode=b"])]
 
     asyncio.run(go())
+
+
+def test_enter_in_input_submits_the_form():
+    async def go():
+        app = _app()
+        async with app.run_test() as pilot:
+            app.push_screen(FormScreen(SPECS["quick"]))
+            await pilot.pause()
+            app.screen.query_one("#field-wordlist", Input).focus()
+            await pilot.press(*"w.txt", "enter")
+            await pilot.pause()
+            assert app.run_factory.started == [("quick", ["--wordlist=w.txt"])]
+
+    asyncio.run(go())
+
+
+def test_enter_in_empty_input_shows_the_error_not_a_run():
+    async def go():
+        app = _app()
+        async with app.run_test() as pilot:
+            app.push_screen(FormScreen(SPECS["quick"]))
+            await pilot.pause()
+            app.screen.query_one("#field-wordlist", Input).focus()
+            await pilot.press("enter")
+            await pilot.pause()
+            assert "--wordlist" in _error_text(app)
+            assert app.run_factory.started == []
+
+    asyncio.run(go())
