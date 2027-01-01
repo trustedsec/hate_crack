@@ -727,7 +727,7 @@ def _build_request(mode: str, context_data: dict) -> str:
 #: does not reference this constant -- it drives exactly one backend
 #: ("ollama") and refuses every other member of this set for its own,
 #: HashcatRosetta-specific reason (see RosettaBackendRefused).
-KNOWN_BACKENDS = ("ollama", "vllm", "openai")
+KNOWN_BACKENDS = ("ollama", "vllm", "openai", "lmstudio")
 
 
 def backend_extra_body(backend: str, num_ctx: int) -> dict[str, Any]:
@@ -754,6 +754,17 @@ def backend_extra_body(backend: str, num_ctx: int) -> dict[str, Any]:
       like it works" test would not have caught it.
     - ``"openai"``: ``{}``. A generic OpenAI-compatible server gets no
       backend-specific extras; ``num_ctx`` has no equivalent there.
+    - ``"lmstudio"``: ``{"reasoning_effort": "none"}``. Verified against a
+      live LM Studio server running a Qwen3.6 reasoning model: without it the
+      whole structured answer lands in ``message.reasoning_content`` and
+      ``message.content`` is ``""``. LM Studio ignores both vLLM's
+      ``chat_template_kwargs={"thinking": False}`` and
+      ``chat_template_kwargs={"enable_thinking": False}`` (the answer still
+      goes to ``reasoning_content``), and a nested
+      ``reasoning={"effort": "none"}`` too; the top-level ``reasoning_effort``
+      is the only switch it honored. LM Studio also rejects the
+      ``json_object`` response format outright, which ``_build_client``
+      handles by choosing a different instructor mode for this backend.
 
     Raises ``ValueError`` naming the value and the valid set for anything else.
     """
@@ -763,6 +774,8 @@ def backend_extra_body(backend: str, num_ctx: int) -> dict[str, Any]:
         return {"chat_template_kwargs": {"thinking": False}}
     if backend == "openai":
         return {}
+    if backend == "lmstudio":
+        return {"reasoning_effort": "none"}
     raise ValueError(
         f"Unknown LLM backend {backend!r}; expected one of {KNOWN_BACKENDS}"
     )
@@ -797,6 +810,11 @@ def rosetta_backend_kwargs(backend: str, num_ctx: int) -> dict[str, Any]:
     - ``"openai"``: ``{"think": False}`` only. A generic OpenAI-compatible
       server has no thinking toggle to set via ``extra_request_body`` and no
       Ollama ``options`` to receive.
+    - ``"lmstudio"``: ``{"think": False, "extra_request_body":
+      {"reasoning_effort": "none"}}`` -- the same reasoning switch
+      ``backend_extra_body`` sends it, for the same reason. HashcatRosetta
+      already requests the ``json_schema`` response format, which LM Studio
+      accepts, so nothing else differs.
 
     Raises ``ValueError`` naming the value and the valid set for anything
     else, matching ``backend_extra_body``'s behaviour.
@@ -810,6 +828,8 @@ def rosetta_backend_kwargs(backend: str, num_ctx: int) -> dict[str, Any]:
         }
     if backend == "openai":
         return {"think": False}
+    if backend == "lmstudio":
+        return {"think": False, "extra_request_body": {"reasoning_effort": "none"}}
     raise ValueError(
         f"Unknown LLM backend {backend!r}; expected one of {KNOWN_BACKENDS}"
     )
@@ -836,8 +856,19 @@ def _resolve_api_key(api_key: str) -> str:
     return api_key if api_key.strip() else _INERT_API_KEY
 
 
-def _build_client(url: str, api_key: str, timeout: float) -> instructor.Instructor:
+def _build_client(
+    url: str, api_key: str, timeout: float, *, backend: str
+) -> instructor.Instructor:
     """Build the instructor-wrapped OpenAI client pointed at *url*.
+
+    ``backend`` picks the structured-output mode. Every backend but
+    ``"lmstudio"`` uses ``instructor.Mode.JSON``, which sends
+    ``response_format={"type": "json_object"}``. LM Studio rejects that with
+    HTTP 400 (``'response_format.type' must be 'json_schema' or 'text'``), so
+    it gets ``instructor.Mode.JSON_SCHEMA``, which sends the response model's
+    schema as ``{"type": "json_schema", ...}`` instead. The other backends
+    are left on ``JSON`` so their requests are unchanged. ``backend`` is
+    keyword-only with no default for the same reason as the entry points'.
 
     ``api_key`` is whatever the configured backend needs -- Ollama ignores it
     outright, vLLM started with ``--api-key`` rejects the wrong one with a 401,
@@ -851,7 +882,11 @@ def _build_client(url: str, api_key: str, timeout: float) -> instructor.Instruct
         OpenAI(
             base_url=f"{url}/v1", api_key=_resolve_api_key(api_key), timeout=timeout
         ),
-        mode=instructor.Mode.JSON,
+        mode=(
+            instructor.Mode.JSON_SCHEMA
+            if backend == "lmstudio"
+            else instructor.Mode.JSON
+        ),
     )
 
 
@@ -901,7 +936,7 @@ def research_target(
     """
     ensure_model_allowed(model, no_cloud=no_cloud)
     ensure_destination_allowed(url, no_cloud=no_cloud)
-    client = _build_client(url, api_key, timeout)
+    client = _build_client(url, api_key, timeout, backend=backend)
     extra_body = backend_extra_body(backend, num_ctx)
 
     agent = AtomicAgent[TargetResearchInput, TargetResearchOutput](
@@ -961,7 +996,7 @@ def generate_candidates(
     ensure_destination_allowed(url, no_cloud=no_cloud)
     request = _build_request(mode, context_data)
 
-    client = _build_client(url, api_key, timeout)
+    client = _build_client(url, api_key, timeout, backend=backend)
     extra_body = backend_extra_body(backend, num_ctx)
     # _build_request has already rejected unknown modes, so this lookup is safe.
     prompt_generator = _PROMPTS[mode]
@@ -1037,7 +1072,7 @@ def generate_rules(
     ensure_model_allowed(model, no_cloud=no_cloud)
     ensure_destination_allowed(url, no_cloud=no_cloud)
     request = _build_request("rules", context_data)
-    client = _build_client(url, api_key, timeout)
+    client = _build_client(url, api_key, timeout, backend=backend)
     extra_body = backend_extra_body(backend, num_ctx)
 
     agent = AtomicAgent[GenerationInput, HashcatRulesOutput](

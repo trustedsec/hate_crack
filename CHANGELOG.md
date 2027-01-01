@@ -9,6 +9,15 @@ Dates are omitted for releases predating this file; see the git tags for exact t
 
 ## [Unreleased]
 
+## [2.44.0] - 2027-01-01
+
+### Added
+- **LM Studio works as an LLM backend.** Set `LLM_BACKEND=lmstudio` and point `OLLAMA_HOST` at LM Studio's server (default `localhost:1234`) to run the LLM Attack (option 12) and the Rosetta Mask Attack (option 23) against it. The `openai` backend could not be used for this: LM Studio rejects its `json_object` structured-output request with HTTP 400, and a reasoning model there returns its answer in `reasoning_content`, leaving the field hate_crack reads empty. The new backend requests a `json_schema` response format and sends `reasoning_effort: "none"`. Set the model's context length in LM Studio, since `OLLAMA_NUM_CTX` is not sent to it.
+- **`hate_crack tui <hashfile> <hashtype>` opens a full-screen attack runner** (also the `hate_crack-tui` script; install the `tui` extra, `hate_crack[tui]`, or the command exits 1 with an install hint). Startup (config, preprocessing prompts, potfile check, update check) runs in the normal terminal first, then the app opens with an attack picker covering every scripted subcommand, a form generated from that subcommand's arguments, and a run dashboard with hashcat's output, a progress bar, recovered/total with hashcat's projections, pass and covered-skip counts, and keys forwarded to hashcat's own keypress menu. Each run is the scripted subcommand as a child process, so the rich menu is unchanged and `ui_backend=textual` stays retired. Markov brute force, Generate Rules, Rosetta, LLM, Extensive Pure_Hate, the tools menus and the Hashview/Hashmob screens are not covered yet.
+
+### Changed
+- **Scripted runs no longer check for updates.** Non-interactive subcommands skip the update check and its "Upgrade now?" prompt, so automation and the TUI's child runs never block on it.
+
 ## [2.43.0] - 2026-12-19
 
 ### Added

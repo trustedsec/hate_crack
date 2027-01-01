@@ -293,7 +293,7 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
     ConfigKey("OLLAMA_HOST", "ollamaHost", "str", "localhost:11434", home="env"),
     ConfigKey("OLLAMA_MODEL", "ollamaModel", "str", "qwen3:4b-instruct", home="env"),
     # The "nothing leaves this host" toggle for every LLM backend (Ollama,
-    # vLLM, generic OpenAI-compatible). Two checks, both gated by this one
+    # vLLM, LM Studio, generic OpenAI-compatible). Two checks, both gated by this one
     # key: refuse an Ollama cloud model (which the local daemon proxies to
     # ollama.com -- the name is the only signal before the data has already
     # left), and refuse a configured backend URL that resolves off this
@@ -325,7 +325,7 @@ CONFIG_SCHEMA: tuple[ConfigKey, ...] = (
         "llmBackend",
         "str",
         "ollama",
-        choices=("ollama", "vllm", "openai"),
+        choices=("ollama", "vllm", "openai", "lmstudio"),
         home="env",
     ),
     # Defaults to the literal "ollama", the placeholder Ollama's own server
