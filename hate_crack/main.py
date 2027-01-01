@@ -4761,6 +4761,7 @@ def _llm_backend_label() -> str:
         "ollama": "Ollama",
         "vllm": "vLLM",
         "openai": "an OpenAI-compatible server",
+        "lmstudio": "LM Studio",
     }.get(llmBackend, llmBackend)
 
 

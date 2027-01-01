@@ -49,10 +49,11 @@ _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ),
     (
         "LLM host, model and sampling for the AI-backed attacks. These apply\n"
-        "# to every backend (ollama/vllm/openai), not just Ollama -- the\n"
+        "# to every backend (ollama/vllm/openai/lmstudio), not just Ollama -- the\n"
         "# OLLAMA_* names are kept because OLLAMA_HOST is also what Ollama's\n"
         "# own tooling reads. Point OLLAMA_HOST at whichever server\n"
-        "# LLM_BACKEND names below (vLLM commonly listens on :8000), and set\n"
+        "# LLM_BACKEND names below (vLLM commonly listens on :8000, LM Studio\n"
+        "# on :1234), and set\n"
         "# OLLAMA_MODEL to the name that server serves.",
         (
             "OLLAMA_HOST",
@@ -65,7 +66,7 @@ _GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
-        "LLM backend selector (ollama/vllm/openai) and its API key. The\n"
+        "LLM backend selector (ollama/vllm/openai/lmstudio) and its API key. The\n"
         "# OLLAMA_* settings above still supply the host, model, timeout,\n"
         "# context and sampling for every backend -- LLM_BACKEND only picks how\n"
         "# the request is shaped. LLM_API_KEY defaults to the literal 'ollama',\n"

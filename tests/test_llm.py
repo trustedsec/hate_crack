@@ -719,6 +719,13 @@ def test_backend_extra_body_openai_is_empty():
     assert llm.backend_extra_body("openai", 4096) == {}
 
 
+def test_backend_extra_body_lmstudio_disables_reasoning_via_reasoning_effort():
+    """LM Studio ignored chat_template_kwargs (either spelling) and a nested
+    reasoning={"effort": ...} when probed live; only the top-level
+    reasoning_effort moved a reasoning model's answer back into content."""
+    assert llm.backend_extra_body("lmstudio", 4096) == {"reasoning_effort": "none"}
+
+
 def test_backend_extra_body_rejects_unknown_backend():
     with pytest.raises(ValueError, match="bogus"):
         llm.backend_extra_body("bogus", 4096)
@@ -734,10 +741,56 @@ def test_build_client_passes_configured_api_key_through():
         mock.patch("hate_crack.llm.OpenAI") as openai_cls,
         mock.patch("hate_crack.llm.instructor.from_openai"),
     ):
-        llm._build_client("http://localhost:8000", "sk-real-vllm-key", 30.0)
+        llm._build_client(
+            "http://localhost:8000", "sk-real-vllm-key", 30.0, backend="vllm"
+        )
     assert openai_cls.call_args.kwargs["api_key"] == "sk-real-vllm-key"
     assert openai_cls.call_args.kwargs["base_url"] == "http://localhost:8000/v1"
     assert openai_cls.call_args.kwargs["timeout"] == 30.0
+
+
+def test_build_client_uses_json_schema_mode_for_lmstudio():
+    """LM Studio 400s on response_format json_object (instructor's JSON
+    mode), so lmstudio must get JSON_SCHEMA, which sends type json_schema."""
+    with (
+        mock.patch("hate_crack.llm.OpenAI"),
+        mock.patch("hate_crack.llm.instructor.from_openai") as from_openai,
+    ):
+        llm._build_client(
+            "http://localhost:1234", "lm-studio", 30.0, backend="lmstudio"
+        )
+    assert from_openai.call_args.kwargs["mode"] == llm.instructor.Mode.JSON_SCHEMA
+
+
+@pytest.mark.parametrize("backend", ["ollama", "vllm", "openai"])
+def test_build_client_keeps_json_mode_for_other_backends(backend):
+    """The lmstudio branch must not change any existing backend's request."""
+    with (
+        mock.patch("hate_crack.llm.OpenAI"),
+        mock.patch("hate_crack.llm.instructor.from_openai") as from_openai,
+    ):
+        llm._build_client("http://localhost:8000", "k", 30.0, backend=backend)
+    assert from_openai.call_args.kwargs["mode"] == llm.instructor.Mode.JSON
+
+
+def test_generate_candidates_sends_lmstudio_mode_and_extra_body():
+    """End to end through an entry point: the backend reaches both the
+    client's instructor mode and the agent's extra_body."""
+    p_instr, p_openai, p_agent, agent_cls, agent_instance = _patch_agent(["x"])
+    with p_instr as from_openai, p_openai, p_agent:
+        llm.generate_candidates(
+            "http://localhost:1234",
+            "qwen/qwen3.6-35b-a3b",
+            2048,
+            "target",
+            {"company": "X", "industry": "Y", "location": "Z"},
+            no_cloud=False,
+            backend="lmstudio",
+            api_key="lm-studio",
+        )
+    assert from_openai.call_args.kwargs["mode"] == llm.instructor.Mode.JSON_SCHEMA
+    config = agent_cls.__getitem__.return_value.call_args.kwargs["config"]
+    assert config.model_api_parameters["extra_body"] == {"reasoning_effort": "none"}
 
 
 def test_generate_candidates_forwards_backend_and_api_key():
@@ -791,6 +844,13 @@ def test_rosetta_backend_kwargs_openai_disables_thinking_only():
     assert llm.rosetta_backend_kwargs("openai", 4096) == {"think": False}
 
 
+def test_rosetta_backend_kwargs_lmstudio_disables_thinking_and_reasoning():
+    assert llm.rosetta_backend_kwargs("lmstudio", 4096) == {
+        "think": False,
+        "extra_request_body": {"reasoning_effort": "none"},
+    }
+
+
 def test_rosetta_backend_kwargs_rejects_unknown_backend():
     with pytest.raises(ValueError, match="bogus"):
         llm.rosetta_backend_kwargs("bogus", 4096)
@@ -802,7 +862,7 @@ def test_rosetta_backend_kwargs_rejects_unknown_backend():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("backend", ["vllm", "openai"])
+@pytest.mark.parametrize("backend", ["vllm", "openai", "lmstudio"])
 def test_generate_masks_no_longer_refuses_non_ollama_backend(monkeypatch, backend):
     """The upstream fix (think/extra_request_body params on
     nlmask.generate_masks) landed, so a current HashcatRosetta checkout must
@@ -1021,7 +1081,7 @@ def test_build_client_never_passes_an_empty_api_key_to_openai():
         mock.patch("hate_crack.llm.OpenAI") as openai_cls,
         mock.patch("hate_crack.llm.instructor.from_openai"),
     ):
-        llm._build_client("http://localhost:8000", "", 30.0)
+        llm._build_client("http://localhost:8000", "", 30.0, backend="vllm")
     assert openai_cls.call_args.kwargs["api_key"] == "ollama"
 
 

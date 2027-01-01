@@ -249,7 +249,7 @@ def test_pinned_llm_backend():
     assert BY_ENV["LLM_BACKEND"] is entry
     assert entry.home == "env"
     assert entry.default == "ollama"
-    assert entry.choices == ("ollama", "vllm", "openai")
+    assert entry.choices == ("ollama", "vllm", "openai", "lmstudio")
 
 
 def test_pinned_llm_api_key():
@@ -264,7 +264,7 @@ def test_pinned_llm_api_key():
 
 def test_llm_backend_rejects_a_value_outside_its_choices():
     entry = BY_LEGACY["llmBackend"]
-    with pytest.raises(ConfigValueError, match="ollama/vllm/openai"):
+    with pytest.raises(ConfigValueError, match="ollama/vllm/openai/lmstudio"):
         coerce(entry, "bogus-backend")
 
 
